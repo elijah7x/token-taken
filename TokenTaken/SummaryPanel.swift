@@ -566,6 +566,7 @@ struct SectionHead: View {
 struct BreakdownCard: View {
     let summary: UsageSummary
     let dimension: BreakdownDimension
+    @Binding var isExpanded: Bool
     @Binding var highlight: String?
     let itemSubtitles: [String: String]
     let itemColors: [String: Color]
@@ -573,23 +574,27 @@ struct BreakdownCard: View {
     init(
         summary: UsageSummary,
         dimension: BreakdownDimension,
+        isExpanded: Binding<Bool>,
         highlight: Binding<String?> = .constant(nil),
         itemSubtitles: [String: String] = [:],
         itemColors: [String: Color] = [:]
     ) {
         self.summary = summary
         self.dimension = dimension
+        self._isExpanded = isExpanded
         self._highlight = highlight
         self.itemSubtitles = itemSubtitles
         self.itemColors = itemColors
     }
 
     // A footer that folds a single row saves nothing; show it instead.
-    private var limit: Int { items.count == 5 ? 5 : 4 }
+    static func foldLimit(forCount count: Int) -> Int {
+        count == 5 ? 5 : 4
+    }
 
-    @State private var showsAllModels = false
-    @State private var showsAllSources = false
-    @State private var cacheDetailModelID: String?
+    private var limit: Int { Self.foldLimit(forCount: items.count) }
+
+    @State private var cacheDetailItemID: String?
     @FocusState private var focusedItemID: String?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -598,13 +603,6 @@ struct BreakdownCard: View {
         switch dimension {
         case .models: summary.byModel
         case .sources: summary.bySource
-        }
-    }
-
-    private var isExpanded: Bool {
-        switch dimension {
-        case .models: showsAllModels
-        case .sources: showsAllSources
         }
     }
 
@@ -626,14 +624,7 @@ struct BreakdownCard: View {
                 let modelColors = dimension == .models ? Palette.modelColors(for: visible.map(\.id)) : [:]
                 // Row-independent, so resolved once for the whole list instead of per row.
                 let soleSource = soleActiveSourceName
-                if isExpanded && items.count > limit {
-                    ScrollView {
-                        rowList(visible, modelColors: modelColors, soleSource: soleSource)
-                    }
-                    .frame(maxHeight: 240)
-                } else {
-                    rowList(visible, modelColors: modelColors, soleSource: soleSource)
-                }
+                rowList(visible, modelColors: modelColors, soleSource: soleSource)
 
                 if items.count > limit {
                     footer
@@ -642,7 +633,7 @@ struct BreakdownCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: dimension) {
-            cacheDetailModelID = nil
+            cacheDetailItemID = nil
             focusedItemID = nil
         }
         .onChange(of: focusedItemID) { oldID, newID in
@@ -790,45 +781,28 @@ struct BreakdownCard: View {
         }
         .contentShape(Rectangle())
 
-        if isModel {
-            Button {
-                cacheDetailModelID = item.id
-            } label: {
-                content
-            }
-            .buttonStyle(.plain)
-            .focused($focusedItemID, equals: item.id)
-            .onHover { inside in
-                if inside {
-                    highlight = item.id
-                } else if highlight == item.id {
-                    highlight = focusedItemID
-                }
-            }
-            .help(item.name)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(rowAccessibilityLabel(item, subtitle: subtitle))
-            .accessibilityValue(rowAccessibilityValue(item, secondary: secondary))
-            .accessibilityHint(Text("Shows cache details"))
-            .accessibilityAddTraits(.isButton)
-            .popover(isPresented: cacheDetailPresented(for: item.id), arrowEdge: .trailing) {
-                ModelCacheDetail(item: item, color: color)
-            }
-        } else {
+        Button {
+            cacheDetailItemID = item.id
+        } label: {
             content
-                .focusable(interactions: .activate)
-                .focused($focusedItemID, equals: item.id)
-                .onHover { inside in
-                    if inside {
-                        highlight = item.id
-                    } else if highlight == item.id {
-                        highlight = focusedItemID
-                    }
-                }
-                .help(item.name)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(rowAccessibilityLabel(item, subtitle: subtitle))
-                .accessibilityValue(rowAccessibilityValue(item, secondary: secondary))
+        }
+        .buttonStyle(.plain)
+        .focused($focusedItemID, equals: item.id)
+        .onHover { inside in
+            if inside {
+                highlight = item.id
+            } else if highlight == item.id {
+                highlight = focusedItemID
+            }
+        }
+        .help(item.name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rowAccessibilityLabel(item, subtitle: subtitle))
+        .accessibilityValue(rowAccessibilityValue(item, secondary: secondary))
+        .accessibilityHint(Text("Shows cache details"))
+        .accessibilityAddTraits(.isButton)
+        .popover(isPresented: cacheDetailPresented(for: item.id), arrowEdge: .trailing) {
+            ModelCacheDetail(item: item, color: color, dimension: dimension)
         }
     }
 
@@ -852,14 +826,14 @@ struct BreakdownCard: View {
         return Text(verbatim: item.name)
     }
 
-    private func cacheDetailPresented(for modelID: String) -> Binding<Bool> {
+    private func cacheDetailPresented(for itemID: String) -> Binding<Bool> {
         Binding(
-            get: { cacheDetailModelID == modelID },
+            get: { cacheDetailItemID == itemID },
             set: { isPresented in
                 if isPresented {
-                    cacheDetailModelID = modelID
-                } else if cacheDetailModelID == modelID {
-                    cacheDetailModelID = nil
+                    cacheDetailItemID = itemID
+                } else if cacheDetailItemID == itemID {
+                    cacheDetailItemID = nil
                 }
             }
         )
@@ -918,12 +892,7 @@ struct BreakdownCard: View {
 
     private func toggleExpanded() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-            switch dimension {
-            case .models:
-                showsAllModels.toggle()
-            case .sources:
-                showsAllSources.toggle()
-            }
+            isExpanded.toggle()
         }
     }
 
@@ -955,6 +924,7 @@ struct BreakdownCard: View {
 struct ModelCacheDetail: View {
     let item: Breakdown
     let color: Color
+    var dimension: BreakdownDimension = .models
 
     @Environment(\.locale) private var locale
 
@@ -966,10 +936,33 @@ struct ModelCacheDetail: View {
         item.counts.input + item.counts.cacheRead + item.counts.cacheWrite
     }
 
+    private var missingRateReason: LocalizedStringKey {
+        if promptTokens == 0 && item.counts.uncategorized == 0 {
+            return "No input tokens in this period."
+        }
+        switch dimension {
+        case .models:
+            return "Most usage for this model has no category split."
+        case .sources:
+            return "Most usage for this harness has no category split."
+        }
+    }
+
+    private var footnoteText: LocalizedStringKey {
+        switch dimension {
+        case .models:
+            return "Rate = cache read ÷ all input tokens. Providers report cache writes differently, so compare models from the same provider."
+        case .sources:
+            return "Rate = cache read ÷ all input tokens. Providers report cache writes differently, so tools using different providers are not directly comparable."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: item.name)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .font(dimension == .models
+                    ? .system(size: 13, weight: .semibold, design: .monospaced)
+                    : ThemeFont.role(.bodyStrong))
                 .foregroundStyle(Palette.ink1)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -987,9 +980,7 @@ struct ModelCacheDetail: View {
                         .font(ThemeFont.role(.secondaryNumber, size: 22))
                         .foregroundStyle(Palette.ink3)
 
-                    Text(promptTokens == 0 && item.counts.uncategorized == 0
-                        ? LocalizedStringKey("No input tokens in this period.")
-                        : LocalizedStringKey("Most usage for this model has no category split."))
+                    Text(missingRateReason)
                         .font(ThemeFont.role(.caption))
                         .foregroundStyle(Palette.ink3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1007,28 +998,30 @@ struct ModelCacheDetail: View {
                 splitRow(title: "Cache write", value: item.counts.cacheWrite, barColor: color.opacity(0.45))
             }
 
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(height: ThemeChrome.ruleWidth)
+            if dimension == .models {
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: ThemeChrome.ruleWidth)
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Estimated savings")
-                    .font(ThemeFont.role(.control))
-                    .foregroundStyle(Palette.ink2)
-                Spacer(minLength: 8)
-                if let savings = item.cacheSavingsUSD {
-                    Text(verbatim: TokenFormat.usd(savings))
-                        .font(ThemeFont.make(12, weight: .semibold, numeric: true))
-                        .foregroundStyle(Palette.ink1)
-                } else {
-                    Text("Unpriced")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Estimated savings")
+                        .font(ThemeFont.role(.control))
+                        .foregroundStyle(Palette.ink2)
+                    Spacer(minLength: 8)
+                    if let savings = item.cacheSavingsUSD {
+                        Text(verbatim: TokenFormat.usd(savings))
+                            .font(ThemeFont.make(12, weight: .semibold, numeric: true))
+                            .foregroundStyle(Palette.ink1)
+                    } else {
+                        Text("Unpriced")
+                            .font(ThemeFont.role(.caption))
+                            .foregroundStyle(Palette.ink3)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
 
-            Text("Rate = cache read ÷ all input tokens. Providers report cache writes differently, so compare models from the same provider.")
+            Text(footnoteText)
                 .font(ThemeFont.role(.caption))
                 .foregroundStyle(Palette.ink3)
                 .fixedSize(horizontal: false, vertical: true)

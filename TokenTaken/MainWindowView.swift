@@ -60,14 +60,34 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
 struct MainWindowView: View {
     static let windowID = "main"
 
+    private struct CollapsedBreakdownKey: Hashable {
+        let theme: AppTheme
+        let dimension: BreakdownDimension
+        let visibleCollapsedCount: Int
+        let hasFooter: Bool
+        let hasSecondaryLine: Bool
+    }
+
+    private struct BreakdownHeightSample: Equatable {
+        let key: CollapsedBreakdownKey
+        let expanded: Bool
+        let height: CGFloat
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var dimension: BreakdownDimension = .sources
     @State private var isPresentingShare = false
     @State private var highlight: String?
+    @State private var showsAllModels = false
+    @State private var showsAllSources = false
+    @State private var switchRowHeight: CGFloat = 52
+    @State private var collapsedBreakdownHeights: [CollapsedBreakdownKey: CGFloat] = [:]
+    @State private var isDashboardScrolled = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
 
@@ -105,6 +125,12 @@ struct MainWindowView: View {
         .onChange(of: dimension) {
             highlight = nil
         }
+        .onChange(of: settings.theme) {
+            isDashboardScrolled = false
+        }
+        .onChange(of: router.route) {
+            isDashboardScrolled = false
+        }
     }
 
     private var dimensionSwitchRow: some View {
@@ -119,8 +145,97 @@ struct MainWindowView: View {
         .padding(.bottom, 6)
     }
 
-    private var fieldItems: [Breakdown] {
+    private var pinnedSwitchBackdropColor: Color {
+        switch settings.theme {
+        case .field:
+            FieldPalette.paper
+        case .cosmos:
+            CosmosPalette.background
+        case .liquidGlass:
+            Palette.solid
+        }
+    }
+
+    private var pinnedDimensionSwitchRow: some View {
+        let showsBackdrop = isDashboardScrolled
+        return dimensionSwitchRow
+            .background {
+                ZStack(alignment: .bottom) {
+                    if settings.theme == .liquidGlass && !reduceTransparency {
+                        Rectangle()
+                            .fill(.bar)
+                        Palette.solid.opacity(0.76)
+                    } else {
+                        pinnedSwitchBackdropColor
+                    }
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: ThemeChrome.ruleWidth)
+                        .accessibilityHidden(true)
+                }
+                .opacity(showsBackdrop ? 1 : 0)
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsBackdrop)
+            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+                if newHeight > 0 {
+                    switchRowHeight = newHeight
+                }
+            }
+    }
+
+    private var activeBreakdownItems: [Breakdown] {
         dimension == .sources ? model.summary.bySource : model.summary.byModel
+    }
+
+    private var isBreakdownExpandedBinding: Binding<Bool> {
+        switch dimension {
+        case .models: $showsAllModels
+        case .sources: $showsAllSources
+        }
+    }
+
+    private var isBreakdownOverflowExpanded: Bool {
+        let count = activeBreakdownItems.count
+        return isBreakdownExpandedBinding.wrappedValue && count > BreakdownCard.foldLimit(forCount: count)
+    }
+
+    private var hasSecondaryBreakdownLine: Bool {
+        dimension == .models && model.summary.bySource.filter { $0.counts.total > 0 }.count == 1
+    }
+
+    private var collapsedBreakdownKey: CollapsedBreakdownKey {
+        let count = activeBreakdownItems.count
+        let limit = BreakdownCard.foldLimit(forCount: count)
+        return CollapsedBreakdownKey(
+            theme: settings.theme,
+            dimension: dimension,
+            visibleCollapsedCount: min(count, limit),
+            hasFooter: count > limit,
+            hasSecondaryLine: hasSecondaryBreakdownLine
+        )
+    }
+
+    private var estimatedCollapsedBreakdownHeight: CGFloat {
+        let count = activeBreakdownItems.count
+        let limit = BreakdownCard.foldLimit(forCount: count)
+        return count == 0
+            ? 88
+            : CGFloat(min(count, limit)) * (hasSecondaryBreakdownLine ? 52 : 44)
+                + (count > limit ? 28 : 0)
+                + 48
+    }
+
+    private func nonFieldHeroHeight(for viewportHeight: CGFloat) -> CGFloat {
+        max(
+            settings.theme == .cosmos ? 280 : 220,
+            floor(
+                viewportHeight
+                    - (switchRowHeight > 0 ? switchRowHeight : 52)
+                    - (collapsedBreakdownHeights[collapsedBreakdownKey] ?? estimatedCollapsedBreakdownHeight)
+            )
+        )
     }
 
     private var highlightBinding: Binding<String?> {
@@ -129,11 +244,12 @@ struct MainWindowView: View {
 
     private var breakdownCard: some View {
         let fieldCrops: [String: FieldCrop] = settings.theme == .field
-            ? FieldCrop.assign(fieldItems.filter { $0.counts.total > 0 })
+            ? FieldCrop.assign(activeBreakdownItems.filter { $0.counts.total > 0 })
             : [:]
         return BreakdownCard(
             summary: model.summary,
             dimension: dimension,
+            isExpanded: isBreakdownExpandedBinding,
             highlight: highlightBinding,
             itemSubtitles: fieldCrops.mapValues { $0.label(locale: locale) },
             itemColors: fieldCrops.mapValues(\.color)
@@ -153,12 +269,12 @@ struct MainWindowView: View {
             .padding(28)
         } else {
             VStack(alignment: .leading, spacing: 0) {
+                // On macOS 26 the scroll view's AppKit frame reaches up under the title bar area and swallows
+                // clicks on anything laid out above it, so the switch row is a safe-area inset of the scroll view.
                 if settings.theme == .field {
-                    // On macOS 26 the scroll view's AppKit frame reaches up under the title bar area and swallows
-                    // clicks on anything laid out above it, so the switch row is a safe-area inset of the scroll view.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            FieldLandscapeView(items: fieldItems, highlight: $highlight)
+                            FieldLandscapeView(items: activeBreakdownItems, highlight: $highlight)
                             FieldCompositionStrip(counts: model.summary.total)
                                 .padding(.top, 14)
                             breakdownCard
@@ -168,34 +284,69 @@ struct MainWindowView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 24)
                     }
-                    .scrollEdgeEffectHidden(true, for: .top)
-                    .safeAreaInset(edge: .top, spacing: 0) { dimensionSwitchRow }
-                } else {
-                    dimensionSwitchRow
-
-                    if settings.theme == .cosmos {
-                        CosmosSceneView(summary: model.summary, dimension: dimension, highlight: $highlight)
-                            .frame(maxWidth: .infinity, minHeight: 280, maxHeight: .infinity)
-                            .clipped()
-                    } else if settings.theme == .liquidGlass && settings.liquidView == .lens {
-                        LensView(
-                            buckets: model.lensBuckets,
-                            dimension: dimension,
-                            period: model.period
-                        )
-                        .padding(.horizontal, 28)
-                        .padding(.top, 4)
-                        .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
-                    } else {
-                        ConfluenceView(summary: model.summary, dimension: dimension)
-                            .padding(.horizontal, 8)
-                            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onScrollGeometryChange(for: Bool.self) {
+                        $0.contentOffset.y + $0.contentInsets.top > 2
+                    } action: { _, scrolled in
+                        isDashboardScrolled = scrolled
                     }
+                    .scrollEdgeEffectHidden(true, for: .top)
+                    .safeAreaInset(edge: .top, spacing: 0) { pinnedDimensionSwitchRow }
+                } else {
+                    GeometryReader { proxy in
+                        let heroHeight = nonFieldHeroHeight(for: proxy.size.height)
+                        let currentKey = collapsedBreakdownKey
+                        let currentExpanded = isBreakdownOverflowExpanded
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                if settings.theme == .cosmos {
+                                    CosmosSceneView(summary: model.summary, dimension: dimension, highlight: $highlight)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: heroHeight)
+                                        .clipped()
+                                } else if settings.theme == .liquidGlass && settings.liquidView == .lens {
+                                    LensView(
+                                        buckets: model.lensBuckets,
+                                        dimension: dimension,
+                                        period: model.period
+                                    )
+                                    .padding(.horizontal, 28)
+                                    .padding(.top, 4)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: heroHeight)
+                                } else {
+                                    ConfluenceView(summary: model.summary, dimension: dimension)
+                                        .padding(.horizontal, 8)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: heroHeight)
+                                }
 
-                    breakdownCard
-                        .padding(.horizontal, 28)
-                        .padding(.top, 24)
-                        .padding(.bottom, 24)
+                                breakdownCard
+                                    .padding(.horizontal, 28)
+                                    .padding(.top, 24)
+                                    .padding(.bottom, 24)
+                                    .onGeometryChange(for: BreakdownHeightSample.self) { geometry in
+                                        BreakdownHeightSample(
+                                            key: currentKey,
+                                            expanded: currentExpanded,
+                                            height: geometry.size.height
+                                        )
+                                    } action: { sample in
+                                        if !sample.expanded, sample.height > 0 {
+                                            collapsedBreakdownHeights[sample.key] = sample.height
+                                        }
+                                    }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onScrollGeometryChange(for: Bool.self) {
+                            $0.contentOffset.y + $0.contentInsets.top > 2
+                        } action: { _, scrolled in
+                            isDashboardScrolled = scrolled
+                        }
+                        .scrollEdgeEffectHidden(true, for: .top)
+                        .safeAreaInset(edge: .top, spacing: 0) { pinnedDimensionSwitchRow }
+                    }
                 }
             }
         }

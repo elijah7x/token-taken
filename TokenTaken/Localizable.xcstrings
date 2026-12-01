@@ -2422,6 +2422,22 @@
         }
       }
     },
+    "Most usage for this harness has no category split." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most usage for this harness has no category split."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该工具的大部分用量没有分类明细。"
+          }
+        }
+      }
+    },
     "Most usage for this model has no category split." : {
       "localizations" : {
         "en" : {
@@ -3160,6 +3176,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "命中率 = 缓存读取 ÷ 全部输入 token。各厂商对缓存写入的统计口径不同，请在同一厂商的模型之间比较。"
+          }
+        }
+      }
+    },
+    "Rate = cache read ÷ all input tokens. Providers report cache writes differently, so tools using different providers are not directly comparable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate = cache read ÷ all input tokens. Providers report cache writes differently, so tools using different providers are not directly comparable."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中率 = 缓存读取 ÷ 全部输入 token。各厂商对缓存写入的统计口径不同，使用不同厂商的工具之间不能直接比较。"
           }
         }
       }
