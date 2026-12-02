@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-28)
+Accepted (2026-11-28); superseded in part by [ADR-0021](0021-settings-cards-app-icon-and-partial-data.md) (Settings grouped cards, sidebar/header hierarchy, and complete 17-harness icon coverage)
 
 ## Context
 

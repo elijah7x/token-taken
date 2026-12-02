@@ -23,7 +23,7 @@ public struct PriceTable: Sendable {
     /// Versioned alias table used for lookups that miss an exact key. Bump it whenever the
     /// mappings or rules in `normalizedModelID(_:)` change; `PriceTable.bundled` folds it into
     /// its version, so every alias change also changes the recorded price-table version.
-    public static let aliasTableVersion = "v3"
+    public static let aliasTableVersion = "v4"
 
     public let version: String
     private let rates: [String: Rates]
@@ -97,8 +97,9 @@ public struct PriceTable: Sendable {
         return Double(counts.cacheRead) * (inputRate - cacheReadRate) / 1_000_000
     }
 
-    /// Alias table v3: lowercase, drop the provider prefix up to the last `/` and any `:` suffix,
-    /// then apply only reviewed variant mappings. Unknown variant suffixes remain unpriced.
+    /// Alias table v4: lowercase, drop the provider prefix up to the last `/`, strip any `[...]`
+    /// parameter suffix, drop any `:` suffix (except `:free`), then apply only reviewed variant
+    /// mappings. Unknown variant suffixes remain unpriced.
     /// A `:free` suffix is kept, so a free variant never resolves to a paid model; it prices only
     /// from an exact key. Exact snapshot keys take precedence over aliases.
     public static func normalizedModelID(_ id: String) -> String {
@@ -109,8 +110,8 @@ public struct PriceTable: Sendable {
         return aliases[alias] ?? alias
     }
 
-    /// Observed variants in engine/price-snapshot-2026-11-10.json; no suffix guessing. Internal so
-    /// tests can check that every alias still resolves against the bundled table.
+    /// Observed variants in engine/price-snapshot-2026-11-10.json and reviewed Cursor/Grok variants;
+    /// no suffix guessing. Internal so tests can check that every alias still resolves against the bundled table.
     static let aliases: [String: String] = [
         "claude-4-5-sonnet": "claude-sonnet-4-5",
         "claude-fable-5-1-medium": "claude-fable-5-1",
@@ -125,9 +126,26 @@ public struct PriceTable: Sendable {
         "composer-2.5-fast": "composer-2.5",
         "cursor-grok-4.5-high": "cursor-grok-4.5",
         "cursor-grok-4.5-high-fast": "cursor-grok-4.5",
+        "cursor-grok-4.5-low": "cursor-grok-4.5",
+        "cursor-grok-4.5-low-fast": "cursor-grok-4.5",
+        "cursor-grok-4.5-medium": "cursor-grok-4.5",
+        "cursor-grok-4.5-medium-fast": "cursor-grok-4.5",
+        "cursor-grok-4.5-xhigh": "cursor-grok-4.5",
         "cursor-grok-4.6-high": "cursor-grok-4.6",
         "cursor-grok-4.6-high-fast": "cursor-grok-4.6",
+        "cursor-grok-4.6-low": "cursor-grok-4.6",
+        "cursor-grok-4.6-low-fast": "cursor-grok-4.6",
+        "cursor-grok-4.6-medium": "cursor-grok-4.6",
+        "cursor-grok-4.6-medium-fast": "cursor-grok-4.6",
         "cursor-grok-4.6-xhigh": "cursor-grok-4.6",
+        "cursor-grok-4.7": "grok-4.7",
+        "cursor-grok-4.7-high": "grok-4.7",
+        "cursor-grok-4.7-high-fast": "grok-4.7",
+        "cursor-grok-4.7-low": "grok-4.7",
+        "cursor-grok-4.7-low-fast": "grok-4.7",
+        "cursor-grok-4.7-medium": "grok-4.7",
+        "cursor-grok-4.7-medium-fast": "grok-4.7",
+        "cursor-grok-4.7-xhigh": "grok-4.7",
         "gemini-3.5-flash-high": "gemini-3.5-flash",
         "gemini-3.8-flash-n": "gemini-3.8-flash",
         "gemini-3.8-flash-tiered": "gemini-3.8-flash",
@@ -137,14 +155,41 @@ public struct PriceTable: Sendable {
         "gpt-5.6-luna-high": "gpt-5.6-luna",
         "gpt-5.6-sol-medium": "gpt-5.6-sol",
         "gpt-6-astra-low": "gpt-6-astra",
+        "grok 4.7 fast": "grok-4.7",
+        "grok-4.7-fast": "grok-4.7",
+        "grok-4.7-high": "grok-4.7",
+        "grok-4.7-low": "grok-4.7",
+        "grok-4.7-medium": "grok-4.7",
         "grok-4.7-xhigh": "grok-4.7",
+        "grok-composer-2.5": "composer-2.5",
+        "grok-composer-2.5-fast": "composer-2.5-fast",
     ]
 
-    /// Lowercase and drop the provider prefix, which the alias table treats as a routing detail.
+    /// Lowercase, drop the provider prefix (a routing detail), and strip any `[...]` parameter suffix
+    /// when the prefix before `[` is non-empty.
     private static func baseModelID(_ id: String) -> String {
         let lowered = id.lowercased()
-        guard let slash = lowered.lastIndex(of: "/") else { return lowered }
-        return String(lowered[lowered.index(after: slash)...])
+        let withoutProvider: String
+        if let slash = lowered.lastIndex(of: "/") {
+            withoutProvider = String(lowered[lowered.index(after: slash)...])
+        } else {
+            withoutProvider = lowered
+        }
+        return stripModelParameters(withoutProvider)
+    }
+
+    private static func stripModelParameters(_ id: String) -> String {
+        guard let open = id.firstIndex(of: "["),
+              let close = id[open...].lastIndex(of: "]") else {
+            return id
+        }
+        let afterClose = id.index(after: close)
+        guard afterClose == id.endIndex || id[afterClose] == ":" else {
+            return id
+        }
+        let prefix = id[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prefix.isEmpty else { return id }
+        return prefix + String(id[afterClose...])
     }
 
     private static func aliasRank(_ key: String) -> Int {

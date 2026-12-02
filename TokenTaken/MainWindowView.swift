@@ -120,8 +120,13 @@ struct MainWindowView: View {
             ShareExportSheet(dimension: dimension)
         }
         .fontDesign(settings.theme == .field ? .serif : nil)
-        .onAppear { settings.applyAppearance() }
-        .onChange(of: colorScheme) { ThemeAppIcon.apply(settings.theme) }
+        .onAppear {
+            settings.applyAppearance()
+            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+        }
+        .onChange(of: colorScheme) {
+            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+        }
         .onChange(of: dimension) {
             highlight = nil
         }
@@ -589,10 +594,10 @@ private struct Tray: View {
                     .padding(.top, ThemeKind.current == .field ? 20 : 0)
             case .settings:
                 SettingsSidebar()
-                    .padding(.top, 10)
+                    .padding(.top, 8)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, router.route == .settings ? 10 : 20)
         .padding(.top, 8)
         .padding(.bottom, 14)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -647,8 +652,9 @@ private struct TrayFooter: View {
             .accessibilityElement(children: .combine)
         } else {
             let isRefreshing = isFirstLaunchCollecting || refreshCoordinator?.isRefreshing == true
-            let hasSyncWarning = !isRefreshing && hasSyncIssue(now: now)
-            if hasSyncWarning {
+            let hasSevereWarning = !isRefreshing && hasSevereSyncIssue(now: now)
+            let hasSoftWarning = !isRefreshing && !hasSevereWarning && hasSoftSyncIssue(now: now)
+            if hasSevereWarning {
                 Button {
                     router.openSettings(syncIssue: true)
                 } label: {
@@ -671,8 +677,35 @@ private struct TrayFooter: View {
                 .buttonStyle(.plain)
                 .help(syncWarningTooltip)
                 .accessibilityLabel(Text("iCloud sync"))
-                .accessibilityValue(Text(syncWarningAccessibilityValue))
+                .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
                 .accessibilityHint(Text("Opens Settings"))
+            } else if hasSoftWarning {
+                DataHoverPopover(width: 280) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "icloud")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Palette.ink3)
+                            .accessibilityHidden(true)
+                        Text("iCloud sync")
+                            .font(ThemeFont.role(.caption))
+                            .foregroundStyle(Palette.ink2)
+                            .lineLimit(1)
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.ink3)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                } content: {
+                    PartialDataHelp(
+                        reasons: model.aggregatedPartialReasons(now: now),
+                        actionTitle: "Sync settings…"
+                    ) {
+                        router.openSettings(syncIssue: true)
+                    }
+                }
+                .accessibilityLabel(Text("iCloud sync"))
+                .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: "icloud")
@@ -695,14 +728,25 @@ private struct TrayFooter: View {
         }
     }
 
-    private func hasSyncIssue(now: Date) -> Bool {
+    private func hasSevereSyncIssue(now: Date) -> Bool {
         if refreshCoordinator?.iCloudAvailable == false || refreshCoordinator?.syncFailed == true || ICloudSync.defaultRoot == nil {
             return true
         }
-        if model.dataIssues(now: now).devices > 0 {
+        if model.dataIssues(now: now).unavailableDevices > 0 {
             return true
         }
-        return model.remoteDevices.contains { $0.isStaleOrIncomplete(now: now) }
+        return model.remoteDevices.contains { $0.effectiveState(now: now) == .unavailable }
+    }
+
+    private func hasSoftSyncIssue(now: Date) -> Bool {
+        let issues = model.dataIssues(now: now)
+        if issues.partialDevices > 0 || issues.staleDevices > 0 {
+            return true
+        }
+        return model.remoteDevices.contains {
+            let state = $0.effectiveState(now: now)
+            return state == .partial || state == .stale
+        }
     }
 
     private var syncWarningTooltip: String {
@@ -712,14 +756,14 @@ private struct TrayFooter: View {
         return model.statusTooltip(refreshCoordinator: refreshCoordinator)
     }
 
-    private var syncWarningAccessibilityValue: LocalizedStringKey {
+    private func syncWarningAccessibilityValue(now: Date) -> LocalizedStringKey {
         if refreshCoordinator?.iCloudAvailable == false
             || ICloudSync.defaultRoot == nil
             || refreshCoordinator?.syncFailed == true
-            || model.remoteDevices.contains(where: { $0.effectiveState() == .unavailable }) {
+            || model.remoteDevices.contains(where: { $0.effectiveState(now: now) == .unavailable }) {
             return "Unavailable"
         }
-        if model.remoteDevices.contains(where: { $0.effectiveState() == .partial }) {
+        if model.remoteDevices.contains(where: { $0.effectiveState(now: now) == .partial }) {
             return "Partial"
         }
         return "Stale"

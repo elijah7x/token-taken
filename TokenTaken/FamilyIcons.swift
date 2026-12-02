@@ -20,13 +20,25 @@ struct SourceIcon: View {
         case "grok": "provider-grok"
         case "opencode": "provider-opencode"
         case "dsh", "deepseek-cli": "provider-deepseek"
+        case "gemini", "gemini-cli": "provider-gemini"
+        case "factory", "droid": "provider-factory"
+        case "fx": "provider-fx"
         default: nil
         }
     }
 
     private var usesAdaptiveTemplate: Bool {
         guard let assetName else { return false }
-        return ["provider-codex", "provider-zcode", "provider-devin", "provider-cursor", "provider-grok", "provider-opencode"].contains(assetName)
+        return [
+            "provider-codex",
+            "provider-zcode",
+            "provider-devin",
+            "provider-cursor",
+            "provider-grok",
+            "provider-opencode",
+            "provider-factory",
+            "provider-fx",
+        ].contains(assetName)
     }
 
     var body: some View {

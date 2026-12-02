@@ -408,6 +408,15 @@ public struct CursorCollector: UsageCollector {
 
     // MARK: - Aggregation
 
+    static func stripModelParameters(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasSuffix("]"), let bracket = trimmed.firstIndex(of: "[") else {
+            return trimmed
+        }
+        let base = trimmed[..<bracket].trimmingCharacters(in: .whitespacesAndNewlines)
+        return base.isEmpty ? trimmed : base
+    }
+
     private struct Key: Hashable {
         let day: String
         let modelID: String
@@ -432,7 +441,7 @@ public struct CursorCollector: UsageCollector {
                     continue
                 }
                 let rawModelID = row.model.isEmpty ? "unknown" : row.model
-                let model = rawModelID.lowercased()
+                let model = CursorCollector.stripModelParameters(rawModelID).lowercased()
                 let day = UsageDay.string(from: row.date, in: timeZone)
                 let key = Key(day: day, modelID: model)
                 var record = daily[key] ?? UsageRecord(

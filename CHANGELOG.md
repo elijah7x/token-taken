@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Added an **App icon** selector in **Settings › Appearance** (**Match theme**, **Liquid Glass**, **Field**, **Cosmos**) that updates the live Dock/application icon via `NSApp.applicationIconImage` without modifying the signed app bundle ([ADR-0021](docs/decisions/0021-settings-cards-app-icon-and-partial-data.md)).
+- Added native Grok Build 2.x (`$GROK_HOME/agent-host/sessions/**/usage.json`) session collection in `GrokCollector` following the upstream Cursor CLI + Grok CLI unification, alongside `[...]` parameter stripping and reviewed Cursor/Grok aliases in `PriceTable` (`alias-v4`, [ADR-0014](docs/decisions/0014-native-grok.md)).
+- Added dedicated vector icons for Gemini CLI (`gemini`), Factory Droid (`factory`), and `fx`, completing icon coverage across all 17 built-in harnesses.
+
+### Changed
+
+- Aligned Settings with the Tivano family layout: replaced sidebar row icons and the redundant sidebar heading with a sculpted swallowtail back row aligned with the right pane, removed section subtitles in favor of 15pt semibold section headers, and grouped Settings rows into subtly shadowed cards with hairline dividers ([ADR-0021](docs/decisions/0021-settings-cards-app-icon-and-partial-data.md)).
+- Softened **Partial** indicators from warning badges to calm informational labels across the tray, menu bar, Settings › Sync, Lens, and iOS companion app, with clickable `DataHoverPopover` explanations backed by structured `RemoteDeviceStatus.PartialReason` flags.
+
 ## [0.4.0] - 2026-11-28
 
 ### Changed

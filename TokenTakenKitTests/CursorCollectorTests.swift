@@ -533,4 +533,29 @@ final class CursorCollectorTests: XCTestCase {
         let withoutCLIConfig = try await collector(fetch: respond(export)).collect()
         XCTAssertEqual(withoutCLIConfig.supersededAccountDeviceIDs, [])
     }
+
+    func testParameterizedModelIDsStripBracketSuffixesWhileKeepingRawModelID() async throws {
+        try makeStateDatabase(token: "synthetic-session-token-value")
+        try writeCLIConfig(["authInfo": ["userId": identifier]])
+        let body = """
+            Date,Model,Input (w/ Cache Write),Input (w/o Cache Write),Cache Read,Output Tokens
+            2026-11-09T10:15:00.000Z,Grok-4.7[effort=high],80,50,20,30
+            2026-11-09T10:25:00.000Z,grok-4.7[effort=low],60,40,10,20
+            2026-11-09T10:35:00.000Z,[effort=high],10,10,0,5
+            """
+
+        let batch = try await collector(fetch: respond(body)).collect()
+        let daily = Dictionary(uniqueKeysWithValues: batch.daily.map { ($0.day + "|" + $0.modelID, $0) })
+
+        XCTAssertEqual(batch.daily.count, 2)
+        let grok = try XCTUnwrap(daily["2026-11-09|grok-4.7"])
+        XCTAssertEqual(grok.rawModelID, "Grok-4.7[effort=high]")
+        XCTAssertEqual(grok.counts, TokenCounts(input: 90, cacheRead: 30, cacheWrite: 50, output: 50))
+        XCTAssertEqual(grok.eventCount, 2)
+
+        let bracketOnly = try XCTUnwrap(daily["2026-11-09|[effort=high]"])
+        XCTAssertEqual(bracketOnly.rawModelID, "[effort=high]")
+        XCTAssertEqual(bracketOnly.counts, TokenCounts(input: 10, cacheRead: 0, cacheWrite: 0, output: 5))
+        XCTAssertEqual(bracketOnly.eventCount, 1)
+    }
 }

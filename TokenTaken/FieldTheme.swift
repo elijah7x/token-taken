@@ -98,10 +98,11 @@ enum FieldCrop: Int, CaseIterable {
         // they meet their crop's owner in the same view.
         "claude": .pumpkin, "codex": .flax, "zcode": .lavender, "omp": .buckwheat, "pi": .wheat,
         "kimi": .tea, "antigravity": .cabbage, "opencode": .rapeseed, "gemini": .orchard, "dsh": .corn,
-        "grok": .orchard, "factory": .buckwheat, "devin": .rapeseed, "fx": .flax
+        "grok": .orchard, "factory": .buckwheat, "devin": .rapeseed, "fx": .flax,
+        "mcode": .tea, "deepseek-cli": .wheat, "cursor": .corn
     ]
 
-    private static let shared: Set<String> = ["grok", "factory", "devin", "fx"]
+    private static let shared: Set<String> = ["grok", "factory", "devin", "fx", "mcode", "deepseek-cli", "cursor"]
     private static func sharesCrop(_ id: String) -> Bool { shared.contains(id) }
 
     private static func hashed(_ key: String) -> FieldCrop {
@@ -217,14 +218,47 @@ enum FieldTreemap {
 
 // MARK: - App icon
 
-/// Field and Cosmos keep their bundled artwork for card branding. The system application icon always uses the
-/// bundle's compiled AppIcon, regardless of theme.
+enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
+    case automatic = "automatic"
+    case liquidGlass = "liquid-glass"
+    case field = "field"
+    case cosmos = "cosmos"
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .automatic: "Match theme"
+        case .liquidGlass: "Liquid Glass"
+        case .field: "Field"
+        case .cosmos: "Cosmos"
+        }
+    }
+
+    func resolvedTheme(for current: AppTheme) -> AppTheme {
+        switch self {
+        case .automatic: current
+        case .liquidGlass: .liquidGlass
+        case .field: .field
+        case .cosmos: .cosmos
+        }
+    }
+}
+
+/// Manages the runtime Dock/application icon choice while keeping bundled Field and Cosmos artwork
+/// available for previews and share cards. Never writes a custom icon onto the app bundle in Finder;
+/// removes legacy custom Finder icons once.
 @MainActor
 enum ThemeAppIcon {
+    static let defaultImage: NSImage =
+        Bundle.main.image(forResource: "AppIcon")
+        ?? NSImage(named: NSImage.applicationIconName)
+        ?? NSApplication.shared.applicationIconImage
     private static let fieldImage = bundledIcon("FieldAppIcon")
     private static let cosmosImage = bundledIcon("CosmosAppIcon")
     private static let legacyIconCleanupKey = "legacyThemeAppIconCleanupComplete"
     private static var cleanupAttempted = false
+    private static var lastAppliedTheme: AppTheme?
 
     private static func bundledIcon(_ name: String) -> NSImage? {
         Bundle.main.url(forResource: name, withExtension: "icns").flatMap(NSImage.init(contentsOf:))
@@ -238,8 +272,39 @@ enum ThemeAppIcon {
         }
     }
 
+    static func previewImage(for choice: AppIconChoice, theme: AppTheme) -> NSImage {
+        switch choice.resolvedTheme(for: theme) {
+        case .field: fieldImage ?? defaultImage
+        case .cosmos: cosmosImage ?? defaultImage
+        case .liquidGlass: defaultImage
+        }
+    }
+
+    static func activeImage(choice: AppIconChoice, theme: AppTheme) -> NSImage {
+        previewImage(for: choice, theme: theme)
+    }
+
+    static func apply(choice: AppIconChoice, theme: AppTheme, defaults: UserDefaults = .standard) {
+        #if DEBUG
+        if SyntheticLaunchOptions.current != nil { return }
+        #endif
+        removeLegacyFinderIconIfNeeded(defaults: defaults)
+        guard NSApp != nil else { return }
+        // Capture the bundle's default icon before mutating `applicationIconImage`.
+        _ = defaultImage
+        let target = choice.resolvedTheme(for: theme)
+        guard lastAppliedTheme != target else { return }
+        lastAppliedTheme = target
+        NSApplication.shared.applicationIconImage = (target == .liquidGlass ? nil : image(for: target))
+        NSApplication.shared.dockTile.display()
+    }
+
+    static func apply(_ theme: AppTheme, defaults: UserDefaults = .standard) {
+        apply(choice: .liquidGlass, theme: theme, defaults: defaults)
+    }
+
     /// Removes only a recognized legacy Field or Cosmos icon. Other custom icons belong to the user and stay intact.
-    static func apply(_: AppTheme, defaults: UserDefaults = .standard) {
+    private static func removeLegacyFinderIconIfNeeded(defaults: UserDefaults) {
         guard !cleanupAttempted, !defaults.bool(forKey: legacyIconCleanupKey) else { return }
         cleanupAttempted = true
         let path = Bundle.main.bundlePath

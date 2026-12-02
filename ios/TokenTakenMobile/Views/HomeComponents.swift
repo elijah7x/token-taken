@@ -120,17 +120,26 @@ struct CoverageDeviceRow: View {
             if let status {
                 Text(status.labelKey)
                     .font(.footnote)
-                    .foregroundStyle(status == .ok ? Palette.ink2 : Palette.warn)
+                    .foregroundStyle(statusTextColor(for: status))
                     .layoutPriority(1)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
+    private func statusTextColor(for status: MobileReport.Coverage.Status) -> Color {
+        switch status {
+        case .ok: Palette.ink2
+        case .partial: Palette.ink3
+        case .stale, .unavailable: Palette.warn
+        }
+    }
+
     private var statusDotColor: Color {
         switch status {
         case .ok: Palette.ok
-        case .stale, .partial, .unavailable: Palette.warn
+        case .partial: Palette.ink3
+        case .stale, .unavailable: Palette.warn
         case nil: Palette.ink3
         }
     }

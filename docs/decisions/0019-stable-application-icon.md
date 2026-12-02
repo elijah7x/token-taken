@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted; superseded in part by [ADR-0021](0021-settings-cards-app-icon-and-partial-data.md) (user-selectable runtime Dock icon via `NSApp.applicationIconImage`; bundle-immutability and legacy Finder-icon cleanup remain in force)
 
 ## Date
 

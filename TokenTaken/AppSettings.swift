@@ -107,7 +107,18 @@ final class AppSettings {
             ThemeRuntime.isField = theme == .field
             ThemeRuntime.isCosmos = theme == .cosmos
             applyAppearance()
+            if appIconChoice == .automatic {
+                ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
+            }
             formatRevision &+= 1
+        }
+    }
+
+    var appIconChoice: AppIconChoice {
+        didSet {
+            guard appIconChoice != oldValue else { return }
+            defaults.set(appIconChoice.rawValue, forKey: Keys.appIconChoice)
+            ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
         }
     }
 
@@ -266,6 +277,7 @@ final class AppSettings {
         defaults.removeObject(forKey: Keys.refreshIntervalMinutes)
         defaults.register(defaults: [
             Keys.theme: AppTheme.liquidGlass.rawValue,
+            Keys.appIconChoice: AppIconChoice.liquidGlass.rawValue,
             Keys.liquidView: LiquidView.confluence.rawValue,
             Keys.appearance: AppAppearance.system.rawValue,
             Keys.interfaceTransparency: Self.defaultInterfaceTransparency,
@@ -280,6 +292,7 @@ final class AppSettings {
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
         let storedTheme = AppTheme(rawValue: defaults.string(forKey: Keys.theme) ?? "") ?? .liquidGlass
         theme = storedTheme
+        appIconChoice = AppIconChoice(rawValue: defaults.string(forKey: Keys.appIconChoice) ?? "") ?? .liquidGlass
         liquidView = LiquidView(rawValue: defaults.string(forKey: Keys.liquidView) ?? "") ?? .confluence
         ThemeRuntime.isField = storedTheme == .field
         ThemeRuntime.isCosmos = storedTheme == .cosmos
@@ -294,11 +307,11 @@ final class AppSettings {
         launchAtLoginStatus = SMAppService.mainApp.status
         applyUnitStyle(bumpRevision: false)
         // NSApp is not up yet while the app's state is built; apply once launch finishes so a session
-        // that only opens the menu bar panel still gets the chosen appearance and legacy icon cleanup.
+        // that only opens the menu bar panel still gets the chosen appearance, app icon, and legacy icon cleanup.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             applyAppearance()
-            ThemeAppIcon.apply(theme, defaults: defaults)
+            ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
         }
     }
 
@@ -323,6 +336,7 @@ final class AppSettings {
 
     private enum Keys {
         static let theme = "theme"
+        static let appIconChoice = "appIconChoice"
         static let liquidView = "liquidView"
         static let appearance = "appearance"
         static let interfaceTransparency = "interfaceTransparency"

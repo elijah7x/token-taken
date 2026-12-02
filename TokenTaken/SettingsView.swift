@@ -11,11 +11,12 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             sectionContent
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.top, 104)
-                .padding(.leading, 28)
+                .frame(maxWidth: 680, alignment: .topLeading)
+                .padding(.top, ThemeChrome.trayInset + 62)
+                .padding(.leading, 32)
                 .padding(.trailing, 32)
                 .padding(.bottom, 32)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
                 .id(router.settingsSection)
                 .transition(.opacity)
         }
@@ -42,53 +43,35 @@ struct SettingsView: View {
 struct SettingsSidebar: View {
     @Environment(MainWindowRouter.self) private var router
     @FocusState private var focusedSection: SettingsSection?
-    @State private var isBackHovered = false
+    @State private var hoveredIndex: Int?
 
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
-            Button {
+            SettingsBackRow {
                 router.route = .dashboard
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .accessibilityHidden(true)
-                    Text("Overview")
-                        .font(ThemeFont.role(.bodyStrong))
-                }
-                .foregroundStyle(isBackHovered ? Palette.ink1 : Palette.ink2)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .onHover { isBackHovered = $0 }
-            .keyboardShortcut(.escape, modifiers: [])
-            .help(Text("Back to the overview (Esc)"))
 
-            Text("Settings")
-                .font(ThemeFont.make(22, weight: .bold))
-                .foregroundStyle(Palette.ink1)
-                .padding(.horizontal, 10)
-                .padding(.top, 14)
-                .padding(.bottom, 16)
-                .accessibilityAddTraits(.isHeader)
-
-            VStack(spacing: 4) {
-                ForEach(SettingsSection.allCases) { section in
-                    SettingsNavigationButton(section: section, selection: $router.settingsSection)
-                        .focused($focusedSection, equals: section)
-                        .onKeyPress(.upArrow) {
-                            moveSelection(by: -1)
-                            return .handled
-                        }
-                        .onKeyPress(.downArrow) {
-                            moveSelection(by: 1)
-                            return .handled
-                        }
+            VStack(spacing: 1) {
+                ForEach(Array(SettingsSection.allCases.enumerated()), id: \.element.id) { index, section in
+                    SettingsNavigationButton(
+                        section: section,
+                        index: index,
+                        selection: $router.settingsSection,
+                        hoveredIndex: $hoveredIndex
+                    )
+                    .focused($focusedSection, equals: section)
+                    .onKeyPress(.upArrow) {
+                        moveSelection(by: -1)
+                        return .handled
+                    }
+                    .onKeyPress(.downArrow) {
+                        moveSelection(by: 1)
+                        return .handled
+                    }
                 }
             }
+            .padding(.top, 8)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Settings"))
 
@@ -104,7 +87,8 @@ struct SettingsSidebar: View {
             }
             .font(ThemeFont.role(.caption))
             .foregroundStyle(Palette.ink3)
-            .padding(.horizontal, 10)
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
             .accessibilityElement(children: .combine)
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -120,47 +104,225 @@ struct SettingsSidebar: View {
     }
 }
 
-private struct SettingsNavigationButton: View {
-    let section: SettingsSection
-    @Binding var selection: SettingsSection
-    @Environment(\.colorSchemeContrast) private var contrast
+/// Tivano-family sculpted rounded swallowtail back mark pointing left.
+private struct SettingsBackMark: Shape {
+    private let tipRadius: CGFloat = 0.78
+    private let wingRadius: CGFloat = 0.85
+    private let notchDepth: CGFloat = 0.38
+    private let frontCurve: CGFloat = 0.04
+
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        guard w > 0, h > 0 else { return Path() }
+
+        let tip = CGPoint(x: rect.minX, y: rect.midY)
+        let topWing = CGPoint(x: rect.maxX, y: rect.minY)
+        let bottomWing = CGPoint(x: rect.maxX, y: rect.maxY)
+        let notch = CGPoint(x: rect.maxX - w * notchDepth, y: rect.midY)
+
+        func point(from a: CGPoint, toward b: CGPoint, distance: CGFloat) -> CGPoint {
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let length = hypot(dx, dy)
+            guard length > 0 else { return a }
+            let t = min(distance / length, 0.45)
+            return CGPoint(x: a.x + dx * t, y: a.y + dy * t)
+        }
+
+        let tipToTop = point(from: tip, toward: topWing, distance: tipRadius)
+        let topFromTip = point(from: topWing, toward: tip, distance: wingRadius)
+        let topToNotch = point(from: topWing, toward: notch, distance: wingRadius)
+        let notchFromTop = point(from: notch, toward: topWing, distance: wingRadius)
+        let notchToBottom = point(from: notch, toward: bottomWing, distance: wingRadius)
+        let bottomFromNotch = point(from: bottomWing, toward: notch, distance: wingRadius)
+        let bottomToTip = point(from: bottomWing, toward: tip, distance: wingRadius)
+        let tipFromBottom = point(from: tip, toward: bottomWing, distance: tipRadius)
+
+        let frontLength = hypot(topWing.x - tip.x, topWing.y - tip.y)
+        let bow = frontLength * frontCurve
+        let upperUx = (topWing.x - tip.x) / frontLength
+        let upperUy = (topWing.y - tip.y) / frontLength
+        let upperControl = CGPoint(
+            x: (tipToTop.x + topFromTip.x) * 0.5 + upperUy * bow,
+            y: (tipToTop.y + topFromTip.y) * 0.5 - upperUx * bow
+        )
+        let lowerControl = CGPoint(
+            x: upperControl.x,
+            y: rect.midY + (rect.midY - upperControl.y)
+        )
+
+        var path = Path()
+        path.move(to: tipToTop)
+        path.addQuadCurve(to: topFromTip, control: upperControl)
+        path.addQuadCurve(to: topToNotch, control: topWing)
+        path.addLine(to: notchFromTop)
+        path.addQuadCurve(to: notchToBottom, control: notch)
+        path.addLine(to: bottomFromNotch)
+        path.addQuadCurve(to: bottomToTip, control: bottomWing)
+        path.addQuadCurve(to: tipFromBottom, control: lowerControl)
+        path.addQuadCurve(to: tipToTop, control: tip)
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct SettingsBackRow: View {
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
+    var body: some View {
+        let shape = RadiusRole.control.shape
+        Button(action: action) {
+            HStack(spacing: 0) {
+                SettingsBackMark()
+                    .fill(isHovered ? Palette.ink1 : Palette.ink2)
+                    .frame(width: 7.8, height: 9.0)
+                    .offset(x: (!reduceMotion && isHovered) ? -1.5 : 0)
+                    .padding(.leading, 7.5)
+                    .frame(width: 20, alignment: .leading)
+                    .accessibilityHidden(true)
+
+                Text("Overview")
+                    .font(ThemeFont.role(.bodyStrong))
+                    .foregroundStyle(isHovered ? Palette.ink1 : Palette.ink2)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 30)
+            .background {
+                shape.fill(isHovered ? Palette.ink1.opacity(0.06) : .clear)
+            }
+            .contentShape(shape)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .keyboardShortcut(.escape, modifiers: [])
+        .help(Text("Back to the overview (Esc)"))
+    }
+}
+
+private struct SettingsNavigationButton: View {
+    let section: SettingsSection
+    let index: Int
+    @Binding var selection: SettingsSection
+    @Binding var hoveredIndex: Int?
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var isSelected: Bool { selection == section }
+    private var isHovered: Bool { hoveredIndex == index }
+    private var hoverDistance: Int? { hoveredIndex.map { abs($0 - index) } }
+
+    private var tickScale: CGFloat {
+        guard let distance = hoverDistance else { return 0 }
+        if reduceMotion {
+            return distance == 0 ? 1 : 0
+        }
+        switch distance {
+        case 0: return 1.0
+        case 1: return 0.55
+        case 2: return 0.28
+        default: return 0
+        }
+    }
+
+    private var tickOpacity: Double {
+        guard let distance = hoverDistance else { return 0 }
+        if reduceMotion {
+            return distance == 0 ? 0.55 : 0
+        }
+        switch distance {
+        case 0: return 0.65
+        case 1: return 0.30
+        case 2: return 0.14
+        default: return 0
+        }
+    }
+
+    private var neighborScale: CGFloat {
+        guard !reduceMotion, let distance = hoverDistance else { return 1 }
+        switch distance {
+        case 0: return 1.018
+        case 1: return 1.008
+        default: return 1
+        }
+    }
+
+    private var neighborOffset: CGFloat {
+        guard !reduceMotion, let distance = hoverDistance else { return 0 }
+        switch distance {
+        case 0: return 2.0
+        case 1: return 0.8
+        default: return 0
+        }
+    }
+
+    private var backgroundFill: Color {
+        if isSelected {
+            if ThemeKind.current == .cosmos {
+                return CosmosPalette.selection
+            }
+            return Palette.ink1.opacity(contrast == .increased ? 0.18 : 0.12)
+        }
+        if isHovered {
+            return Palette.ink1.opacity(0.05)
+        }
+        return .clear
+    }
+
+    private var foregroundColor: Color {
+        if isSelected || isHovered {
+            return Palette.ink1
+        }
+        return Palette.ink1.opacity(0.88)
+    }
 
     var body: some View {
         let shape = RadiusRole.control.shape
         Button {
             selection = section
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 18)
-                    .accessibilityHidden(true)
+            HStack(spacing: 0) {
                 Text(section.title)
-                Spacer()
+                    .lineLimit(1)
+                    .scaleEffect(neighborScale, anchor: .leading)
+                    .offset(x: neighborOffset)
+                Spacer(minLength: 0)
             }
-            .font(isSelected ? ThemeFont.role(.title) : ThemeFont.role(.bodyStrong))
-            .foregroundStyle(isSelected ? Palette.roleAccent : (isHovered ? Palette.ink1 : Palette.ink2))
-            .padding(.horizontal, 10)
-            .frame(height: 36)
+            .font(isSelected ? ThemeFont.role(.bodyStrong) : ThemeFont.role(.body))
+            .foregroundStyle(foregroundColor)
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .frame(height: 28)
             .background {
-                shape.fill(
-                    isSelected
-                        ? Palette.roleAccent.opacity(contrast == .increased ? 0.18 : 0.12)
-                        : (isHovered ? Palette.ink1.opacity(0.06) : .clear)
-                )
+                shape.fill(backgroundFill)
             }
-            .overlay {
-                if isSelected {
-                    shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
-                }
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: ThemeKind.current == .cosmos ? 0 : 1, style: .continuous)
+                    .fill(Palette.ink1.opacity(tickOpacity))
+                    .frame(width: 8, height: 2)
+                    .scaleEffect(x: tickScale, y: 1, anchor: .leading)
+                    .padding(.leading, 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .contentShape(shape)
+            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.15), value: hoveredIndex)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            if hovering {
+                hoveredIndex = index
+            } else if hoveredIndex == index {
+                hoveredIndex = nil
+            }
+        }
         .accessibilityLabel(Text(section.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -301,62 +463,63 @@ private struct GlassMenuPicker<SelectionValue: Hashable, CurrentLabel: View, Opt
 
 private struct SettingsGroupCaption<Trailing: View>: View {
     let title: LocalizedStringKey
-    var description: LocalizedStringKey?
     let trailing: Trailing
 
     init(
         title: LocalizedStringKey,
-        description: LocalizedStringKey? = nil,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
-        self.description = description
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(ThemeFont.role(.sectionHeader))
-                    .foregroundStyle(Palette.ink1)
-                if let description {
-                    Text(description)
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            Text(title)
+                .font(ThemeFont.make(15, weight: .semibold))
+                .foregroundStyle(Palette.ink1)
+                .accessibilityAddTraits(.isHeader)
 
             if Trailing.self != EmptyView.self {
                 Spacer(minLength: 12)
                 trailing
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
     }
 }
 
 private extension SettingsGroupCaption where Trailing == EmptyView {
-    init(title: LocalizedStringKey, description: LocalizedStringKey? = nil) {
-        self.init(title: title, description: description) {
+    init(title: LocalizedStringKey) {
+        self.init(title: title) {
             EmptyView()
         }
     }
 }
 
 private struct SettingsRowsGroup<Content: View>: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            content
+            Group(subviews: content) { subviews in
+                ForEach(subviews) { subview in
+                    if subview.id != subviews.first?.id {
+                        Rectangle()
+                            .fill(Palette.hairline)
+                            .frame(height: ThemeChrome.ruleWidth)
+                            .accessibilityHidden(true)
+                    }
+                    subview
+                }
+            }
         }
         .padding(.leading, 16)
-        .padding(.trailing, 10)
+        .padding(.trailing, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsCard(reduceTransparency: reduceTransparency, isDark: colorScheme == .dark)
     }
 }
 
@@ -523,12 +686,9 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 36) {
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsGroupCaption(
-                    title: "Appearance",
-                    description: settings.theme == .liquidGlass ? LocalizedStringKey("Theme, transparency, language, and number units.") : LocalizedStringKey("Theme, language, and number units.")
-                )
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsGroupCaption(title: "Appearance")
 
                 SettingsRowsGroup {
                     SettingsControlRow(title: "Theme") {
@@ -560,6 +720,10 @@ private struct GeneralSettingsTab: View {
                             }
                         }
                         .disabled(settings.theme == .cosmos)
+                    }
+
+                    SettingsControlRow(title: "App icon") {
+                        AppIconPicker(selection: $settings.appIconChoice, currentTheme: settings.theme)
                     }
 
                     if settings.theme == .liquidGlass {
@@ -607,11 +771,8 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsGroupCaption(
-                    title: "Data collection",
-                    description: "Launch and background collection."
-                )
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsGroupCaption(title: "Data collection")
 
                 SettingsRowsGroup {
                     SettingsControlRow(title: "Launch at login") {
@@ -689,6 +850,110 @@ private struct GeneralSettingsTab: View {
             return Text("Updated · \(relative)")
         }
         return Text("Not updated yet")
+    }
+}
+
+private struct AppIconPicker: View {
+    @Binding var selection: AppIconChoice
+    let currentTheme: AppTheme
+
+    @FocusState private var focusedChoice: AppIconChoice?
+    @State private var hoveredChoice: AppIconChoice?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(AppIconChoice.allCases) { choice in
+                optionButton(choice)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("App icon"))
+    }
+
+    private func optionButton(_ choice: AppIconChoice) -> some View {
+        let isSelected = selection == choice
+        let isHovered = hoveredChoice == choice
+        let tileShape = RadiusRole.inner.shape
+
+        return Button {
+            selection = choice
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    tileShape
+                        .fill(Palette.cardSurface)
+
+                    Image(nsImage: ThemeAppIcon.previewImage(for: choice, theme: currentTheme))
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+
+                    if choice == .automatic {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(Palette.ink2)
+                            .padding(3)
+                            .background {
+                                Circle()
+                                    .fill(Palette.solid.opacity(0.92))
+                                    .overlay {
+                                        Circle().strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                    }
+                            }
+                            .padding(4)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .frame(width: 64, height: 48)
+                .clipShape(tileShape)
+                .overlay {
+                    tileShape.strokeBorder(
+                        isSelected
+                            ? Palette.roleAccent
+                            : (isHovered ? Palette.ink3.opacity(0.45) : Palette.hairline),
+                        lineWidth: isSelected ? 2 : 1
+                    )
+                }
+
+                Text(choice.title)
+                    .font(ThemeFont.make(11.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Palette.ink1 : Palette.ink2)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering {
+                hoveredChoice = choice
+            } else if hoveredChoice == choice {
+                hoveredChoice = nil
+            }
+        }
+        .focused($focusedChoice, equals: choice)
+        .onKeyPress(.leftArrow) {
+            moveSelection(by: -1)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            moveSelection(by: 1)
+            return .handled
+        }
+        .accessibilityLabel(Text(choice.title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func moveSelection(by offset: Int) {
+        let choices = AppIconChoice.allCases
+        guard let index = choices.firstIndex(of: selection) else { return }
+        let next = choices[min(max(index + offset, 0), choices.count - 1)]
+        selection = next
+        focusedChoice = next
     }
 }
 
@@ -780,12 +1045,9 @@ private struct SourcesSettingsTab: View {
         @Bindable var settings = settings
         TimelineView(.everyMinute) { context in
             let ledger = makeLedger(now: context.date)
-            VStack(alignment: .leading, spacing: 36) {
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsGroupCaption(
-                        title: "Installed harnesses",
-                        description: "Agents on this Mac whose logs are read."
-                    ) {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 8) {
+                    SettingsGroupCaption(title: "Installed harnesses") {
                         SettingsScanActionPill()
                     }
 
@@ -808,11 +1070,8 @@ private struct SourcesSettingsTab: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsGroupCaption(
-                        title: "Account harnesses",
-                        description: "Usage that belongs to an account rather than to this Mac."
-                    )
+                VStack(alignment: .leading, spacing: 8) {
+                    SettingsGroupCaption(title: "Account harnesses")
 
                     SettingsRowsGroup {
                         cursorAccountRow(isOn: $settings.cursorAccountCollection, now: context.date)
@@ -820,11 +1079,8 @@ private struct SourcesSettingsTab: View {
                 }
 
                 if let override = settings.tokscalePathOverride, !override.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SettingsGroupCaption(
-                            title: "Advanced",
-                            description: "Overrides for the local collection engine."
-                        )
+                    VStack(alignment: .leading, spacing: 8) {
+                        SettingsGroupCaption(title: "Advanced")
 
                         SettingsRowsGroup {
                             SettingsControlRow(title: "tokscale path override") {
@@ -970,6 +1226,7 @@ private struct SourcesSettingsTab: View {
     private func sourceRow(_ entry: SourceLedgerEntry, now: Date) -> some View {
         let monthTokens = localMonthBySource[entry.id] ?? 0
         let errorMessage = visibleErrorMessage(for: entry.health)
+        let showsSkippedInfo = entry.health.state == .ok && entry.health.skippedRecords > 0
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 HStack(spacing: 9) {
@@ -996,7 +1253,20 @@ private struct SourcesSettingsTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
-                    SourceHealthLabel(state: entry.health.state)
+                    HStack(spacing: 4) {
+                        SourceHealthLabel(state: entry.health.state)
+                        if showsSkippedInfo {
+                            DataHoverPopover(width: 280) {
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(Palette.ink3)
+                                    .contentShape(Rectangle())
+                            } content: {
+                                PartialDataHelp(reasons: [.sourceSkipped])
+                            }
+                            .accessibilityLabel(Text("Partial"))
+                        }
+                    }
                     Text(verbatim: entry.health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
                         .font(ThemeFont.role(.numericCaption))
                         .foregroundStyle(Palette.ink3)
@@ -1014,7 +1284,7 @@ private struct SourcesSettingsTab: View {
         }
         .padding(.vertical, 10)
         .frame(minHeight: 48)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: showsSkippedInfo ? .contain : .combine)
         .help(errorMessage ?? "")
     }
 
@@ -1063,7 +1333,7 @@ private struct SourcesSettingsTab: View {
                 }
             }
 
-            Text("Reads Cursor's sign-in on this Mac and downloads this account's usage export from cursor.com. Credentials never leave the Mac; every signed-in Mac publishes the same account and Token Taken counts it once.")
+            Text("Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok.")
                 .font(ThemeFont.role(.caption))
                 .foregroundStyle(Palette.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1241,12 +1511,9 @@ private struct SyncSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 36) {
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsGroupCaption(
-                    title: "iCloud sync",
-                    description: "Share totals between your Macs through iCloud Drive. Every Mac must use the same Apple ID."
-                )
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsGroupCaption(title: "iCloud sync")
 
                 SettingsRowsGroup {
                     SettingsControlRow(
@@ -1288,11 +1555,8 @@ private struct SyncSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsGroupCaption(
-                    title: "Sync to iPhone",
-                    description: "Publishes the usage this Mac sees, including synced Macs, to iCloud for the iPhone app. Your iPhone must use the same Apple ID."
-                )
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsGroupCaption(title: "Sync to iPhone")
 
                 SettingsRowsGroup {
                     SettingsControlRow(
@@ -1314,17 +1578,19 @@ private struct SyncSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 SettingsGroupCaption(title: "Devices")
 
-                SettingsRowsGroup {
-                    if !settings.syncEnabled {
+                if !settings.syncEnabled {
+                    SettingsRowsGroup {
                         Text("Turn on sync to see your other Macs here.")
                             .font(ThemeFont.role(.caption))
                             .foregroundStyle(Palette.ink3)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    } else if model.remoteDevices.isEmpty {
+                    }
+                } else if model.remoteDevices.isEmpty {
+                    SettingsRowsGroup {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("No other Macs yet")
                                 .font(ThemeFont.role(.caption))
@@ -1336,12 +1602,12 @@ private struct SyncSettingsTab: View {
                         }
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    } else {
-                        TimelineView(.everyMinute) { context in
-                            VStack(spacing: 20) {
-                                ForEach(model.remoteDevices, id: \.deviceID) { device in
-                                    remoteRow(device, now: context.date)
-                                }
+                    }
+                } else {
+                    TimelineView(.everyMinute) { context in
+                        SettingsRowsGroup {
+                            ForEach(model.remoteDevices, id: \.deviceID) { device in
+                                remoteRow(device, now: context.date)
                             }
                         }
                     }
@@ -1371,6 +1637,7 @@ private struct SyncSettingsTab: View {
 
     private func remoteRow(_ device: RemoteDeviceStatus, now: Date) -> some View {
         let isAccount = model.deviceKind(for: device.deviceID) == .account
+        let state = device.effectiveState(now: now)
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -1395,11 +1662,11 @@ private struct SyncSettingsTab: View {
                 }
             }
             Spacer(minLength: 12)
-            RemoteStatusLabel(state: device.effectiveState(now: now))
+            RemoteStatusLabel(state: state, reasons: device.partialReasons)
         }
         .padding(.vertical, 10)
         .frame(minHeight: 48)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: state == .partial ? .contain : .combine)
     }
 
     @ViewBuilder
@@ -1465,6 +1732,7 @@ private struct AccountBadge: View {
 
 private struct RemoteStatusLabel: View {
     let state: RemoteDeviceStatus.State
+    let reasons: Set<RemoteDeviceStatus.PartialReason>
 
     private var title: LocalizedStringKey {
         switch state {
@@ -1479,7 +1747,7 @@ private struct RemoteStatusLabel: View {
         switch state {
         case .ok: "checkmark.circle.fill"
         case .stale: "clock.fill"
-        case .partial: "exclamationmark.triangle.fill"
+        case .partial: "info.circle"
         case .unavailable: "xmark.circle.fill"
         }
     }
@@ -1487,21 +1755,39 @@ private struct RemoteStatusLabel: View {
     private var color: Color {
         switch state {
         case .ok: Palette.healthOK
-        case .stale, .partial: Palette.healthWarn
+        case .stale: Palette.healthWarn
+        case .partial: Palette.ink3
         case .unavailable: Palette.healthFailed
         }
     }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-                .accessibilityHidden(true)
-            Text(title)
+        if state == .partial {
+            DataHoverPopover(width: 280) {
+                HStack(spacing: 4) {
+                    Text("Partial")
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10.5))
+                        .accessibilityHidden(true)
+                }
+                .font(ThemeFont.make(11, weight: .regular))
+                .foregroundStyle(Palette.ink3)
+                .contentShape(Rectangle())
+            } content: {
+                PartialDataHelp(reasons: reasons)
+            }
+            .accessibilityLabel(Text("Partial"))
+        } else {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(title)
+            }
+            .font(ThemeFont.make(11, weight: state == .ok || state == .unavailable ? .semibold : .medium))
+            .foregroundStyle(color)
+            .accessibilityElement(children: .combine)
         }
-        .font(ThemeFont.make(11, weight: state == .ok || state == .unavailable ? .semibold : .medium))
-        .foregroundStyle(color)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1554,9 +1840,9 @@ private struct AboutSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 36) {
+        VStack(alignment: .leading, spacing: 28) {
             HStack(spacing: 14) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image(nsImage: ThemeAppIcon.activeImage(choice: settings.appIconChoice, theme: settings.theme))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 52, height: 52)

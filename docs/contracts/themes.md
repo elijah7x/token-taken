@@ -6,8 +6,9 @@ Status: Draft v1 (2026-11-22)
 
 - A theme is a complete set of design tokens for materials, colors, typography, chart styles, iconography, and motion, plus optional component skins.
 - Theme IDs are `liquid-glass`, `sketchbook`, and `cosmos`. v1 ships Liquid Glass, Field (`sketchbook`), and Cosmos (宇宙); the token-based theme system exists from day one.
-- A theme applies app-wide: main window, menu bar extra, Settings, and share card. The system application icon is not theme-owned: Dock, Finder, and Launchpad always use the default brand icon compiled into the bundle. Themes MUST NOT replace `NSApp.applicationIconImage` or write a custom icon to the app bundle.
-- Field and Cosmos may use their bundled icon artwork for card branding without changing the system application icon. A one-time migration removes custom bundle icons left by older releases; later launches and theme changes leave the bundle untouched ([ADR-0019](../decisions/0019-stable-application-icon.md)).
+- A theme applies app-wide: main window, menu bar extra, Settings, and share card. Finder and Launchpad always keep the default brand icon compiled into the signed bundle; the app MUST NOT write a custom Finder icon to the app bundle.
+- A user-selected **App Icon** choice in **Settings › Appearance** updates the live Dock/application icon at runtime via `NSApp.applicationIconImage` without writing custom Finder icons to the signed bundle. Automatic theme changes only switch the Dock icon when **Match theme** is explicitly selected; fixed choices remain stable across theme changes.
+- Field and Cosmos keep their bundled icon artwork for card branding and for the user-selectable runtime App Icon switcher without altering the signed bundle. A one-time migration removes custom bundle icons left by older releases; later launches, theme changes, and App Icon selections leave the bundle untouched ([ADR-0019](../decisions/0019-stable-application-icon.md), [ADR-0021](../decisions/0021-settings-cards-app-icon-and-partial-data.md)).
 - A new theme ships only when its token set is complete and its required screenshot set has been accepted.
 
 ## Theme system
@@ -23,7 +24,7 @@ Status: Draft v1 (2026-11-22)
 - Every theme presents the same sidebar hierarchy in the same order: period control, short hero total and unit, estimated cost or unpriced state, then Devices and sync notices. The tray has no persistent exact-count row or breakdown cards.
 - The short total and cost use `DataHoverPopover` for on-demand detail. The total popover shows the locale-formatted exact token count. The cost popover shows the estimate disclaimer, price-table version, and any unpriced tokens excluded from the estimate. Hover reveals detail; click or keyboard activation pins it, and Escape dismisses it.
 - The shared breakdown below the hero visual remains a single-column list. Its footer summarizes hidden rows and uses **Show all** / **Show less** to expand or collapse them.
-- Settings uses flat, unframed sections on the themed base rather than nested trays or internal secondary rules. Section spacing is 36pt, caption-to-content spacing is 12pt, regular rows are at least 48pt tall, and action controls are 28pt tall. Repeated source, sync, version, and release-note labels appear once.
+- Settings uses an icon-less sidebar with a Tivano-family swallowtail back row aligned with the first right-pane section header, subtitle-free `15pt` semibold section headers, and grouped Settings cards on the themed base with hairline row dividers and subtle elevation shadow ([ADR-0021](../decisions/0021-settings-cards-app-icon-and-partial-data.md)). Regular rows are at least 48pt tall, action controls are 28pt tall, and repeated source, sync, version, and release-note labels appear once.
 
 ## Information integrity
 
@@ -95,7 +96,7 @@ Status: Draft v1 (2026-11-22)
 - Below the field, a bare composition strip shows the five token categories (plus uncategorized when present) without a panel, border, or extra horizontal inset; its track and legend share the plot list's horizontal axis. Exact category counts remain available through each item's help and accessibility value. The plot list keeps the shared breakdown details: the model cache detail popover and "Mainly from" lines.
 - The menu bar extra shows today's field with crop flags instead of signs.
 - The Field share card uses the same single narrative-footnote position as other themes, with the automatic note shown by default and no automatic random seeding. A user-entered or manually rerolled inscription and signature replace the automatic note; disabling the custom inscription returns to it. The card MUST NOT print both footnotes. The inscription (up to 40 characters) and signature (up to 24) are written on the card only and are never saved or synced.
-- Field replaces every Liquid Glass surface with opaque paper surfaces, uses serif type (New York with Songti SC), and uses the shared themed period picker unframed, with only Field's furrow under the selected period. Its bundled `FieldAppIcon.icns` (a hand-drawn coin whose T is a tree) remains available for card branding and never replaces the Dock, Finder, or Launchpad icon.
+- Field replaces every Liquid Glass surface with opaque paper surfaces, uses serif type (New York with Songti SC), and uses the shared themed period picker unframed, with only Field's furrow under the selected period. Its bundled `FieldAppIcon.icns` (a hand-drawn coin whose T is a tree) remains available for card branding and for the user-selected runtime Dock icon without ever modifying the Finder or Launchpad bundle icon.
 - Field controls have no resting card or border; hover and press add only a light paper wash. The dimension switch uses bare text with a furrow for selection, and round controls have no resting outline. Keyboard focus retains a visible outline, and removing decorative chrome MUST NOT remove list-to-scene highlighting or any accessibility label, value, or hint.
 
 ## Cosmos (`cosmos`)
@@ -107,7 +108,7 @@ Status: Draft v1 (2026-11-22)
 - The menu bar extra shows today's compact Cosmos scene when today has usage. On the shared share card, Cosmos renders its scene in the hero visual slot (falling back to a plain dark panel if a snapshot is unavailable), and a scoped card renders the scope's breakdown along the other dimension (a source shows its models, a model its sources).
 - Cosmos uses system sans type, monospaced tabular figures for numeric readouts, and opaque dark panels. It does not use Liquid Glass or serif type; the shared period picker, segmented controls, toggles, and buttons take Cosmos's square, bordered styling, and breakdown rows carry no per-item color dots.
 - Adaptive render scale limits GPU cost. Reduce Motion renders a still frame without removing data or interactions. Metal failure leaves the surrounding usage data and ranked list available.
-- Cosmos is dark only: it disables the Light/Dark/Follow System control, shows an explanation, and forces dark appearance without changing the saved preference. Its bundled `CosmosAppIcon.icns`, the same coin as a dark mass pressing a glowing spacetime grid into a gravity well, remains available for card branding and never replaces the Dock, Finder, or Launchpad icon.
+- Cosmos is dark only: it disables the Light/Dark/Follow System control, shows an explanation, and forces dark appearance without changing the saved preference. Its bundled `CosmosAppIcon.icns`, the same coin as a dark mass pressing a glowing spacetime grid into a gravity well, remains available for card branding and for the user-selected runtime Dock icon without ever modifying the Finder or Launchpad bundle icon.
 
 ## Open questions
 

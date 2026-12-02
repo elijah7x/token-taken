@@ -69,6 +69,7 @@ struct MenuBarContent: View {
     private var headerRow: some View {
         TimelineView(.everyMinute) { _ in
             let hasIssue = model.hasStatusIssue && refreshCoordinator?.isRefreshing != true
+            let hasSevereIssue = hasIssue && model.hasSevereStatusIssue
             let hasSyncIssue = settings.syncEnabled
                 && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.iCloudAvailable == false)
             let tooltip = model.statusTooltip(refreshCoordinator: refreshCoordinator)
@@ -90,10 +91,15 @@ struct MenuBarContent: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 5) {
-                            if hasIssue {
+                            if hasSevereIssue {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(Palette.healthWarn)
+                                    .accessibilityHidden(true)
+                            } else if hasIssue {
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(Palette.ink3)
                                     .accessibilityHidden(true)
                             } else {
                                 Circle()
@@ -103,8 +109,8 @@ struct MenuBarContent: View {
                             }
 
                             statusLabel
-                                .font(hasIssue ? ThemeFont.role(.sectionHeader) : ThemeFont.role(.caption))
-                                .foregroundStyle(hasIssue ? Palette.healthWarn : Palette.ink2)
+                                .font(hasSevereIssue ? ThemeFont.role(.sectionHeader) : ThemeFont.role(.caption))
+                                .foregroundStyle(hasSevereIssue ? Palette.healthWarn : Palette.ink2)
                                 .monospacedDigit()
                                 .lineLimit(1)
                         }

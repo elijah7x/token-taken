@@ -33,6 +33,86 @@
         }
       }
     },
+    "%@ and %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 和 %2$@"
+          }
+        }
+      }
+    },
+    "%@ and %lld others" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$lld others"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 和另外 %2$lld 个"
+          }
+        }
+      }
+    },
+    "%@ and one other" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and one other"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 和另一个"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占 %2$@ %1$@"
+          }
+        }
+      }
+    },
+    "%@ of all time" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of all time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占全部 %@"
+          }
+        }
+      }
+    },
     "%@ of period" : {
       "localizations" : {
         "en" : {
@@ -61,6 +141,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占本期 %@ · 平均每小时 ≈ %@ Token"
+          }
+        }
+      }
+    },
+    "%@ of this week" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of this week"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占本周 %@"
+          }
+        }
+      }
+    },
+    "%@ of today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of today"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占今日 %@"
           }
         }
       }
@@ -429,6 +541,34 @@
         }
       }
     },
+    "%lld models" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld model"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld models"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个模型"
+          }
+        }
+      }
+    },
     "%lld more · %@ tokens" : {
       "localizations" : {
         "en" : {
@@ -441,6 +581,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其余 %lld 个 · %@ Token"
+          }
+        }
+      }
+    },
+    "%lld tools" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tool"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tools"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个工具"
           }
         }
       }
@@ -541,12 +709,32 @@
         }
       }
     },
+    "A black hole bends starlight and particle flow; six token categories form the disk and up to six bodies share the same occluded light paths." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑洞弯折星光与粒子流；六类 Token 组成吸积盘，至多六颗天体在同一弯曲光路中受遮挡。"
+          }
+        }
+      }
+    },
     "A file named token-taken already exists in the chosen folder." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "所选文件夹中已存在名为 token-taken 的文件。"
+          }
+        }
+      }
+    },
+    "A short note" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写一句题记"
           }
         }
       }
@@ -573,6 +761,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "平均每小时 ≈ %@"
+          }
+        }
+      }
+    },
+    "About top %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About top %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "约前 %@"
           }
         }
       }
@@ -609,12 +813,60 @@
         }
       }
     },
+    "Account usage files in iCloud are not yet downloaded or could not be read, so that account's history is omitted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account usage files in iCloud are not yet downloaded or could not be read, so that account's history is omitted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 中的账号用量文件尚未下载完成或暂时无法读取，该账号历史暂未计入。"
+          }
+        }
+      }
+    },
     "Acknowledgements" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "致谢"
+          }
+        }
+      }
+    },
+    "Across your whole token story, %@ share the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Across your whole token story, %@ share the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整段 Token 故事里，%@ 并列领跑。"
+          }
+        }
+      }
+    },
+    "Across your whole token story, %@ takes the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Across your whole token story, %@ takes the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整段 Token 故事里，%@ 是主角。"
           }
         }
       }
@@ -729,6 +981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新验证步骤超时。"
+          }
+        }
+      }
+    },
+    "App icon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App icon"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用图标"
           }
         }
       }
@@ -1235,6 +1503,22 @@
         }
       }
     },
+    "Core token usage is counted; impact on totals is typically minimal." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Core token usage is counted; impact on totals is typically minimal."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主要 Token 用量已计入，通常对整体统计影响极小。"
+          }
+        }
+      }
+    },
     "Corn" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1427,6 +1711,38 @@
         }
       }
     },
+    "Daily history files for this Mac are not yet downloaded or could not be read in iCloud; only recent hourly data is shown." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily history files for this Mac are not yet downloaded or could not be read in iCloud; only recent hourly data is shown."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 Mac 的按天历史分片尚未下载完成或暂时无法读取，当前仅显示最近的小时数据。"
+          }
+        }
+      }
+    },
+    "Daily totals are complete; only the per-hour split is missing for part of this window." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily totals are complete; only the per-hour split is missing for part of this window."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按天总量完整，仅该时段缺少部分工具的小时级拆分。"
+          }
+        }
+      }
+    },
     "Dark" : {
       "localizations" : {
         "en" : {
@@ -1481,6 +1797,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日"
+          }
+        }
+      }
+    },
+    "Detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "详情"
           }
         }
       }
@@ -1886,6 +2218,134 @@
         }
       }
     },
+    "In the %@ token story, %@ share the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the %1$@ token story, %2$@ share the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 年的 Token 故事里，%2$@ 并列领跑。"
+          }
+        }
+      }
+    },
+    "In the %@ token story, %@ takes the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the %1$@ token story, %2$@ takes the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 年的 Token 故事里，%2$@ 是主角。"
+          }
+        }
+      }
+    },
+    "In this %@’s token story, %@ share the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In this %1$@’s token story, %2$@ share the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个 %1$@ 的 Token 故事里，%2$@ 并列领跑。"
+          }
+        }
+      }
+    },
+    "In this %@’s token story, %@ takes the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In this %1$@’s token story, %2$@ takes the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个 %1$@ 的 Token 故事里，%2$@ 是主角。"
+          }
+        }
+      }
+    },
+    "In this week’s token story, %@ share the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In this week’s token story, %@ share the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这周的 Token 故事里，%@ 并列领跑。"
+          }
+        }
+      }
+    },
+    "In this week’s token story, %@ takes the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In this week’s token story, %@ takes the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这周的 Token 故事里，%@ 是主角。"
+          }
+        }
+      }
+    },
+    "In today’s token story, %@ share the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In today’s token story, %@ share the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天的 Token 故事里，%@ 并列领跑。"
+          }
+        }
+      }
+    },
+    "In today’s token story, %@ takes the lead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In today’s token story, %@ takes the lead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天的 Token 故事里，%@ 是主角。"
+          }
+        }
+      }
+    },
     "Included" : {
       "localizations" : {
         "en" : {
@@ -2084,6 +2544,22 @@
         }
       }
     },
+    "Last 30 days of tokens · estimate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 30 days of tokens · estimate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近 30 天 Token 用量 · 估算"
+          }
+        }
+      }
+    },
     "Last 30 days · about top %@" : {
       "localizations" : {
         "en" : {
@@ -2096,6 +2572,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "近 30 天 · 约前 %@"
+          }
+        }
+      }
+    },
+    "Last 30 days · about top %@ (estimate)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 30 days · about top %@ (estimate)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近 30 天 · 约前 %@（估算）"
           }
         }
       }
@@ -2354,6 +2846,22 @@
         }
       }
     },
+    "Match theme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match theme"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随主题"
+          }
+        }
+      }
+    },
     "Missing a Mac? Check that it uses the same Apple ID and has iCloud sync on." : {
       "localizations" : {
         "en" : {
@@ -2474,6 +2982,16 @@
         }
       }
     },
+    "New inscription" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "换一句题记"
+          }
+        }
+      }
+    },
     "No input tokens in this period." : {
       "localizations" : {
         "en" : {
@@ -2580,6 +3098,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今天暂无用量"
+          }
+        }
+      }
+    },
+    "None" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
           }
         }
       }
@@ -2732,6 +3266,38 @@
         }
       }
     },
+    "One or more harnesses on that Mac haven't refreshed recently." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One or more harnesses on that Mac haven't refreshed recently."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 Mac 上有个别工具近期暂未刷新。"
+          }
+        }
+      }
+    },
+    "One or more other Macs haven't synced to iCloud in over 24 hours." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One or more other Macs haven't synced to iCloud in over 24 hours."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有一台或多台其他 Mac 已超过 24 小时未向 iCloud 同步。"
+          }
+        }
+      }
+    },
     "Only aggregate token counts and a random device ID are stored in iCloud Drive." : {
       "localizations" : {
         "en" : {
@@ -2760,6 +3326,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅写入汇总后的用量报告；iPhone App 只做读取，不在手机上采集。"
+          }
+        }
+      }
+    },
+    "Only the recent hourly breakdown is missing; daily totals are fully synced." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the recent hourly breakdown is missing; daily totals are fully synced."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅缺少最近的小时级分布，按天统计的总量已完整同步。"
           }
         }
       }
@@ -3080,6 +3662,22 @@
         }
       }
     },
+    "Public usage reference" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public usage reference"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公开用量参考"
+          }
+        }
+      }
+    },
     "Publish failed" : {
       "localizations" : {
         "en" : {
@@ -3260,6 +3858,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "读取这台 Mac 上 Cursor 自己的登录态，并从 cursor.com 下载该账号的用量导出。凭证不会离开本机；每台登录同一账号的 Mac 都会发布同一账号，Token Taken 只计一次。"
+          }
+        }
+      }
+    },
+    "Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取本机 Cursor 应用的登录状态，从 cursor.com 下载该账号的用量导出。原 Cursor CLI 已并入 Grok Build 2.x，计入 Grok。"
           }
         }
       }
@@ -3824,6 +4438,22 @@
         }
       }
     },
+    "Some harnesses skipped a few unreadable log lines; valid sessions are counted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some harnesses skipped a few unreadable log lines; valid sessions are counted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个别工具跳过了极少数异常日志行，有效会话已正常计入。"
+          }
+        }
+      }
+    },
     "Some text changes language after relaunch." : {
       "localizations" : {
         "en" : {
@@ -3904,6 +4534,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步"
+          }
+        }
+      }
+    },
+    "Sync settings…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync settings…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步设置…"
           }
         }
       }
@@ -4430,6 +5076,16 @@
         }
       }
     },
+    "Token categories" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token 分类"
+          }
+        }
+      }
+    },
     "Token mix" : {
       "localizations" : {
         "en" : {
@@ -4442,6 +5098,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token 构成"
+          }
+        }
+      }
+    },
+    "Top 3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top 3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前 3"
           }
         }
       }
@@ -4548,6 +5220,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token 总量"
+          }
+        }
+      }
+    },
+    "Totals reflect currently readable data and update when sync or harness collection completes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Totals reflect currently readable data and update when sync or harness collection completes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "统计基于当前可读数据，待同步或工具采集更新后会随之刷新。"
           }
         }
       }
@@ -4904,6 +5592,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在更新…"
+          }
+        }
+      }
+    },
+    "Usage for this period could not be loaded, so it can't be shared yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个时段的用量暂时读不到，现在还不能分享。"
           }
         }
       }
@@ -5450,496 +6148,6 @@
     },
     "简体中文" : {
       "shouldTranslate" : false
-    },
-    "Token categories" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Token 分类"
-          }
-        }
-      }
-    },
-    "A short note" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写一句题记"
-          }
-        }
-      }
-    },
-    "New inscription" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "换一句题记"
-          }
-        }
-      }
-    },
-    "Usage for this period could not be loaded, so it can't be shared yet." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这个时段的用量暂时读不到，现在还不能分享。"
-          }
-        }
-      }
-    },
-    "A black hole bends starlight and particle flow; six token categories form the disk and up to six bodies share the same occluded light paths." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "黑洞弯折星光与粒子流；六类 Token 组成吸积盘，至多六颗天体在同一弯曲光路中受遮挡。"
-          }
-        }
-      }
-    },
-    "Detail" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detail"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "详情"
-          }
-        }
-      }
-    },
-    "Top 3" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top 3"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前 3"
-          }
-        }
-      }
-    },
-    "None" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无"
-          }
-        }
-      }
-    },
-    "Last 30 days · about top %@ (estimate)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last 30 days · about top %@ (estimate)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "近 30 天 · 约前 %@（估算）"
-          }
-        }
-      }
-    },
-    "%lld tools" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld tool"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld tools"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个工具"
-          }
-        }
-      }
-    },
-    "%lld models" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld model"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld models"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个模型"
-          }
-        }
-      }
-    },
-    "%@ of today" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of today"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占今日 %@"
-          }
-        }
-      }
-    },
-    "%@ of this week" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of this week"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占本周 %@"
-          }
-        }
-      }
-    },
-    "%@ of %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ of %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占 %2$@ %1$@"
-          }
-        }
-      }
-    },
-    "%@ of all time" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of all time"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占全部 %@"
-          }
-        }
-      }
-    },
-    "%@ and %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ and %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 和 %2$@"
-          }
-        }
-      }
-    },
-    "%@ and %lld others" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ and %2$lld others"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 和另外 %2$lld 个"
-          }
-        }
-      }
-    },
-    "%@ and one other" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ and one other"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 和另一个"
-          }
-        }
-      }
-    },
-    "Across your whole token story, %@ share the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Across your whole token story, %@ share the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整段 Token 故事里，%@ 并列领跑。"
-          }
-        }
-      }
-    },
-    "Across your whole token story, %@ takes the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Across your whole token story, %@ takes the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整段 Token 故事里，%@ 是主角。"
-          }
-        }
-      }
-    },
-    "In the %@ token story, %@ share the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In the %1$@ token story, %2$@ share the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 年的 Token 故事里，%2$@ 并列领跑。"
-          }
-        }
-      }
-    },
-    "In the %@ token story, %@ takes the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In the %1$@ token story, %2$@ takes the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 年的 Token 故事里，%2$@ 是主角。"
-          }
-        }
-      }
-    },
-    "In this %@’s token story, %@ share the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In this %1$@’s token story, %2$@ share the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这个 %1$@ 的 Token 故事里，%2$@ 并列领跑。"
-          }
-        }
-      }
-    },
-    "In this %@’s token story, %@ takes the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In this %1$@’s token story, %2$@ takes the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这个 %1$@ 的 Token 故事里，%2$@ 是主角。"
-          }
-        }
-      }
-    },
-    "In this week’s token story, %@ share the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In this week’s token story, %@ share the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这周的 Token 故事里，%@ 并列领跑。"
-          }
-        }
-      }
-    },
-    "In this week’s token story, %@ takes the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In this week’s token story, %@ takes the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这周的 Token 故事里，%@ 是主角。"
-          }
-        }
-      }
-    },
-    "In today’s token story, %@ share the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In today’s token story, %@ share the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今天的 Token 故事里，%@ 并列领跑。"
-          }
-        }
-      }
-    },
-    "In today’s token story, %@ takes the lead." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In today’s token story, %@ takes the lead."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今天的 Token 故事里，%@ 是主角。"
-          }
-        }
-      }
-    },
-    "About top %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About top %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "约前 %@"
-          }
-        }
-      }
-    },
-    "Public usage reference" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Public usage reference"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "公开用量参考"
-          }
-        }
-      }
-    },
-    "Last 30 days of tokens · estimate" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last 30 days of tokens · estimate"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "近 30 天 Token 用量 · 估算"
-          }
-        }
-      }
     }
   },
   "version" : "1.0"

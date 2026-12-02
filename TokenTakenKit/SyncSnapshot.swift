@@ -147,16 +147,28 @@ public struct RemoteDeviceStatus: Sendable {
     public let displayName: String
     public let lastWrite: Date?
     public let state: State
+    public let partialReasons: Set<PartialReason>
 
     public enum State: String, Sendable {
         case ok, stale, partial, unavailable
     }
 
-    public init(deviceID: String, displayName: String, lastWrite: Date?, state: State) {
+    public enum PartialReason: String, Codable, Hashable, CaseIterable, Sendable {
+        case hourlyUnavailable, dailyUnavailable, sourceSkipped, sourceStaleOrUnavailable, accountPending, deviceStale
+    }
+
+    public init(
+        deviceID: String,
+        displayName: String,
+        lastWrite: Date?,
+        state: State,
+        partialReasons: Set<PartialReason> = []
+    ) {
         self.deviceID = deviceID
         self.displayName = displayName
         self.lastWrite = lastWrite
         self.state = state
+        self.partialReasons = partialReasons
     }
 }
 
@@ -213,7 +225,8 @@ public struct RemoteDeviceSnapshot: Sendable {
             // publication is compared against the data's real origin.
             return RemoteDeviceSnapshot(device: cached.device, daily: cached.daily, hourly: cached.hourly, status: RemoteDeviceStatus(
                 deviceID: cached.device.id, displayName: cached.device.name,
-                lastWrite: cached.status.lastWrite, state: snapshot.status.state), accounts: cached.accounts)
+                lastWrite: cached.status.lastWrite, state: snapshot.status.state,
+                partialReasons: snapshot.status.partialReasons), accounts: cached.accounts)
         }
     }
 }

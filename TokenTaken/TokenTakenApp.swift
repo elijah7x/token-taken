@@ -31,7 +31,13 @@ struct SyntheticLaunchOptions {
     var remoteDevices: [RemoteDeviceStatus] {
         guard partial else { return [] }
         return [
-            RemoteDeviceStatus(deviceID: "studio", displayName: "Mac Studio", lastWrite: nil, state: .partial),
+            RemoteDeviceStatus(
+                deviceID: "studio",
+                displayName: "Mac Studio",
+                lastWrite: nil,
+                state: .partial,
+                partialReasons: [.hourlyUnavailable]
+            ),
             RemoteDeviceStatus(deviceID: "mini", displayName: "Mac mini", lastWrite: nil, state: .stale),
         ]
     }
@@ -54,6 +60,7 @@ struct SyntheticLaunchOptions {
         defaults.removePersistentDomain(forName: suiteName)
         defaults.setPersistentDomain([
             "theme": cosmos ? AppTheme.cosmos.rawValue : (field ? AppTheme.field.rawValue : AppTheme.liquidGlass.rawValue),
+            "appIconChoice": AppIconChoice.liquidGlass.rawValue,
             "liquidView": lens ? LiquidView.lens.rawValue : LiquidView.confluence.rawValue,
             "appearance": dark ? AppAppearance.dark.rawValue : AppAppearance.light.rawValue,
             "appLanguage": simplifiedChinese ? AppLanguage.simplifiedChinese.rawValue : AppLanguage.english.rawValue,
@@ -292,6 +299,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         guard !isSynthetic else { return }
         #endif
+        if let settings {
+            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+        }
         if dayChangedObserver == nil {
             dayChangedObserver = NotificationCenter.default.addObserver(
                 forName: .NSCalendarDayChanged,

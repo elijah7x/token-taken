@@ -371,17 +371,33 @@ public enum ICloudSync {
                 now: now, requestDownloads: requestDownloads
             )
             let stale = now.timeIntervalSince(metadata.lastWriteUTC) > 86_400
-            let sourcePartial = metadata.sources.contains {
-                $0.state != .notInstalled
-                    && ($0.state != .ok || $0.skippedRecords > 0 || ($0.lastSuccess.map { now.timeIntervalSince($0) > 86_400 } ?? true))
+            let installedSources = metadata.sources.filter { $0.state != .notInstalled }
+            let hasSourceSkipped = installedSources.contains { $0.skippedRecords > 0 }
+            let hasSourceStaleOrUnavailable = installedSources.contains {
+                $0.state != .ok || ($0.lastSuccess.map { now.timeIntervalSince($0) > 86_400 } ?? true)
             }
+            let sourcePartial = hasSourceSkipped || hasSourceStaleOrUnavailable
             let state: RemoteDeviceStatus.State
             if !dailyAvailable && !hourlyAvailable { state = .unavailable }
             else if stale { state = .stale }
             else if !dailyAvailable || !hourlyAvailable || sourcePartial || pendingAccountFiles { state = .partial }
             else { state = .ok }
+            var partialReasons: Set<RemoteDeviceStatus.PartialReason> = []
+            if state == .partial {
+                if !dailyAvailable { partialReasons.insert(.dailyUnavailable) }
+                if !hourlyAvailable { partialReasons.insert(.hourlyUnavailable) }
+                if pendingAccountFiles { partialReasons.insert(.accountPending) }
+                if hasSourceSkipped { partialReasons.insert(.sourceSkipped) }
+                if hasSourceStaleOrUnavailable { partialReasons.insert(.sourceStaleOrUnavailable) }
+            }
             return RemoteDeviceSnapshot(device: device, daily: daily, hourly: hourly,
-                status: RemoteDeviceStatus(deviceID: id, displayName: device.name, lastWrite: metadata.lastWriteUTC, state: state),
+                status: RemoteDeviceStatus(
+                    deviceID: id,
+                    displayName: device.name,
+                    lastWrite: metadata.lastWriteUTC,
+                    state: state,
+                    partialReasons: partialReasons
+                ),
                 accounts: accounts)
         }
     }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TokenTakenKit
 
 struct DataHoverCard<Content: View>: View {
     private let width: CGFloat
@@ -148,5 +149,68 @@ private struct DataHoverPopoverSurface: ViewModifier {
         case .liquidGlass:
             content
         }
+    }
+}
+
+struct PartialDataHelp: View {
+    let reasons: Set<RemoteDeviceStatus.PartialReason>
+    var actionTitle: LocalizedStringKey? = nil
+    var action: (() -> Void)? = nil
+
+    init(
+        reasons: Set<RemoteDeviceStatus.PartialReason> = [],
+        actionTitle: LocalizedStringKey? = nil,
+        action: (() -> Void)? = nil
+    ) {
+        self.reasons = reasons
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
+    private var hasOnlyMinorGaps: Bool {
+        !reasons.isEmpty && reasons.subtracting([.hourlyUnavailable, .sourceSkipped]).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if reasons.isEmpty {
+                Text("One or more harnesses on that Mac haven't refreshed recently.")
+            } else {
+                if reasons.contains(.dailyUnavailable) {
+                    Text("Daily history files for this Mac are not yet downloaded or could not be read in iCloud; only recent hourly data is shown.")
+                } else if reasons.contains(.hourlyUnavailable) {
+                    Text("Only the recent hourly breakdown is missing; daily totals are fully synced.")
+                }
+                if reasons.contains(.accountPending) {
+                    Text("Account usage files in iCloud are not yet downloaded or could not be read, so that account's history is omitted.")
+                }
+                if reasons.contains(.deviceStale) {
+                    Text("One or more other Macs haven't synced to iCloud in over 24 hours.")
+                }
+                if reasons.contains(.sourceSkipped) {
+                    Text("Some harnesses skipped a few unreadable log lines; valid sessions are counted.")
+                }
+                if reasons.contains(.sourceStaleOrUnavailable) {
+                    Text("One or more harnesses on that Mac haven't refreshed recently.")
+                }
+            }
+
+            Text(
+                hasOnlyMinorGaps
+                    ? "Core token usage is counted; impact on totals is typically minimal."
+                    : "Totals reflect currently readable data and update when sync or harness collection completes."
+            )
+            .foregroundStyle(Palette.ink3)
+
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.roleAccent)
+                    .contentShape(Rectangle())
+            }
+        }
+        .font(ThemeFont.role(.caption))
+        .foregroundStyle(Palette.ink2)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

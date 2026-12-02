@@ -2121,17 +2121,35 @@ private struct LensSliceOverlay: View {
 
                 Spacer(minLength: 4)
 
-                Group {
-                    if coverageKnown {
-                        Text("\(Share.percent(displayTotal, of: summary.total.total, locale: locale)) of period")
-                    } else {
-                        Text("Partial hourly coverage")
+                if coverageKnown {
+                    Text("\(Share.percent(displayTotal, of: summary.total.total, locale: locale)) of period")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.roleAccent)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                } else if isPinned {
+                    DataHoverPopover(width: 260) {
+                        HStack(spacing: 4) {
+                            Text("Partial hourly coverage")
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 10))
+                                .accessibilityHidden(true)
+                        }
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Palette.ink3)
+                        .lineLimit(1)
+                    } content: {
+                        Text("Daily totals are complete; only the per-hour split is missing for part of this window.")
+                            .font(ThemeFont.role(.caption))
+                            .foregroundStyle(Palette.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                } else {
+                    Text("Partial hourly coverage")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Palette.ink3)
+                        .lineLimit(1)
                 }
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Palette.roleAccent)
-                    .monospacedDigit()
-                    .lineLimit(1)
             }
             .padding(.top, 4)
 

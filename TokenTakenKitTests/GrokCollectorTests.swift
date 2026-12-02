@@ -46,6 +46,38 @@ final class GrokCollectorTests: XCTestCase {
         return updatesURL
     }
 
+    private func writeAgentHostSession(
+        _ sessionID: String,
+        under root: URL? = nil,
+        usage: [String: Any]? = nil,
+        rawUsageData: Data? = nil,
+        meta: [String: Any]? = nil,
+        sessionModel: String? = nil,
+        lastActiveAt: String? = nil
+    ) throws -> URL {
+        let base = root ?? home.appendingPathComponent(".grok", isDirectory: true)
+        let sessionDir = base.appendingPathComponent("agent-host/sessions/\(sessionID)", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+        let usageURL = sessionDir.appendingPathComponent("usage.json")
+        if let rawUsageData {
+            try rawUsageData.write(to: usageURL)
+        } else if let usage {
+            let data = try JSONSerialization.data(withJSONObject: usage)
+            try data.write(to: usageURL)
+        }
+        if let meta {
+            let data = try JSONSerialization.data(withJSONObject: meta)
+            try data.write(to: sessionDir.appendingPathComponent("meta.json"))
+        }
+        if let sessionModel {
+            try Data(sessionModel.utf8).write(to: sessionDir.appendingPathComponent("grok-session-model"))
+        }
+        if let lastActiveAt {
+            try Data(lastActiveAt.utf8).write(to: sessionDir.appendingPathComponent("grok-last-active-at"))
+        }
+        return usageURL
+    }
+
     private func jsonLine(_ object: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: object)
         return String(decoding: data, as: UTF8.self)
@@ -540,5 +572,280 @@ final class GrokCollectorTests: XCTestCase {
             byModel["grok-excl-in"],
             TokenCounts(input: 500, cacheRead: 200, output: 90, reasoning: 30)
         )
+    }
+
+    func testAgentHostSingleModelInclusiveCountsAndParameterizedModelID() async throws {
+        let usage: [String: Any] = [
+            "updatedAt": "2026-11-19T10:15:00Z",
+            "session": [
+                "primaryModelId": "Grok-4.7[effort=high]",
+            ],
+            "turns": [
+                [
+                    "turnId": "turn-1",
+                    "endedAt": "2026-11-19T10:15:00Z",
+                    "primaryModelId": "Grok-4.7[effort=high]",
+                    "inputTokens": 26_350,
+                    "cachedReadTokens": 2_560,
+                    "outputTokens": 30,
+                    "reasoningTokens": 29,
+                    "totalTokens": 26_380,
+                ],
+            ],
+        ]
+        var bomPayload = Data([0xEF, 0xBB, 0xBF])
+        bomPayload.append(try JSONSerialization.data(withJSONObject: usage))
+        _ = try writeAgentHostSession("session-v2-single", rawUsageData: bomPayload)
+
+        let batch = try await collector().collect()
+
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(batch.daily.count, 1)
+        let record = try XCTUnwrap(batch.daily.first)
+        XCTAssertEqual(record.sourceID, "grok")
+        XCTAssertEqual(record.day, "2026-11-19")
+        XCTAssertEqual(record.modelID, "grok-4.7")
+        XCTAssertEqual(record.rawModelID, "Grok-4.7[effort=high]")
+        XCTAssertEqual(
+            record.counts,
+            TokenCounts(input: 23_790, cacheRead: 2_560, cacheWrite: 0, output: 1, reasoning: 29)
+        )
+        XCTAssertEqual(record.counts.total, 26_380)
+        XCTAssertEqual(record.eventCount, 1)
+
+        XCTAssertEqual(batch.hourly.count, 1)
+        XCTAssertEqual(batch.hourly[0].counts, record.counts)
+        XCTAssertEqual(batch.hourly[0].eventCount, 1)
+        XCTAssertTrue(batch.hourly[0].reasoningKnown)
+
+        XCTAssertEqual(GrokCollector.stripModelParameters("grok-4.7[effort=high]"), "grok-4.7")
+        XCTAssertEqual(GrokCollector.stripModelParameters("  Grok-4.7[effort=high][fast=true]  "), "Grok-4.7")
+        XCTAssertEqual(GrokCollector.stripModelParameters("[effort=high]"), "[effort=high]")
+        XCTAssertEqual(GrokCollector.stripModelParameters("grok-4.7"), "grok-4.7")
+    }
+
+    func testAgentHostMultiModelUsageSplitAndTurnIDDedup() async throws {
+        let usage: [String: Any] = [
+            "updatedAt": "2026-11-19T09:15:00Z",
+            "turns": [
+                [
+                    "turnId": "turn-dup",
+                    "endedAt": "2026-11-19T09:00:00Z",
+                    "modelUsage": [
+                        "grok-4.7[effort=low]": [
+                            "inputTokens": 100,
+                            "outputTokens": 20,
+                            "totalTokens": 120,
+                        ],
+                    ],
+                ],
+                [
+                    "turnId": "turn-multi",
+                    "timestamp": ms("2026-11-19T09:10:00Z"),
+                    "modelUsage": [
+                        "grok-4.7[effort=high]": [
+                            "inputTokens": 1_000,
+                            "cachedReadTokens": 200,
+                            "cacheCreationTokens": 50,
+                            "outputTokens": 100,
+                            "reasoningTokens": 40,
+                            "totalTokens": 1_150,
+                            "modelCalls": 2,
+                        ],
+                        "grok-composer-2.5": [
+                            "inputTokens": 500,
+                            "cachedReadTokens": 100,
+                            "outputTokens": 60,
+                            "reasoningTokens": 10,
+                            "totalTokens": 560,
+                            "modelCalls": 1,
+                        ],
+                    ],
+                ],
+                // Higher total for turn-dup replaces the earlier entry while keeping first-seen slot.
+                [
+                    "turnId": "turn-dup",
+                    "endedAt": "2026-11-19T09:05:00Z",
+                    "modelUsage": [
+                        "grok-4.7[effort=high]": [
+                            "inputTokens": 400,
+                            "cachedReadTokens": 50,
+                            "outputTokens": 80,
+                            "reasoningTokens": 20,
+                            "totalTokens": 480,
+                            "modelCalls": 3,
+                        ],
+                    ],
+                ],
+                // Lower stale entry for turn-dup must be ignored.
+                [
+                    "turnId": "turn-dup",
+                    "endedAt": "2026-11-19T09:06:00Z",
+                    "modelUsage": [
+                        "grok-4.7": [
+                            "inputTokens": 50,
+                            "outputTokens": 10,
+                            "totalTokens": 60,
+                        ],
+                    ],
+                ],
+            ],
+        ]
+        _ = try writeAgentHostSession("session-v2-multi", usage: usage)
+
+        let batch = try await collector().collect()
+        let byModel = Dictionary(uniqueKeysWithValues: batch.daily.map { ($0.modelID, $0) })
+
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(batch.daily.count, 2)
+        XCTAssertEqual(
+            byModel["grok-4.7"]?.counts,
+            TokenCounts(input: 1_150, cacheRead: 250, cacheWrite: 50, output: 120, reasoning: 60)
+        )
+        XCTAssertEqual(byModel["grok-4.7"]?.eventCount, 5)
+        XCTAssertEqual(
+            byModel["grok-composer-2.5"]?.counts,
+            TokenCounts(input: 400, cacheRead: 100, cacheWrite: 0, output: 50, reasoning: 10)
+        )
+        XCTAssertEqual(byModel["grok-composer-2.5"]?.eventCount, 1)
+
+        XCTAssertEqual(batch.hourly.count, 1)
+        XCTAssertTrue(batch.hourly[0].reasoningKnown)
+        XCTAssertEqual(batch.hourly[0].eventCount, 6)
+    }
+
+    func testAgentHostSessionFallbackAndSiblingModelMetaFallbacks() async throws {
+        // 1. Summary-only usage.json (no turns): falls back to root["session"].modelUsage at root["updatedAt"].
+        _ = try writeAgentHostSession(
+            "session-summary-only",
+            usage: [
+                "updatedAt": "2026-11-19T08:00:00Z",
+                "session": [
+                    "modelUsage": [
+                        "grok-4.6[effort=medium]": [
+                            "inputTokens": 600,
+                            "cachedReadTokens": 150,
+                            "outputTokens": 40,
+                            "reasoningTokens": 15,
+                            "totalTokens": 640,
+                            "modelCalls": 2,
+                        ],
+                    ],
+                ],
+            ]
+        )
+
+        // 2. Empty turns + session counters without primaryModelId/updatedAt:
+        //    falls back to first non-empty line of grok-session-model and meta.json updatedAtMs.
+        _ = try writeAgentHostSession(
+            "session-meta-fallback",
+            usage: [
+                "turns": [],
+                "session": [
+                    "inputTokens": 300,
+                    "cachedReadTokens": 100,
+                    "outputTokens": 50,
+                    "reasoningTokens": 10,
+                    "totalTokens": 350,
+                ],
+            ],
+            meta: [
+                "createdAtMs": ms("2026-11-18T01:00:00Z"),
+                "updatedAtMs": ms("2026-11-19T11:00:00Z"),
+            ],
+            sessionModel: "\n  \n  grok-4.7-fast[effort=high]  \nsecond-line-ignored\n"
+        )
+
+        // 3. Sibling grok-last-active-at takes precedence over meta.json timestamps when root.updatedAt is absent.
+        _ = try writeAgentHostSession(
+            "session-last-active",
+            usage: [
+                "session": [
+                    "primaryModelId": "grok-4.7-low",
+                    "inputTokens": 90,
+                    "outputTokens": 10,
+                ],
+            ],
+            meta: ["updatedAtMs": ms("2026-11-17T01:00:00Z")],
+            lastActiveAt: "  2026-11-19T10:30:00Z \n"
+        )
+
+        // 4. Malformed usage.json increments skippedRecords without dropping valid sessions.
+        _ = try writeAgentHostSession("session-malformed", rawUsageData: Data("{broken".utf8))
+
+        let batch = try await collector().collect()
+        let byModel = Dictionary(uniqueKeysWithValues: batch.daily.map { ($0.modelID, $0) })
+
+        XCTAssertEqual(batch.skippedRecords, 1)
+        XCTAssertEqual(byModel["grok-4.6"]?.counts, TokenCounts(input: 450, cacheRead: 150, output: 25, reasoning: 15))
+        XCTAssertEqual(byModel["grok-4.6"]?.eventCount, 2)
+        XCTAssertEqual(byModel["grok-4.6"]?.rawModelID, "grok-4.6[effort=medium]")
+
+        XCTAssertEqual(byModel["grok-4.7-fast"]?.day, "2026-11-19")
+        XCTAssertEqual(byModel["grok-4.7-fast"]?.rawModelID, "grok-4.7-fast[effort=high]")
+        XCTAssertEqual(byModel["grok-4.7-fast"]?.counts, TokenCounts(input: 200, cacheRead: 100, output: 40, reasoning: 10))
+
+        XCTAssertEqual(byModel["grok-4.7-low"]?.day, "2026-11-19")
+        XCTAssertEqual(byModel["grok-4.7-low"]?.counts, TokenCounts(input: 90, output: 10))
+        XCTAssertEqual(batch.hourly.map(\.hourStart), [
+            ISO8601DateFormatter().date(from: "2026-11-19T08:00:00Z")!,
+            ISO8601DateFormatter().date(from: "2026-11-19T10:00:00Z")!,
+            ISO8601DateFormatter().date(from: "2026-11-19T11:00:00Z")!,
+        ])
+    }
+
+    func testAgentHostFingerprintInvalidationAndCoexistenceWithLegacySessions() async throws {
+        let legacyTurn = try turnCompletedLine(
+            promptID: "p-legacy",
+            modelID: "grok-legacy",
+            timestampMs: ms("2026-11-19T09:00:00Z"),
+            usage: ["inputTokens": 100, "outputTokens": 20]
+        )
+        _ = try writeSession("shared-id", updates: [legacyTurn])
+
+        let usageURL = try writeAgentHostSession(
+            "shared-id",
+            usage: [
+                "turns": [
+                    [
+                        "turnId": "t-v2",
+                        "inputTokens": 200,
+                        "outputTokens": 30,
+                    ],
+                ],
+            ],
+            meta: ["updatedAtMs": ms("2026-11-19T10:00:00Z")]
+        )
+        let stateDir = directory.appendingPathComponent("collector-state-v2", isDirectory: true)
+        let subject = collector(stateDirectory: stateDir)
+
+        let first = try await subject.collect()
+        let firstByModel = Dictionary(uniqueKeysWithValues: first.daily.map { ($0.modelID, $0) })
+        XCTAssertEqual(firstByModel["grok-legacy"]?.counts, TokenCounts(input: 100, output: 20))
+        XCTAssertEqual(firstByModel["grok-unknown"]?.counts, TokenCounts(input: 200, output: 30))
+        for commit in first.stateCommits { try commit() }
+
+        let second = try await subject.collect()
+        XCTAssertEqual(second.unchangedSourceIDs, ["grok"])
+        XCTAssertTrue(second.daily.isEmpty && second.hourly.isEmpty)
+
+        // Adding sibling grok-session-model must invalidate the agent-host fingerprint.
+        let sessionDir = usageURL.deletingLastPathComponent()
+        try Data("grok-4.7[effort=high]\n".utf8).write(to: sessionDir.appendingPathComponent("grok-session-model"))
+
+        let third = try await subject.collect()
+        XCTAssertTrue(third.unchangedSourceIDs.isEmpty)
+        let thirdByModel = Dictionary(uniqueKeysWithValues: third.daily.map { ($0.modelID, $0) })
+        XCTAssertNil(thirdByModel["grok-unknown"])
+        XCTAssertEqual(thirdByModel["grok-4.7"]?.counts, TokenCounts(input: 200, output: 30))
+        XCTAssertEqual(thirdByModel["grok-legacy"]?.counts, TokenCounts(input: 100, output: 20))
+        for commit in third.stateCommits { try commit() }
+
+        // Adding sibling grok-last-active-at must also invalidate the fingerprint.
+        try Data("2026-11-18T12:00:00Z\n".utf8).write(to: sessionDir.appendingPathComponent("grok-last-active-at"))
+
+        let fourth = try await subject.collect()
+        XCTAssertTrue(fourth.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(fourth.daily.first(where: { $0.modelID == "grok-4.7" })?.day, "2026-11-18")
     }
 }

@@ -169,44 +169,63 @@ struct TrayDevices: View {
 
                     // A remote Mac whose snapshot could not be read adds no rows; keep it visible, not silently absent.
                     ForEach(missingRemoteDevices(now: context.date), id: \.deviceID) { remote in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Palette.healthWarn)
-                                    .accessibilityHidden(true)
-                                // An unreadable identity leaves only the device ID, which the CLI also names "Unknown Mac".
-                                (remote.displayName == remote.deviceID ? Text("Unknown Mac") : Text(verbatim: remote.displayName))
-                                    .font(ThemeFont.role(.bodyStrong))
-                                    .foregroundStyle(Palette.healthWarn)
-                                    .lineLimit(1)
-                            }
-                            Text(remoteLabelKey(for: remote.effectiveState(now: context.date)))
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.healthWarn)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, ThemeChrome.separatesSectionsWithRules ? 8 : 0)
-                        .overlay(alignment: .top) {
-                            if ThemeChrome.separatesSectionsWithRules {
-                                Rectangle()
-                                    .fill(Palette.hairline)
-                                    .frame(height: 1)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
+                        missingRemoteDeviceBlock(remote, now: context.date)
                     }
                 }
             }
         }
     }
 
+    private func missingRemoteDeviceBlock(_ remote: RemoteDeviceStatus, now: Date) -> some View {
+        let state = remote.effectiveState(now: now)
+        let isPartial = state == .partial
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: isPartial ? "info.circle" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(isPartial ? Palette.ink3 : Palette.healthWarn)
+                    .accessibilityHidden(true)
+                // An unreadable identity leaves only the device ID, which the CLI also names "Unknown Mac".
+                (remote.displayName == remote.deviceID ? Text("Unknown Mac") : Text(verbatim: remote.displayName))
+                    .font(ThemeFont.role(.bodyStrong))
+                    .foregroundStyle(isPartial ? Palette.ink2 : Palette.healthWarn)
+                    .lineLimit(1)
+            }
+            if isPartial {
+                DataHoverPopover(width: 280) {
+                    Text(remoteLabelKey(for: state))
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.ink3)
+                        .lineLimit(1)
+                } content: {
+                    PartialDataHelp(reasons: remote.partialReasons)
+                }
+            } else {
+                Text(remoteLabelKey(for: state))
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.healthWarn)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, ThemeChrome.separatesSectionsWithRules ? 8 : 0)
+        .overlay(alignment: .top) {
+            if ThemeChrome.separatesSectionsWithRules {
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: isPartial ? .contain : .combine)
+    }
+
     private func deviceBlock(_ device: Breakdown, now: Date) -> some View {
         let isLocal = isLocalDevice(device)
         let isAccount = deviceKind(device) == .account
-        return VStack(alignment: .leading, spacing: 3) {
+        let remote = (!isLocal && !isAccount) ? remoteStatus(for: device) : nil
+        let isRemotePartial = remote?.effectiveState(now: now) == .partial
+        let blockContent = VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 6) {
                 Text(verbatim: device.name)
                     .font(ThemeFont.role(.bodyStrong))
@@ -231,7 +250,20 @@ struct TrayDevices: View {
             .foregroundStyle(Palette.ink2)
             .lineLimit(1)
 
-            if let update = updateStatus(for: device, isLocal: isLocal, now: now) {
+            if isRemotePartial, let remote {
+                DataHoverPopover(width: 280) {
+                    HStack(spacing: 4) {
+                        Text("Partial")
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10))
+                            .accessibilityHidden(true)
+                    }
+                    .font(ThemeFont.make(11, weight: .regular))
+                    .foregroundStyle(Palette.ink3)
+                } content: {
+                    PartialDataHelp(reasons: remote.partialReasons)
+                }
+            } else if let update = updateStatus(for: device, isLocal: isLocal, now: now) {
                 update.text
                     .font(ThemeFont.make(11, weight: update.isWarning ? .medium : .regular))
                     .foregroundStyle(update.isWarning ? Palette.healthWarn : Palette.ink3)
@@ -249,9 +281,18 @@ struct TrayDevices: View {
                     .accessibilityHidden(true)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(deviceAccessibilityLabel(device, isAccount: isAccount, isLocal: isLocal))
-        .accessibilityValue(deviceAccessibilityValue(device, isLocal: isLocal, now: now))
+
+        return Group {
+            if isRemotePartial {
+                blockContent
+                    .accessibilityElement(children: .contain)
+            } else {
+                blockContent
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(deviceAccessibilityLabel(device, isAccount: isAccount, isLocal: isLocal))
+                    .accessibilityValue(deviceAccessibilityValue(device, isLocal: isLocal, now: now))
+            }
+        }
     }
 
     private func deviceAccessibilityLabel(_ device: Breakdown, isAccount: Bool, isLocal: Bool) -> Text {
@@ -312,9 +353,7 @@ struct TrayDevices: View {
             return (Text("Not updated yet"), false)
         }
 
-        guard let remote = model.remoteDevices.first(where: {
-            $0.deviceID == device.id || $0.displayName == device.name
-        }) else {
+        guard let remote = remoteStatus(for: device) else {
             return nil
         }
 
@@ -330,9 +369,15 @@ struct TrayDevices: View {
         case .stale:
             return (Text("Stale"), true)
         case .partial:
-            return (Text("Partial"), true)
+            return (Text("Partial"), false)
         case .unavailable:
             return (Text("Unavailable"), true)
+        }
+    }
+
+    private func remoteStatus(for device: Breakdown) -> RemoteDeviceStatus? {
+        model.remoteDevices.first {
+            $0.deviceID == device.id || $0.displayName == device.name
         }
     }
 
@@ -358,20 +403,19 @@ struct TrayDevices: View {
         }
     }
 
-    /// Avoids showing local usage as 100.0% when another Mac is unavailable or incomplete.
+    /// Avoids showing misleading device shares when another Mac is unavailable, absent, or missing daily totals.
     private func hidesDeviceShare(now: Date) -> Bool {
         guard model.dataIssues(now: now).devices > 0 else { return false }
         return !missingRemoteDevices(now: now).isEmpty
-            || macDeviceCount == 1
-            || model.remoteDevices.contains {
-                let state = $0.effectiveState(now: now)
-                return state == .unavailable || state == .partial
+            || model.remoteDevices.contains { remote in
+                let state = remote.effectiveState(now: now)
+                if state == .unavailable { return true }
+                if state == .partial {
+                    return remote.partialReasons.isEmpty
+                        || !remote.partialReasons.subtracting([.hourlyUnavailable]).isEmpty
+                }
+                return false
             }
-    }
-
-    /// Account devices carry one account's usage, so they never make the Mac share look like a single Mac.
-    private var macDeviceCount: Int {
-        summary.byDevice.filter { deviceKind($0) == .mac }.count
     }
 
     private func deviceKind(_ device: Breakdown) -> DeviceKind {

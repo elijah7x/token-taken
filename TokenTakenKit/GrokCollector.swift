@@ -2,24 +2,27 @@ import CoreFoundation
 import Foundation
 import OSLog
 
-/// Reads Grok CLI / Grok Build session update logs natively under `$GROK_HOME/sessions`
-/// (or `~/.grok/sessions/**/updates.jsonl`), along with sibling `summary.json`, `events.jsonl`,
-/// and `signals.json` metadata.
+/// Reads Grok CLI / Grok Build session usage natively under both:
+/// - Grok Build 1.x: `$GROK_HOME/sessions/**/updates.jsonl` (or `~/.grok/sessions/**/updates.jsonl`),
+///   along with sibling `summary.json`, `events.jsonl`, and `signals.json` metadata.
+/// - Grok Build 2.x (merged Grok CLI + Cursor CLI): `$GROK_HOME/agent-host/sessions/**/usage.json`,
+///   along with sibling `meta.json`, `grok-session-model`, and `grok-last-active-at` metadata.
 ///
 /// `$GROK_HOME/logs/unified.jsonl` is deliberately ignored. In tokscale 4.21.0,
 /// `prefer_unified_log_messages` fails to deduplicate a `shell.turn.inference_done` record in
 /// `unified.jsonl` against the matching `turn_completed` record in `updates.jsonl` when
 /// `message_count == 1` and the timestamps differ by a few hundred milliseconds, counting the same
-/// inference twice (ADR-0014). Reading only the session `updates.jsonl` tree matches the
-/// independent ledger and avoids that double count.
+/// inference twice (ADR-0014). Reading only the session trees matches the independent ledger and
+/// avoids that double count.
 public struct GrokCollector: UsageCollector {
     public let sourceIDs = ["grok"]
 
-    private static let stateFormatVersion = 2
+    private static let stateFormatVersion = 3
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "collection")
 
     private let baseDirectory: URL
     private let sessionsRoot: URL
+    private let agentHostSessionsRoot: URL
     private let deviceID: String
     private let timeZone: TimeZone
     private let now: Date
@@ -46,6 +49,7 @@ public struct GrokCollector: UsageCollector {
         let base = Self.grokHome(home: home, environment: environment)
         baseDirectory = base
         sessionsRoot = base.appendingPathComponent("sessions", isDirectory: true)
+        agentHostSessionsRoot = base.appendingPathComponent("agent-host/sessions", isDirectory: true)
         self.deviceID = deviceID
         self.timeZone = timeZone
         self.now = now
@@ -59,6 +63,15 @@ public struct GrokCollector: UsageCollector {
             : URL(fileURLWithPath: homeOverride, isDirectory: true)
     }
 
+    static func stripModelParameters(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasSuffix("]"), let bracket = trimmed.firstIndex(of: "[") else {
+            return trimmed
+        }
+        let base = trimmed[..<bracket].trimmingCharacters(in: .whitespacesAndNewlines)
+        return base.isEmpty ? trimmed : base
+    }
+
     public func collect() async throws -> CollectionBatch {
         let started = Date.now
         var isDirectory: ObjCBool = false
@@ -69,7 +82,13 @@ public struct GrokCollector: UsageCollector {
 
         let stamp = CollectionStamp(formatVersion: Self.stateFormatVersion, timeZone: timeZone, sourceIDs: sourceIDs)
         let files = try sessionFiles()
-        let fingerprints = Fingerprints(files: files, root: sessionsRoot)
+        let agentHostFiles = try agentHostUsageFiles()
+        let fingerprints = Fingerprints(
+            sessionFiles: files,
+            sessionsRoot: sessionsRoot,
+            agentHostFiles: agentHostFiles,
+            agentHostRoot: agentHostSessionsRoot
+        )
         if let stateFile, let saved = stateFile.load(), saved.stamp == stamp, saved.fingerprints == fingerprints {
             log(mode: "unchanged", since: started)
             return CollectionBatch(unchangedSourceIDs: Set(sourceIDs))
@@ -96,6 +115,16 @@ public struct GrokCollector: UsageCollector {
             Self.parseSessionUpdates(file: file, data: data, into: &aggregator)
         }
 
+        for file in agentHostFiles {
+            let data: Data
+            do {
+                data = try Data(contentsOf: file)
+            } catch {
+                throw CollectorError.open("Could not read a Grok session file")
+            }
+            Self.parseAgentHostUsage(file: file, data: data, into: &aggregator)
+        }
+
         var batch = aggregator.batch()
         if let stateFile {
             let saved = SavedState(stamp: stamp, fingerprints: fingerprints)
@@ -115,23 +144,36 @@ public struct GrokCollector: UsageCollector {
         var fingerprints: Fingerprints
     }
 
-    /// Root-relative path to file metadata for every `updates.jsonl` and its sibling metadata files.
+    /// Root-relative path to file metadata for every Grok 1.x `updates.jsonl` and Grok Build 2.x `usage.json`
+    /// along with their sibling metadata files.
     private struct Fingerprints: Codable, Hashable, Sendable {
         var files: [String: FileFingerprint]
 
-        init(files: [URL], root: URL) {
+        init(sessionFiles: [URL], sessionsRoot: URL, agentHostFiles: [URL], agentHostRoot: URL) {
             var result: [String: FileFingerprint] = [:]
-            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-            func record(_ url: URL) {
+            let sessionsPrefix = sessionsRoot.path.hasSuffix("/") ? sessionsRoot.path : sessionsRoot.path + "/"
+            let agentHostPrefix = agentHostRoot.path.hasSuffix("/") ? agentHostRoot.path : agentHostRoot.path + "/"
+
+            func record(_ url: URL, rootPrefix: String, keyPrefix: String) {
                 guard let fingerprint = FileFingerprint(url: url) else { return }
-                let key = url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.path
-                result[key] = fingerprint
+                let relative = url.path.hasPrefix(rootPrefix)
+                    ? String(url.path.dropFirst(rootPrefix.count))
+                    : url.path
+                result[keyPrefix + relative] = fingerprint
             }
-            for file in files {
-                record(file)
+
+            for file in sessionFiles {
+                record(file, rootPrefix: sessionsPrefix, keyPrefix: "sessions/")
                 let dir = file.deletingLastPathComponent()
                 for sibling in ["summary.json", "events.jsonl", "signals.json"] {
-                    record(dir.appendingPathComponent(sibling))
+                    record(dir.appendingPathComponent(sibling), rootPrefix: sessionsPrefix, keyPrefix: "sessions/")
+                }
+            }
+            for file in agentHostFiles {
+                record(file, rootPrefix: agentHostPrefix, keyPrefix: "agent-host/")
+                let dir = file.deletingLastPathComponent()
+                for sibling in ["meta.json", "grok-session-model", "grok-last-active-at"] {
+                    record(dir.appendingPathComponent(sibling), rootPrefix: agentHostPrefix, keyPrefix: "agent-host/")
                 }
             }
             self.files = result
@@ -140,24 +182,37 @@ public struct GrokCollector: UsageCollector {
 
     /// Every `updates.jsonl` under `$GROK_HOME/sessions`.
     private func sessionFiles() throws -> [URL] {
+        try enumerateFiles(under: sessionsRoot, matching: "updates.jsonl", errorMessage: "Could not enumerate Grok sessions")
+    }
+
+    /// Every `usage.json` under `$GROK_HOME/agent-host/sessions`.
+    private func agentHostUsageFiles() throws -> [URL] {
+        try enumerateFiles(
+            under: agentHostSessionsRoot,
+            matching: "usage.json",
+            errorMessage: "Could not enumerate Grok agent-host sessions"
+        )
+    }
+
+    private func enumerateFiles(under root: URL, matching filename: String, errorMessage: String) throws -> [URL] {
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: sessionsRoot.path, isDirectory: &isDirectory),
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
             return []
         }
         var files: [URL] = []
         var enumerationError: Error?
         guard let enumerator = FileManager.default.enumerator(
-            at: sessionsRoot,
+            at: root,
             includingPropertiesForKeys: [.isRegularFileKey],
             errorHandler: { _, error in
                 enumerationError = error
                 return false
             }
         ) else {
-            throw CollectorError.open("Could not enumerate Grok sessions")
+            throw CollectorError.open(errorMessage)
         }
-        for case let url as URL in enumerator where url.lastPathComponent == "updates.jsonl" {
+        for case let url as URL in enumerator where url.lastPathComponent == filename {
             if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
                 files.append(url)
             }
@@ -410,6 +465,142 @@ public struct GrokCollector: UsageCollector {
         return nil
     }
 
+    // MARK: - Grok Build 2.x agent-host usage parsing
+
+    private static func parseAgentHostUsage(file: URL, data: Data, into aggregator: inout Aggregator) {
+        let clean = stripBOM(data)
+        guard let root = (try? JSONSerialization.jsonObject(with: clean)) as? [String: Any] else {
+            aggregator.skip()
+            return
+        }
+
+        let directory = file.deletingLastPathComponent()
+        let meta = loadJSONObject(at: directory.appendingPathComponent("meta.json"))
+        let lastActiveAt = readTrimmedTextFile(at: directory.appendingPathComponent("grok-last-active-at"))
+        let sessionFallbackMs = grokTimestamp(root["updatedAt"])
+            ?? grokTimestamp(lastActiveAt)
+            ?? grokTimestamp(meta?["updatedAtMs"])
+            ?? grokTimestamp(meta?["createdAtMs"])
+            ?? modificationMilliseconds(of: file)
+
+        let sessionDict = root["session"] as? [String: Any]
+        let sessionFallbackModel = trimmedText(sessionDict?["primaryModelId"])
+            ?? readFirstNonEmptyLine(at: directory.appendingPathComponent("grok-session-model"))
+            ?? "grok-unknown"
+
+        var turnGroups: [[ParsedRow]] = []
+        var turnIDIndex: [String: (index: Int, totalTokens: Int64)] = [:]
+
+        if let rawTurns = root["turns"] as? [Any] {
+            for rawTurn in rawTurns {
+                guard let turn = rawTurn as? [String: Any] else { continue }
+                let ms = grokTimestamp(turn["endedAt"])
+                    ?? grokTimestamp(turn["timestamp"])
+                    ?? sessionFallbackMs
+                let turnModel = trimmedText(turn["primaryModelId"]) ?? sessionFallbackModel
+                let rows = parseAgentHostUsageDict(turn, ms: ms, fallbackModel: turnModel)
+                let totalTokens = rows.reduce(Int64(0)) { $0 + $1.counts.total }
+                if let turnID = trimmedText(turn["turnId"]) {
+                    if let existing = turnIDIndex[turnID] {
+                        if totalTokens >= existing.totalTokens {
+                            turnGroups[existing.index] = rows
+                            turnIDIndex[turnID] = (existing.index, totalTokens)
+                        }
+                    } else {
+                        turnIDIndex[turnID] = (turnGroups.count, totalTokens)
+                        turnGroups.append(rows)
+                    }
+                } else if !rows.isEmpty {
+                    turnGroups.append(rows)
+                }
+            }
+        }
+
+        var rowsToEmit = turnGroups.flatMap { $0 }
+        if rowsToEmit.isEmpty, let sessionDict {
+            rowsToEmit = parseAgentHostUsageDict(sessionDict, ms: sessionFallbackMs, fallbackModel: sessionFallbackModel)
+        }
+
+        for row in rowsToEmit {
+            aggregator.record(
+                timestamp: row.ms,
+                rawModelID: row.model,
+                counts: row.counts,
+                calls: row.calls,
+                reasoningKnown: row.reasoningKnown
+            )
+        }
+    }
+
+    private static func parseAgentHostUsageDict(
+        _ dict: [String: Any],
+        ms: Int64,
+        fallbackModel: String
+    ) -> [ParsedRow] {
+        if let modelUsage = dict["modelUsage"] as? [String: Any], !modelUsage.isEmpty {
+            var modelRows: [ParsedRow] = []
+            for rawKey in modelUsage.keys.sorted() {
+                guard let entry = modelUsage[rawKey] as? [String: Any],
+                      let parsed = parseUsageCounters(entry),
+                      parsed.counts.total > 0 else {
+                    continue
+                }
+                let model = nonEmpty(rawKey) ?? fallbackModel
+                modelRows.append(ParsedRow(
+                    ms: ms,
+                    model: model,
+                    counts: parsed.counts,
+                    calls: parsed.calls,
+                    reasoningKnown: true
+                ))
+            }
+            if !modelRows.isEmpty {
+                return modelRows
+            }
+        }
+        if let parsed = parseUsageCounters(dict), parsed.counts.total > 0 {
+            return [ParsedRow(
+                ms: ms,
+                model: fallbackModel,
+                counts: parsed.counts,
+                calls: parsed.calls,
+                reasoningKnown: true
+            )]
+        }
+        return []
+    }
+
+    private static func loadJSONObject(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url),
+              let obj = (try? JSONSerialization.jsonObject(with: stripBOM(data))) as? [String: Any] else {
+            return nil
+        }
+        return obj
+    }
+
+    private static func readTrimmedTextFile(at url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: stripBOM(data), encoding: .utf8) else {
+            return nil
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func readFirstNonEmptyLine(at url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: stripBOM(data), encoding: .utf8) else {
+            return nil
+        }
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return nil
+    }
+
     private static func parseUsage(_ value: [String: Any]) -> (counts: TokenCounts, calls: Int64, modelUsage: [String: Any]?)? {
         if let kind = string(at: ["params", "update", "sessionUpdate"], in: value), kind != "turn_completed" {
             return nil
@@ -417,6 +608,10 @@ public struct GrokCollector: UsageCollector {
         guard let usage = dictionary(at: ["params", "update", "usage"], in: value) else {
             return nil
         }
+        return parseUsageCounters(usage)
+    }
+
+    private static func parseUsageCounters(_ usage: [String: Any]) -> (counts: TokenCounts, calls: Int64, modelUsage: [String: Any]?)? {
 
         func pick(_ keys: String...) -> Int64 {
             for key in keys {
@@ -682,7 +877,7 @@ public struct GrokCollector: UsageCollector {
             }
             let trimmedModel = rawModelID.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedRaw = trimmedModel.isEmpty ? "unknown" : trimmedModel
-            let model = resolvedRaw.lowercased()
+            let model = GrokCollector.stripModelParameters(resolvedRaw).lowercased()
 
             let day = UsageDay.string(from: date, in: timeZone)
             let dailyKey = Key(day: day, modelID: model)

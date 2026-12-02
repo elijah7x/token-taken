@@ -1001,10 +1001,172 @@ final class SyncTests: XCTestCase {
 
         let remote = try XCTUnwrap(read().first)
         XCTAssertEqual(remote.status.state, .partial)
+        XCTAssertEqual(remote.status.partialReasons, [.sourceStaleOrUnavailable])
         XCTAssertEqual(remote.status.displayName, other.name)
         XCTAssertEqual(remote.status.lastWrite, now)
         XCTAssertEqual(remote.daily, [record(device: other)])
         XCTAssertEqual(remote.hourly, [hour(device: other)])
+    }
+
+    func testPartialReasonsCoverEachCauseAndStayEmptyForNonPartialStates() throws {
+        // 1. Healthy device (including an ignored .notInstalled source) has no partial reasons.
+        try ICloudSync.write(
+            local: store(device: other),
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [SourceHealth(sourceID: "codex", lastSuccess: nil, skippedRecords: 5, state: .notInstalled)],
+            now: now
+        )
+        let okRemote = try XCTUnwrap(read().first)
+        XCTAssertEqual(okRemote.status.state, .ok)
+        XCTAssertTrue(okRemote.status.partialReasons.isEmpty)
+
+        // 2. .dailyUnavailable
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/usage-2026-11.json")
+        )
+        let dailyMissing = try XCTUnwrap(read().first)
+        XCTAssertEqual(dailyMissing.status.state, .partial)
+        XCTAssertEqual(dailyMissing.status.partialReasons, [.dailyUnavailable])
+
+        // 3. .hourlyUnavailable
+        try publish(other)
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/hourly.json")
+        )
+        let hourlyMissing = try XCTUnwrap(read().first)
+        XCTAssertEqual(hourlyMissing.status.state, .partial)
+        XCTAssertEqual(hourlyMissing.status.partialReasons, [.hourlyUnavailable])
+
+        // 4. .accountPending
+        let account = Device(
+            id: "account-cursor-0123456789abcdef0123456789abcdef",
+            name: "Cursor",
+            kind: .account
+        )
+        let accountRecord = UsageRecord(
+            day: "2026-11-09",
+            timeZoneID: "UTC",
+            deviceID: account.id,
+            sourceID: "cursor",
+            modelID: "grok-4.7",
+            counts: TokenCounts(input: 50, output: 10),
+            eventCount: 1
+        )
+        let accountStore = FixtureStore(
+            devices: [other, account],
+            daily: [record(device: other), accountRecord],
+            hours: [hour(device: other)]
+        )
+        try ICloudSync.write(
+            local: accountStore,
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok)],
+            now: now
+        )
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/account-0123456789abcdef0123456789abcdef-usage-2026-11.json")
+        )
+        let accountPending = try XCTUnwrap(read().first)
+        XCTAssertEqual(accountPending.status.state, .partial)
+        XCTAssertEqual(accountPending.status.partialReasons, [.accountPending])
+
+        // 5. .sourceSkipped
+        try ICloudSync.write(
+            local: store(device: other),
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 2, state: .ok)],
+            now: now
+        )
+        let sourceSkipped = try XCTUnwrap(read().first)
+        XCTAssertEqual(sourceSkipped.status.state, .partial)
+        XCTAssertEqual(sourceSkipped.status.partialReasons, [.sourceSkipped])
+
+        // 6. .sourceStaleOrUnavailable (non-ok state, nil lastSuccess, and > 24h lastSuccess)
+        let staleOrUnavailableCases = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 0, state: .failed),
+            SourceHealth(sourceID: "claude", lastSuccess: nil, skippedRecords: 0, state: .ok),
+            SourceHealth(sourceID: "claude", lastSuccess: now.addingTimeInterval(-86_401), skippedRecords: 0, state: .ok),
+        ]
+        for health in staleOrUnavailableCases {
+            try ICloudSync.write(
+                local: store(device: other),
+                device: other,
+                root: directory,
+                appVersion: "1.0",
+                health: [health],
+                now: now
+            )
+            let remote = try XCTUnwrap(read().first)
+            XCTAssertEqual(remote.status.state, .partial)
+            XCTAssertEqual(remote.status.partialReasons, [.sourceStaleOrUnavailable])
+        }
+
+        // 7. Combined reasons are all reported together.
+        try ICloudSync.write(
+            local: store(device: other),
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [
+                SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 1, state: .ok),
+                SourceHealth(sourceID: "codex", lastSuccess: now, skippedRecords: 0, state: .unavailable),
+            ],
+            now: now
+        )
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/hourly.json")
+        )
+        let combined = try XCTUnwrap(read().first)
+        XCTAssertEqual(combined.status.state, .partial)
+        XCTAssertEqual(combined.status.partialReasons, [.hourlyUnavailable, .sourceSkipped, .sourceStaleOrUnavailable])
+
+        // 8. Stale and unavailable states keep partialReasons empty.
+        try ICloudSync.write(
+            local: store(device: other),
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 1, state: .failed)],
+            now: now.addingTimeInterval(-86_401)
+        )
+        let staleRemote = try XCTUnwrap(read().first)
+        XCTAssertEqual(staleRemote.status.state, .stale)
+        XCTAssertTrue(staleRemote.status.partialReasons.isEmpty)
+
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/usage-2026-11.json")
+        )
+        try FileManager.default.removeItem(
+            at: directory.appendingPathComponent("v1/devices/device-b/hourly.json")
+        )
+        let unavailableRemote = try XCTUnwrap(read().first)
+        XCTAssertEqual(unavailableRemote.status.state, .unavailable)
+        XCTAssertTrue(unavailableRemote.status.partialReasons.isEmpty)
+
+        // 9. Cache merge preserves partialReasons from the fresh partial status.
+        let cached = snapshot(other, state: .ok, lastWrite: now.addingTimeInterval(-60), rows: true)
+        let partialEmpty = RemoteDeviceSnapshot(
+            device: other,
+            daily: [],
+            hourly: [hour(device: other)],
+            status: RemoteDeviceStatus(
+                deviceID: other.id,
+                displayName: other.name,
+                lastWrite: now,
+                state: .partial,
+                partialReasons: [.dailyUnavailable]
+            )
+        )
+        let merged = RemoteDeviceSnapshot.mergingCache([partialEmpty], previous: [cached])
+        XCTAssertEqual(merged[0].daily, cached.daily)
+        XCTAssertEqual(merged[0].status.state, .partial)
+        XCTAssertEqual(merged[0].status.partialReasons, [.dailyUnavailable])
     }
 }
 

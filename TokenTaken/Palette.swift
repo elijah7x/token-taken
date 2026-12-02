@@ -670,6 +670,25 @@ extension View {
             .overlay { shape.strokeBorder(borderColor, lineWidth: ThemeChrome.ruleWidth) }
             .shadow(color: .black.opacity(shadowOpacity), radius: 10, x: 0, y: 3)
     }
+
+    /// Elevated Settings card: subtle Tivano-family depth in Liquid Glass and Field, crisp square panel in Cosmos.
+    func settingsCard(reduceTransparency: Bool, isDark: Bool) -> some View {
+        let shape = RadiusRole.card.shape
+        let borderColor = ThemeKind.current == .cosmos ? CosmosPalette.controlRule : Palette.hairline
+        let shadowColor: Color
+        if ThemeChrome.trayInset == 0 || reduceTransparency {
+            shadowColor = .clear
+        } else if ThemeKind.current == .field {
+            shadowColor = (isDark ? Color.black : Color(hex: "#2B2214")).opacity(isDark ? 0.20 : 0.045)
+        } else {
+            shadowColor = .black.opacity(isDark ? 0.22 : 0.055)
+        }
+        return self
+            .background { shape.fill(Palette.cardSurface) }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(borderColor, lineWidth: ThemeChrome.ruleWidth) }
+            .shadow(color: shadowColor, radius: 12, x: 0, y: 3)
+    }
 }
 
 private struct BackdropWindowConfigurator: NSViewRepresentable {

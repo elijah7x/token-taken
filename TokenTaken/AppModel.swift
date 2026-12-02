@@ -35,6 +35,7 @@ final class AppModel {
         var devices: Int { unavailableDevices + partialDevices + staleDevices }
         let isPartial: Bool
         var count: Int { failed + unavailable + stale }
+        var hasSevereIssue: Bool { failed + unavailable + unavailableDevices > 0 }
 
         var remoteIssueNote: LocalizedStringKey? {
             let nonZeroKinds = (unavailableDevices > 0 ? 1 : 0)
@@ -120,6 +121,40 @@ final class AppModel {
         guard let refreshCoordinator else { return false }
         if case .found = refreshCoordinator.engineStatus { return false }
         return true
+    }
+
+    var hasSevereStatusIssue: Bool {
+        hasEngineIssue
+            || storageError != nil
+            || readError != nil
+            || dataIssues.hasSevereIssue
+            || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.iCloudAvailable == false))
+    }
+
+    func aggregatedPartialReasons(now: Date = .now) -> Set<RemoteDeviceStatus.PartialReason> {
+        var reasons: Set<RemoteDeviceStatus.PartialReason> = []
+        for remote in remoteDevices where deviceKind(for: remote.deviceID) == .mac {
+            switch remote.effectiveState(now: now) {
+            case .partial:
+                if remote.partialReasons.isEmpty {
+                    reasons.insert(.sourceStaleOrUnavailable)
+                } else {
+                    reasons.formUnion(remote.partialReasons)
+                }
+            case .stale:
+                reasons.insert(.deviceStale)
+            case .ok, .unavailable:
+                break
+            }
+        }
+        let issues = dataIssues(now: now)
+        if issues.skippedRecords > 0 {
+            reasons.insert(.sourceSkipped)
+        }
+        if issues.stale > 0 {
+            reasons.insert(.sourceStaleOrUnavailable)
+        }
+        return reasons
     }
 
     /// Computed when data loads, never from a view body: checking the store reads every record.
