@@ -1,36 +1,40 @@
-Status: Accepted (2026-11-12)
+Status: Accepted (2026-11-12); S3 transport and pairing added (2026-12-02, [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md))
 
 # Mobile report contract
 
 ## Purpose and scope
 
 - An opt-in Mac setting, "Sync to iPhone", makes the Mac app publish a precomputed, aggregate-only report. The companion iOS app only displays that report: it performs no collection, no aggregation, and no pricing.
-- Publishing is independent of the iCloud Drive sync toggle: with sync on, the report merges every device that Mac can read; with sync off, it contains this Mac's local usage only. Turning sync off therefore does not remove an existing report, and turning "Sync to iPhone" off stops publication.
+- "Sync to iPhone" is toggled independently of multi-Mac sync and follows the active sync transport: when S3 sync is active, it publishes to the configured S3 bucket; otherwise (iCloud Drive sync or sync off), it publishes to the shared iCloud Documents container. With sync on (either transport), the report merges every device that Mac can read; with sync off, it contains this Mac's local usage only. Turning multi-Mac sync off therefore does not remove an existing iCloud report, and turning "Sync to iPhone" off stops publication and removes this Mac's report from the active destination.
 - This contract governs the report file, its writer, and its reader. It does not change usage semantics, which remain defined in [statistics.md](statistics.md), or sync semantics, which remain defined in [sync.md](sync.md).
 
 ## Location
 
-- The report lives in the iCloud Documents container `iCloud.io.github.elijah7x.TokenTaken`, at `Documents/mobile/v1/report-<deviceId>.json`.
-- The container identifier, its availability to a Developer ID Mac app, and the iOS app's access to the same container are recorded in [ADR-0011](../decisions/0011-mobile-report.md). Only the Mac app publishes: the CLI cannot hold the restricted entitlement. Real-device acceptance of a Mac-written report on the phone is still pending.
+- The report is published to one of two locations depending on the Mac's active sync transport:
+  - **iCloud Documents** (when using iCloud Drive sync or when multi-Mac sync is off): container `iCloud.io.github.elijah7x.TokenTaken`, at `Documents/mobile/v1/report-<deviceId>.json`. The container identifier, its availability to a Developer ID Mac app, and the iOS app's access to the same container are recorded in [ADR-0011](../decisions/0011-mobile-report.md). Only the signed release Mac app publishes to this container: the CLI and Debug builds do not hold the restricted entitlement. Real-device acceptance of a Mac-written iCloud report on the phone is still pending.
+  - **S3-compatible object storage** (when S3 sync is active): `mobile/v1/report-<deviceId>.json` (or `<prefix>/mobile/v1/report-<deviceId>.json` when a key prefix is configured) in the user's configured S3 bucket, accessed over HTTPS via AWS SigV4 ([ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)). S3 delivery does not require the same Apple ID or an iCloud container entitlement.
 - `deviceId` is the same random UUID the Mac uses for sync. Reinstalling the app creates a new device and therefore a new report file.
 
 ## Writer rules
 
 - Only a Mac with "Sync to iPhone" enabled writes reports. A Mac writes only its own `report-<deviceId>.json` and never another device's file.
 - Report content is the merged view of every device that Mac can currently read through the existing sync, including itself. It applies the same merge and coverage rules as [sync.md](sync.md); it does not perform additional account-scoped deduplication and must not claim any.
-- The writer publishes after every successful refresh, and at least once per hour while the setting is enabled, so a report is never older than one refresh cycle plus iCloud latency.
-- Each publication writes a complete temporary file in the same folder and atomically replaces the destination inside an `NSFileCoordinator` write accessor, propagating both accessor and coordination errors and removing its own temporary file on exit.
-- Disabling the setting deletes the Mac's own report file through a coordinated write. It must not delete another device's report.
+- The writer publishes after every successful refresh, and at least once per hour while the setting is enabled, so a report is never older than one refresh cycle plus transport latency.
+- On iCloud Documents, each publication writes a complete temporary file in the same folder and atomically replaces the destination inside an `NSFileCoordinator` write accessor, propagating both accessor and coordination errors and removing its own temporary file on exit. On S3, each publication `PUT`s the complete encoded JSON object directly to `mobile/v1/report-<deviceId>.json` over HTTPS with AWS SigV4 (using the same `Date`-header clock-skew retry as [sync.md](sync.md)).
+- Disabling "Sync to iPhone" deletes only the Mac's own report file (through a coordinated write on iCloud Documents, or `DELETE` on S3). It must not delete another device's report.
 - A publication that has no readable usage (an empty history or a failed collection) still writes a report with empty `days` and `months` and zero totals. Devices with a readable identity whose usage is incomplete or unreadable appear as `partial` or `unavailable` in `coverage`, and totals include only readable data; unknown usage is never published as zero on a device's behalf.
 - A device whose identity could not be read at all has no known last write. The writer omits it from `coverage` rather than publishing `null` or a fabricated timestamp; the reader treats a missing entry as unknown, never as zero usage.
 - The writer validates JSON size before publication and refuses to truncate history to fit the budget.
 
 ## Reader rules
 
+- `TokenTakenMobile` supports two mutually exclusive report sources:
+  - **iCloud Documents**: reads `Documents/mobile/v1/report-*.json` from the shared iCloud Documents container (requires the same Apple ID on Mac and iPhone).
+  - **S3-compatible object storage**: pairs with a Mac by scanning its QR code or pasting a `ttsync1:` Sync Key ([sync.md](sync.md), [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)), stores the decoded credentials in the iOS Keychain, and lists and reads `mobile/v1/report-*.json` directly from the configured S3 bucket over HTTPS via AWS SigV4 (with `Date`-header clock-skew retry). S3 mode does not require the same Apple ID or an iCloud container. Unpairing removes the credentials from Keychain without deleting reports from the bucket.
 - Decode only envelopes with `schemaVersion == 1` and `kind == "token-taken.mobile-report"`. Skip any other file, including unknown versions, rather than interpreting it as v1.
 - If several valid reports exist, display the one with the newest `generatedAt`. Never add report files together: each report already merges every device its writer could read.
 - Show `generatedAt` to the user as the last update time. Never present the data as real time or live.
-- A report whose `generatedAt` is more than 24 hours old is stale and must be labelled as such; its data is still shown. No report at all is an empty state that tells the user to enable "Sync to iPhone" on the Mac and sign in with the same Apple ID on both devices, not zero usage.
+- A report whose `generatedAt` is more than 24 hours old is stale and must be labelled as such; its data is still shown. No report at all is an empty state — guiding the user to enable "Sync to iPhone" on the Mac (and either sign in with the same Apple ID for iCloud, or pair via QR code / `ttsync1:` Sync Key for S3) — never zero usage.
 - Ignore unknown fields and unknown enum values. Missing optional fields degrade to an unknown or absent state, never to a zero total.
 - The reader displays coverage as published, showing the generating Mac and each covered Mac with its status. The generating Mac is always the first `coverage.devices` entry, with `lastWriteUTC` equal to `generatedAt`; readers identify it by that position, not by name. It must not infer that a device with no entry has no usage, and must not recompute totals from `days` or `months`.
 - The reader computes any displayed usage rank from `totals.last30Days.total` (all harnesses combined) using `UsageRank` as defined in [statistics.md](statistics.md). UI labels present `sources` as `Harness` / `Harnesses` (`工具` in Simplified Chinese) while the report schema retains `sources`.
@@ -196,7 +200,8 @@ The example abbreviates the arrays: it lists the last three days and two months,
 - The report carries the same exclusions as [sync.md](sync.md): no prompts, responses, conversation content, file paths, project or repository names, credentials, diagnostic error strings, or raw event data.
 - The report MUST NOT contain cost, prices, price-table versions, or any cost-derived value. Cost stays on the Mac.
 - Device display names are the only user-chosen strings in the report; they are the same names already published by sync.
-- The report is readable by any process or person with access to the user's iCloud Documents container. Nothing in the report may be added on the assumption that the container is private beyond that access.
+- The report is readable by any process or person with access to the user's iCloud Documents container or configured S3 bucket. Nothing in the report may be added on the assumption that the storage location is private beyond that access.
+- S3 pairing credentials stay strictly local (in the iOS Keychain on iPhone and in `0600` `s3-sync.json` on macOS) and MUST NEVER appear in any report.
 
 ## Size and versioning
 
@@ -207,6 +212,6 @@ The example abbreviates the arrays: it lists the last three days and two months,
 
 ## Open questions
 
-- Real-device acceptance: a Developer ID Mac writing the shared container and a sandboxed iOS app reading it. The capability and entitlement path are recorded in ADR-0011; the on-device round trip has not been exercised.
+- Real-device acceptance of the iCloud Documents container path: a Developer ID Mac writing the shared container and a sandboxed iOS app reading it. The capability and entitlement path are recorded in ADR-0011; S3 pairing ([ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)) provides an Apple-ID- and entitlement-independent transport alongside iCloud Documents.
 - Whether the iOS app shows every Mac's report or only the newest, and how a user with two Macs publishing different merged views should be told the difference.
 - Anonymous ranking upload is out of scope here and requires its own ADR.

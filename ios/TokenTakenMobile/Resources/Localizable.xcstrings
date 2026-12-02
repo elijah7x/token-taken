@@ -21,6 +21,166 @@
         }
       }
     },
+    "Allow camera access in Settings to scan your Mac's sync QR code, or paste the Sync Key instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera access in Settings to scan your Mac's sync QR code, or paste the Sync Key instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在系统设置中允许访问相机以扫描 Mac 上的同步二维码，或改为粘贴同步密钥。"
+          }
+        }
+      }
+    },
+    "Bucket": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bucket"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储桶"
+          }
+        }
+      }
+    },
+    "Camera access needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera access needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要相机权限"
+          }
+        }
+      }
+    },
+    "Camera unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机不可用"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Connect to S3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to S3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 S3"
+          }
+        }
+      }
+    },
+    "Connecting to S3…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to S3…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 S3…"
+          }
+        }
+      }
+    },
+    "Couldn't Connect to S3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't Connect to S3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 S3"
+          }
+        }
+      }
+    },
+    "Couldn't connect to S3. Check your network connection and Sync Key, then try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect to S3. Check your network connection and Sync Key, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 S3，请检查网络连接和同步密钥后重试。"
+          }
+        }
+      }
+    },
+    "Couldn't reach your S3 bucket. Check your network connection and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach your S3 bucket. Check your network connection and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问你的 S3 存储桶，请检查网络连接后重试。"
+          }
+        }
+      }
+    },
     "Couldn't read the newest report. Showing the last saved copy.": {
       "localizations": {
         "zh-Hans": {
@@ -47,6 +207,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "生成分享卡失败。"
+          }
+        }
+      }
+    },
+    "Couldn't save S3 credentials to Keychain. Please try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save S3 credentials to Keychain. Please try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将 S3 凭据保存到钥匙串，请重试。"
           }
         }
       }
@@ -93,6 +269,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "演示模式展示的是合成数据。关闭后会读取你自己的报表。"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "Disconnect S3?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect S3?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开 S3 连接？"
           }
         }
       }
@@ -149,6 +357,22 @@
         }
       }
     },
+    "Invalid Sync Key. Copy a fresh Sync Key or scan the QR code from Token Taken on your Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid Sync Key. Copy a fresh Sync Key or scan the QR code from Token Taken on your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步密钥无效。请从 Mac 版 Token Taken 重新复制同步密钥或扫描二维码。"
+          }
+        }
+      }
+    },
     "Last 12 months": {
       "localizations": {
         "zh-Hans": {
@@ -175,6 +399,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "这份报表包含的 Mac"
+          }
+        }
+      }
+    },
+    "Missing a Mac? It needs S3 sync enabled with the same bucket.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing a Mac? It needs S3 sync enabled with the same bucket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "少了某台 Mac？它需要开启 S3 同步并使用同一个存储桶。"
           }
         }
       }
@@ -209,6 +449,54 @@
         }
       }
     },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开设置"
+          }
+        }
+      }
+    },
+    "Open Token Taken on your Mac, enable S3 sync, and scan the QR code or copy the Sync Key.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Token Taken on your Mac, enable S3 sync, and scan the QR code or copy the Sync Key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 版 Token Taken 中开启 S3 同步，然后扫描二维码或复制同步密钥。"
+          }
+        }
+      }
+    },
     "Open Token Taken on your Mac, go to Settings, and turn on Sync to iPhone. Your Mac and this iPhone must use the same Apple ID.": {
       "localizations": {
         "zh-Hans": {
@@ -219,12 +507,92 @@
         }
       }
     },
+    "Open Token Taken on your Mac, turn on S3 sync and Sync to iPhone, then refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Token Taken on your Mac, turn on S3 sync and Sync to iPhone, then refresh."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 版 Token Taken 中开启 S3 同步与「同步到 iPhone」，然后下拉刷新。"
+          }
+        }
+      }
+    },
+    "Pair with your Mac to read reports from your S3 bucket.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair with your Mac to read reports from your S3 bucket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 Mac 配对后即可从你的 S3 存储桶读取报表。"
+          }
+        }
+      }
+    },
     "Partial": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "部分数据"
+          }
+        }
+      }
+    },
+    "Paste Sync Key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Sync Key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴同步密钥"
+          }
+        }
+      }
+    },
+    "Paste Sync Key Instead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Sync Key Instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改为粘贴同步密钥"
+          }
+        }
+      }
+    },
+    "Point your camera at the sync QR code in Token Taken on your Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point your camera at the sync QR code in Token Taken on your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将相机对准 Mac 版 Token Taken 中显示的同步二维码。"
           }
         }
       }
@@ -249,6 +617,22 @@
         }
       }
     },
+    "Reads reports published to your iCloud Drive by Macs signed in to the same Apple ID.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads reports published to your iCloud Drive by Macs signed in to the same Apple ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取登录同一个 Apple ID 的 Mac 发布到 iCloud 云盘的报表。"
+          }
+        }
+      }
+    },
     "Rendering the card…": {
       "localizations": {
         "zh-Hans": {
@@ -269,6 +653,38 @@
         }
       }
     },
+    "Reports are read from your paired S3 bucket. Credentials are stored in the iOS Keychain.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports are read from your paired S3 bucket. Credentials are stored in the iOS Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报表从已配对的 S3 存储桶读取，凭据保存在 iOS 钥匙串中。"
+          }
+        }
+      }
+    },
+    "Reports come from Macs publishing to your paired S3 bucket.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports come from Macs publishing to your paired S3 bucket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报表来自发布到已配对 S3 存储桶的 Mac。"
+          }
+        }
+      }
+    },
     "Reports come from Macs signed in to the same Apple ID.": {
       "localizations": {
         "zh-Hans": {
@@ -279,12 +695,156 @@
         }
       }
     },
+    "S3 authentication failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 authentication failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 认证失败"
+          }
+        }
+      }
+    },
+    "S3 authentication failed. Check your Sync Key and permissions, then try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 authentication failed. Check your Sync Key and permissions, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 认证失败，请检查同步密钥和权限后重试。"
+          }
+        }
+      }
+    },
+    "S3 authentication failed. Showing the last saved copy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 authentication failed. Showing the last saved copy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 认证失败，正在显示上次保存的副本。"
+          }
+        }
+      }
+    },
+    "S3 is unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 is unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 不可用"
+          }
+        }
+      }
+    },
+    "S3 is unavailable. Showing the last saved copy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 is unavailable. Showing the last saved copy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 不可用，正在显示上次保存的副本。"
+          }
+        }
+      }
+    },
+    "S3 object storage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 object storage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 对象存储"
+          }
+        }
+      }
+    },
+    "S3 sync is not configured. Open Settings to pair with your Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 sync is not configured. Open Settings to pair with your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置 S3 同步，请打开设置与 Mac 配对。"
+          }
+        }
+      }
+    },
     "Sample data": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "示例数据"
+          }
+        }
+      }
+    },
+    "Scan QR Code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan QR Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描二维码"
+          }
+        }
+      }
+    },
+    "Scan S3 QR Code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan S3 QR Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描 S3 二维码"
           }
         }
       }
@@ -319,12 +879,44 @@
         }
       }
     },
+    "Source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
     "Stale": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "已过期"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步"
           }
         }
       }
@@ -339,12 +931,60 @@
         }
       }
     },
+    "The S3 bucket could not be found. Check your Sync Key and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The S3 bucket could not be found. Check your Sync Key and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到该 S3 存储桶，请检查同步密钥后重试。"
+          }
+        }
+      }
+    },
+    "The clipboard is empty. Copy the Sync Key from Token Taken on your Mac first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The clipboard is empty. Copy the Sync Key from Token Taken on your Mac first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪贴板为空，请先在 Mac 版 Token Taken 中复制同步密钥。"
+          }
+        }
+      }
+    },
     "The report file couldn't be decoded. Try again, or open Token Taken on your Mac.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "报表文件无法解析。请重试，或在 Mac 版 Token Taken 里重新同步。"
+          }
+        }
+      }
+    },
+    "The report in S3 uses a newer format than this version of the app supports.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report in S3 uses a newer format than this version of the app supports."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 中的报表格式较新，当前版本的 App 暂不支持。"
           }
         }
       }
@@ -365,12 +1005,44 @@
         }
       }
     },
+    "This device doesn't have an available camera. Copy the Sync Key from Token Taken on your Mac and paste it instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device doesn't have an available camera. Copy the Sync Key from Token Taken on your Mac and paste it instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备没有可用的相机。请从 Mac 版 Token Taken 复制同步密钥后粘贴。"
+          }
+        }
+      }
+    },
     "This month": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "本月"
+          }
+        }
+      }
+    },
+    "This removes the saved S3 credentials from this iPhone and switches back to iCloud.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the saved S3 credentials from this iPhone and switches back to iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将从此 iPhone 移除已保存的 S3 凭据并切回 iCloud。"
           }
         }
       }
@@ -529,6 +1201,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在等待 Mac 发来的第一份报表。"
+          }
+        }
+      }
+    },
+    "Your S3 credentials were rejected or the bucket was not found. Scan a fresh QR code or paste a new Sync Key from your Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your S3 credentials were rejected or the bucket was not found. Scan a fresh QR code or paste a new Sync Key from your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 凭据被拒绝或存储桶不存在。请从 Mac 重新扫描二维码或粘贴新的同步密钥。"
+          }
+        }
+      }
+    },
+    "iCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud"
           }
         }
       }

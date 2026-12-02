@@ -636,15 +636,31 @@ private struct TrayFooter: View {
         }
     }
 
+    private var syncModeSymbol: String {
+        switch settings.syncMode {
+        case .off: "laptopcomputer"
+        case .iCloud: "icloud"
+        case .s3: "externaldrive.connected.to.line.below"
+        }
+    }
+
+    private var syncModeLabel: LocalizedStringKey {
+        switch settings.syncMode {
+        case .off: "Local only"
+        case .iCloud: "iCloud sync"
+        case .s3: "S3 sync"
+        }
+    }
+
     @ViewBuilder
     private func modeIndicator(now: Date) -> some View {
-        if !settings.syncEnabled {
+        if settings.syncMode == .off {
             HStack(spacing: 6) {
-                Image(systemName: "laptopcomputer")
+                Image(systemName: syncModeSymbol)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
-                Text("Local only")
+                Text(syncModeLabel)
                     .font(ThemeFont.role(.caption))
                     .foregroundStyle(Palette.ink2)
                     .lineLimit(1)
@@ -659,11 +675,11 @@ private struct TrayFooter: View {
                     router.openSettings(syncIssue: true)
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "icloud")
+                        Image(systemName: syncModeSymbol)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Palette.healthWarn)
                             .accessibilityHidden(true)
-                        Text("iCloud sync")
+                        Text(syncModeLabel)
                             .font(ThemeFont.role(.sectionHeader))
                             .foregroundStyle(Palette.healthWarn)
                             .lineLimit(1)
@@ -676,17 +692,17 @@ private struct TrayFooter: View {
                 }
                 .buttonStyle(.plain)
                 .help(syncWarningTooltip)
-                .accessibilityLabel(Text("iCloud sync"))
+                .accessibilityLabel(Text(syncModeLabel))
                 .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
                 .accessibilityHint(Text("Opens Settings"))
             } else if hasSoftWarning {
                 DataHoverPopover(width: 280) {
                     HStack(spacing: 5) {
-                        Image(systemName: "icloud")
+                        Image(systemName: syncModeSymbol)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Palette.ink3)
                             .accessibilityHidden(true)
-                        Text("iCloud sync")
+                        Text(syncModeLabel)
                             .font(ThemeFont.role(.caption))
                             .foregroundStyle(Palette.ink2)
                             .lineLimit(1)
@@ -704,15 +720,15 @@ private struct TrayFooter: View {
                         router.openSettings(syncIssue: true)
                     }
                 }
-                .accessibilityLabel(Text("iCloud sync"))
+                .accessibilityLabel(Text(syncModeLabel))
                 .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
             } else {
                 HStack(spacing: 6) {
-                    Image(systemName: "icloud")
+                    Image(systemName: syncModeSymbol)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Palette.ink3)
                         .accessibilityHidden(true)
-                    Text("iCloud sync")
+                    Text(syncModeLabel)
                         .font(ThemeFont.role(.caption))
                         .foregroundStyle(Palette.ink2)
                         .lineLimit(1)
@@ -722,15 +738,26 @@ private struct TrayFooter: View {
                         .accessibilityHidden(true)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("iCloud sync"))
+                .accessibilityLabel(Text(syncModeLabel))
                 .accessibilityValue(Text(isRefreshing ? "Updating…" : "Synced"))
             }
         }
     }
 
     private func hasSevereSyncIssue(now: Date) -> Bool {
-        if refreshCoordinator?.iCloudAvailable == false || refreshCoordinator?.syncFailed == true || ICloudSync.defaultRoot == nil {
-            return true
+        switch settings.syncMode {
+        case .off:
+            return false
+        case .iCloud:
+            if refreshCoordinator?.iCloudAvailable == false || refreshCoordinator?.syncFailed == true || ICloudSync.defaultRoot == nil {
+                return true
+            }
+        case .s3:
+            if settings.s3Config?.isComplete != true
+                || refreshCoordinator?.syncBackendAvailable == false
+                || refreshCoordinator?.syncFailed == true {
+                return true
+            }
         }
         if model.dataIssues(now: now).unavailableDevices > 0 {
             return true
@@ -739,6 +766,7 @@ private struct TrayFooter: View {
     }
 
     private func hasSoftSyncIssue(now: Date) -> Bool {
+        guard settings.syncMode != .off else { return false }
         let issues = model.dataIssues(now: now)
         if issues.partialDevices > 0 || issues.staleDevices > 0 {
             return true
@@ -750,15 +778,39 @@ private struct TrayFooter: View {
     }
 
     private var syncWarningTooltip: String {
-        if refreshCoordinator?.iCloudAvailable == false || ICloudSync.defaultRoot == nil {
-            return String(localized: "iCloud Drive is not available on this Mac.")
+        switch settings.syncMode {
+        case .off:
+            return ""
+        case .iCloud:
+            if refreshCoordinator?.iCloudAvailable == false || ICloudSync.defaultRoot == nil {
+                return String(localized: "iCloud Drive is not available on this Mac.")
+            }
+            return model.statusTooltip(refreshCoordinator: refreshCoordinator)
+        case .s3:
+            if settings.s3Config?.isComplete != true || refreshCoordinator?.syncBackendAvailable == false {
+                return String(localized: "S3 sync is not configured on this Mac.")
+            }
+            if let summary = refreshCoordinator?.syncErrorSummary, !summary.isEmpty {
+                return summary
+            }
+            let tooltip = model.statusTooltip(refreshCoordinator: refreshCoordinator)
+            if !tooltip.isEmpty {
+                return tooltip
+            }
+            return String(localized: "Could not connect to S3 bucket")
         }
-        return model.statusTooltip(refreshCoordinator: refreshCoordinator)
     }
 
     private func syncWarningAccessibilityValue(now: Date) -> LocalizedStringKey {
-        if refreshCoordinator?.iCloudAvailable == false
-            || ICloudSync.defaultRoot == nil
+        let backendUnavailable: Bool = switch settings.syncMode {
+        case .off:
+            false
+        case .iCloud:
+            refreshCoordinator?.iCloudAvailable == false || ICloudSync.defaultRoot == nil
+        case .s3:
+            settings.s3Config?.isComplete != true || refreshCoordinator?.syncBackendAvailable == false
+        }
+        if backendUnavailable
             || refreshCoordinator?.syncFailed == true
             || model.remoteDevices.contains(where: { $0.effectiveState(now: now) == .unavailable }) {
             return "Unavailable"
@@ -1273,6 +1325,9 @@ extension AppModel {
             if let state {
                 lines.append(String(localized: "\(device.displayName): \(state)"))
             }
+        }
+        if lines.isEmpty, let syncError = refreshCoordinator?.syncErrorSummary, !syncError.isEmpty {
+            lines.append(syncError)
         }
         if lines.isEmpty, let error = storageError ?? readError {
             lines.append(error)

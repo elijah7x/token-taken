@@ -194,12 +194,42 @@ final class AppSettings {
         }
     }
 
-    var syncEnabled: Bool {
+    var syncMode: SyncMode {
         didSet {
-            guard syncEnabled != oldValue else { return }
-            defaults.set(syncEnabled, forKey: Keys.syncEnabled)
-            onSyncEnabledChange?()
+            guard syncMode != oldValue else { return }
+            defaults.set(Self.encodeSyncMode(syncMode), forKey: Keys.syncMode)
+            defaults.set(syncMode != .off, forKey: Keys.syncEnabled)
+            if !(isUpdatingS3Config && onSyncConfigChange != nil) {
+                onSyncEnabledChange?()
+            }
         }
+    }
+
+    var syncEnabled: Bool {
+        get { syncMode != .off }
+        set { syncMode = newValue ? (s3Config != nil && syncMode == .s3 ? .s3 : .iCloud) : .off }
+    }
+
+    private(set) var s3Config: S3SyncConfig?
+
+    func saveS3Config(_ config: S3SyncConfig) throws {
+        try S3CredentialStore.save(config)
+        s3Config = config
+        isUpdatingS3Config = true
+        syncMode = .s3
+        isUpdatingS3Config = false
+        onSyncConfigChange?()
+    }
+
+    func clearS3Config() throws {
+        try S3CredentialStore.remove()
+        s3Config = nil
+        if syncMode == .s3 {
+            isUpdatingS3Config = true
+            syncMode = .off
+            isUpdatingS3Config = false
+        }
+        onSyncConfigChange?()
     }
 
     /// Opt-in: Cursor usage only exists behind the account's own sign-in on cursor.com.
@@ -268,7 +298,9 @@ final class AppSettings {
 
     private var launchAtLoginStatus: SMAppService.Status
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var isUpdatingS3Config = false
     @ObservationIgnored var onSyncEnabledChange: (() -> Void)?
+    @ObservationIgnored var onSyncConfigChange: (() -> Void)?
     @ObservationIgnored var onCursorAccountCollectionChange: (() -> Void)?
     @ObservationIgnored var onMobileReportEnabledChange: (() -> Void)?
 
@@ -300,7 +332,18 @@ final class AppSettings {
         language = AppLanguage(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
         numberUnits = NumberUnits(rawValue: defaults.string(forKey: Keys.numberUnits) ?? "") ?? .automatic
         tokscalePathOverride = defaults.string(forKey: Keys.tokscalePathOverride)
-        syncEnabled = defaults.bool(forKey: Keys.syncEnabled)
+        if let rawSyncMode = defaults.string(forKey: Keys.syncMode),
+           let storedSyncMode = Self.decodeSyncMode(rawSyncMode) {
+            syncMode = storedSyncMode
+        } else {
+            syncMode = defaults.bool(forKey: Keys.syncEnabled) ? .iCloud : .off
+        }
+        #if DEBUG
+        let isSyntheticLaunch = SyntheticLaunchOptions.current != nil
+        #else
+        let isSyntheticLaunch = false
+        #endif
+        s3Config = isSyntheticLaunch ? nil : S3CredentialStore.load()
         cursorAccountCollection = defaults.bool(forKey: Keys.cursorAccountCollection)
         mobileReportEnabled = defaults.bool(forKey: Keys.mobileReportEnabled)
         autoUpdateEnabled = defaults.bool(forKey: Keys.autoUpdateEnabled)
@@ -334,6 +377,23 @@ final class AppSettings {
         return Locale.preferredLanguages.first ?? Locale.current.identifier
     }
 
+    private static func encodeSyncMode(_ mode: SyncMode) -> String {
+        switch mode {
+        case .off: "off"
+        case .iCloud: "iCloud"
+        case .s3: "s3"
+        }
+    }
+
+    private static func decodeSyncMode(_ rawValue: String) -> SyncMode? {
+        switch rawValue {
+        case "off": .off
+        case "iCloud": .iCloud
+        case "s3": .s3
+        default: nil
+        }
+    }
+
     private enum Keys {
         static let theme = "theme"
         static let appIconChoice = "appIconChoice"
@@ -345,6 +405,7 @@ final class AppSettings {
         static let appleLanguages = "AppleLanguages"
         static let refreshIntervalMinutes = "refreshIntervalMinutes"
         static let tokscalePathOverride = "tokscalePathOverride"
+        static let syncMode = "syncMode"
         static let syncEnabled = "syncEnabled"
         static let cursorAccountCollection = "cursorAccountCollection"
         static let mobileReportEnabled = "mobileReportEnabled"

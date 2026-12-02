@@ -1,0 +1,1027 @@
+import CryptoKit
+import XCTest
+@testable import TokenTakenKit
+
+final class S3SyncTests: XCTestCase {
+    private var directory: URL!
+    private let local = Device(id: "device-a", name: "Desk Mac")
+    private let other = Device(id: "device-b", name: "Travel Mac")
+    private let account = Device(
+        id: "account-cursor-0123456789abcdef0123456789abcdef",
+        name: "Cursor (account)",
+        kind: .account
+    )
+    private let accountShortID = "0123456789abcdef0123456789abcdef"
+    private var now: Date { ISO8601DateFormatter().date(from: "2026-11-09T10:30:00Z")! }
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let directory { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    // MARK: - Fixtures
+
+    private func baseConfig(
+        preset: S3ProviderPreset = .cloudflareR2,
+        endpoint: String = "https://acct123.r2.cloudflarestorage.com",
+        region: String = "",
+        bucket: String = "usage-bucket",
+        prefix: String = S3SyncConfig.defaultObjectPrefix,
+        addressingStyle: S3AddressingStyle? = nil,
+        accessKeyID: String = "AKIAEXAMPLE123",
+        secretAccessKey: String = "secret-key-example-456"
+    ) -> S3SyncConfig {
+        S3SyncConfig(
+            preset: preset,
+            endpoint: endpoint,
+            region: region,
+            bucket: bucket,
+            prefix: prefix,
+            addressingStyle: addressingStyle,
+            accessKeyID: accessKeyID,
+            secretAccessKey: secretAccessKey
+        )
+    }
+
+    private func record(
+        deviceID: String,
+        source: String = "claude",
+        day: String = "2026-11-09",
+        model: String = "model-a",
+        input: Int64 = 100
+    ) -> UsageRecord {
+        UsageRecord(
+            day: day,
+            timeZoneID: "Asia/Shanghai",
+            deviceID: deviceID,
+            sourceID: source,
+            modelID: model,
+            rawModelID: "Raw-" + model,
+            counts: TokenCounts(input: input, cacheRead: 20, cacheWrite: 10, output: 30, reasoning: 5, uncategorized: 7),
+            eventCount: 3
+        )
+    }
+
+    private func hour(deviceID: String, source: String = "claude", offset: Int = 0) -> HourlyUsage {
+        let start = Calendar.current.dateInterval(of: .hour, for: now)!.start
+        return HourlyUsage(
+            hourStart: start.addingTimeInterval(Double(offset) * 3_600),
+            deviceID: deviceID,
+            sourceID: source,
+            counts: TokenCounts(input: 2, output: 3, uncategorized: 1),
+            eventCount: 2,
+            reasoningKnown: false
+        )
+    }
+
+    private func makeClient(
+        config: S3SyncConfig? = nil,
+        bucket: MockS3Bucket,
+        clock: @escaping @Sendable () -> Date = { ISO8601DateFormatter().date(from: "2026-11-09T10:30:00Z")! }
+    ) -> S3ObjectClient {
+        let resolved = config ?? baseConfig()
+        return S3ObjectClient(config: resolved, now: clock, transport: bucket.makeTransport(for: resolved))
+    }
+
+    // MARK: - 1. Preset & URL Smart Normalization
+
+    func testProviderPresetsDefaultsAndPlaceholders() {
+        XCTAssertEqual(S3ProviderPreset.cloudflareR2.defaultAddressingStyle, .path)
+        XCTAssertEqual(S3ProviderPreset.aliyunOSS.defaultAddressingStyle, .virtualHosted)
+        XCTAssertEqual(S3ProviderPreset.tencentCOS.defaultAddressingStyle, .virtualHosted)
+        XCTAssertEqual(S3ProviderPreset.backblazeB2.defaultAddressingStyle, .path)
+        XCTAssertEqual(S3ProviderPreset.custom.defaultAddressingStyle, .path)
+
+        XCTAssertEqual(S3ProviderPreset.cloudflareR2.endpointPlaceholder, "https://<account-id>.r2.cloudflarestorage.com")
+        XCTAssertEqual(S3ProviderPreset.aliyunOSS.endpointPlaceholder, "https://oss-cn-hangzhou.aliyuncs.com")
+        XCTAssertEqual(S3ProviderPreset.tencentCOS.endpointPlaceholder, "https://cos.ap-shanghai.myqcloud.com")
+        XCTAssertEqual(S3ProviderPreset.backblazeB2.endpointPlaceholder, "https://s3.us-west-004.backblazeb2.com")
+        XCTAssertEqual(S3ProviderPreset.custom.endpointPlaceholder, "https://s3.us-east-1.amazonaws.com")
+    }
+
+    func testSmartNormalizationSchemePathBucketHostAndPrefix() {
+        // Auto-prepend https://, extract single-segment bucket from path when empty, trim prefix slashes
+        let r2 = S3SyncConfig(
+            preset: .cloudflareR2,
+            endpoint: "  acct123.r2.cloudflarestorage.com/my-bucket/  ",
+            region: "",
+            bucket: " ",
+            prefix: " /token-taken/ ",
+            accessKeyID: " key ",
+            secretAccessKey: " secret "
+        )
+        XCTAssertEqual(r2.endpoint, "https://acct123.r2.cloudflarestorage.com")
+        XCTAssertEqual(r2.bucket, "my-bucket")
+        XCTAssertEqual(r2.region, "auto")
+        XCTAssertEqual(r2.prefix, "token-taken")
+        XCTAssertEqual(r2.addressingStyle, .path)
+        XCTAssertEqual(r2.accessKeyID, "key")
+        XCTAssertEqual(r2.secretAccessKey, "secret")
+        XCTAssertEqual(r2.endpointHost, "acct123.r2.cloudflarestorage.com")
+        XCTAssertEqual(r2.displaySummary, "my-bucket · acct123.r2.cloudflarestorage.com")
+        XCTAssertTrue(r2.isComplete)
+
+        // Strip leading '<bucket>.' case-insensitively on virtual-hosted endpoints and infer region
+        let aliyun = S3SyncConfig(
+            preset: .aliyunOSS,
+            endpoint: "https://My-Bucket.oss-cn-hangzhou.aliyuncs.com/",
+            bucket: "my-bucket",
+            prefix: "///",
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(aliyun.endpoint, "https://oss-cn-hangzhou.aliyuncs.com")
+        XCTAssertEqual(aliyun.region, "oss-cn-hangzhou")
+        XCTAssertEqual(aliyun.addressingStyle, .virtualHosted)
+        XCTAssertEqual(aliyun.prefix, "")
+
+        let tencent = S3SyncConfig(
+            preset: .tencentCOS,
+            endpoint: "https://my-bucket-1250000000.cos.ap-shanghai.myqcloud.com",
+            bucket: "my-bucket-1250000000",
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(tencent.endpoint, "https://cos.ap-shanghai.myqcloud.com")
+        XCTAssertEqual(tencent.region, "ap-shanghai")
+        XCTAssertEqual(tencent.addressingStyle, .virtualHosted)
+
+        let b2 = S3SyncConfig(
+            preset: .backblazeB2,
+            endpoint: "s3.us-west-004.backblazeb2.com",
+            bucket: "b2-bucket",
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(b2.endpoint, "https://s3.us-west-004.backblazeb2.com")
+        XCTAssertEqual(b2.region, "us-west-004")
+        XCTAssertEqual(b2.addressingStyle, .path)
+
+        // Custom auto-picks virtualHosted for amazonaws/aliyuncs/myqcloud and infers AWS region
+        let customAWS = S3SyncConfig(
+            preset: .custom,
+            endpoint: "https://s3.ap-northeast-1.amazonaws.com",
+            bucket: "aws-bucket",
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(customAWS.addressingStyle, .virtualHosted)
+        XCTAssertEqual(customAWS.region, "ap-northeast-1")
+
+        let customExplicitPath = S3SyncConfig(
+            preset: .custom,
+            endpoint: "https://s3.us-west-2.amazonaws.com",
+            bucket: "aws-bucket",
+            addressingStyle: .path,
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(customExplicitPath.addressingStyle, .path)
+        XCTAssertEqual(customExplicitPath.normalized().addressingStyle, .path)
+
+        let customMinIO = S3SyncConfig(
+            preset: .custom,
+            endpoint: "http://192.168.1.20:9000",
+            bucket: "minio-bucket",
+            accessKeyID: "ak",
+            secretAccessKey: "sk"
+        )
+        XCTAssertEqual(customMinIO.addressingStyle, .path)
+        XCTAssertEqual(customMinIO.region, "us-east-1")
+        XCTAssertTrue(customMinIO.isComplete)
+    }
+
+    func testIsCompleteValidatesSchemeAndLocalLANRules() {
+        XCTAssertTrue(baseConfig(endpoint: "https://example.com").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://localhost:9000").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://127.0.0.1:9000").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://10.0.0.5:9000").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://172.16.0.5:9000").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://192.168.1.5:9000").isComplete)
+        XCTAssertTrue(baseConfig(endpoint: "http://nas.local:9000").isComplete)
+
+        XCTAssertFalse(baseConfig(endpoint: "http://s3.amazonaws.com").isComplete)
+        XCTAssertFalse(baseConfig(endpoint: "http://172.32.0.1:9000").isComplete)
+        XCTAssertFalse(baseConfig(endpoint: "ftp://example.com").isComplete)
+        XCTAssertFalse(baseConfig(endpoint: "").isComplete)
+        XCTAssertFalse(baseConfig(bucket: "").isComplete)
+        XCTAssertFalse(baseConfig(accessKeyID: "").isComplete)
+        XCTAssertFalse(baseConfig(secretAccessKey: "").isComplete)
+    }
+
+    // MARK: - 2. SyncKey Codec
+
+    func testSyncKeyRoundTripsRawAndDeepLink() throws {
+        let original = baseConfig(
+            preset: .aliyunOSS,
+            endpoint: "https://oss-cn-hangzhou.aliyuncs.com",
+            region: "oss-cn-hangzhou",
+            bucket: "team-bucket",
+            prefix: "custom/prefix",
+            addressingStyle: .virtualHosted,
+            accessKeyID: "LTAI5tExampleKey",
+            secretAccessKey: "SuperSecret+/=Key!"
+        )
+        let encoded = try original.encodedSyncKey()
+        XCTAssertTrue(encoded.hasPrefix(S3SyncConfig.syncKeyPrefix))
+        let body = String(encoded.dropFirst(S3SyncConfig.syncKeyPrefix.count))
+        XCTAssertFalse(body.contains("+"))
+        XCTAssertFalse(body.contains("/"))
+        XCTAssertFalse(body.contains("="))
+
+        let decodedRaw = try S3SyncConfig.decodeSyncKey("  \(encoded)\n ")
+        XCTAssertEqual(decodedRaw, original)
+
+        let deepLink = "tokentaken://sync?key=\(encoded)"
+        let decodedLink = try S3SyncConfig.decodeSyncKey(deepLink)
+        XCTAssertEqual(decodedLink, original)
+    }
+
+    func testSyncKeyErrors() throws {
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("   ")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .empty)
+        }
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("not-a-key")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .invalidFormat)
+        }
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("tokentaken://sync?other=1")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .invalidFormat)
+        }
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("ttsync2:eyJ2IjoyfQ")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .unsupportedVersion(2))
+        }
+
+        // JSON v: 2 inside ttsync1: prefix
+        let v2JSON = Data(#"{"v":2,"p":"custom","e":"https://example.com","r":"us-east-1","b":"b","x":"","s":"path","k":"k","sk":"sk"}"#.utf8)
+        let v2B64 = v2JSON.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("ttsync1:\(v2B64)")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .unsupportedVersion(2))
+        }
+
+        // Incomplete config on encode and decode
+        let incomplete = baseConfig(secretAccessKey: "")
+        XCTAssertThrowsError(try incomplete.encodedSyncKey()) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .incompleteConfig)
+        }
+
+        let incompleteJSON = Data(#"{"v":1,"p":"custom","e":"http://public.example.com","r":"us-east-1","b":"b","x":"","s":"path","k":"k","sk":"sk"}"#.utf8)
+        let incompleteB64 = incompleteJSON.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        XCTAssertThrowsError(try S3SyncConfig.decodeSyncKey("ttsync1:\(incompleteB64)")) { error in
+            XCTAssertEqual(error as? S3SyncKeyError, .incompleteConfig)
+        }
+    }
+
+    // MARK: - 3. SigV4 Header & Query Signing + List Pagination + Probe
+
+    func testSigV4PathStylePutAndVirtualHostedQuerySigning() async throws {
+        let fixedDate = ISO8601DateFormatter().date(from: "2026-11-09T10:30:00Z")!
+
+        // Path-style PUT
+        let pathBucket = MockS3Bucket()
+        let pathConfig = baseConfig(
+            preset: .cloudflareR2,
+            endpoint: "https://acct123.r2.cloudflarestorage.com",
+            bucket: "my-bucket",
+            prefix: "token-taken",
+            addressingStyle: .path,
+            accessKeyID: "AKIA_TEST",
+            secretAccessKey: "SECRET_TEST"
+        )
+        let pathClient = makeClient(config: pathConfig, bucket: pathBucket, clock: { fixedDate })
+        let payload = Data(#"{"ok":true}"#.utf8)
+        try await pathClient.putObject(payload, to: "v1/devices/device-a/device.json")
+
+        let putReq = try XCTUnwrap(pathBucket.requests.last)
+        XCTAssertEqual(putReq.method, "PUT")
+        XCTAssertEqual(putReq.url.absoluteString, "https://acct123.r2.cloudflarestorage.com/my-bucket/token-taken/v1/devices/device-a/device.json")
+        XCTAssertEqual(putReq.headers["Host"], "acct123.r2.cloudflarestorage.com")
+        XCTAssertEqual(putReq.headers["x-amz-date"], "20261109T103000Z")
+        let expectedPayloadHash = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(putReq.headers["x-amz-content-sha256"], expectedPayloadHash)
+
+        let putAuth = try XCTUnwrap(putReq.headers["Authorization"])
+        let expectedPutSig = expectedSigV4Signature(
+            method: "PUT",
+            canonicalURI: "/my-bucket/token-taken/v1/devices/device-a/device.json",
+            canonicalQuery: "",
+            headers: [
+                ("content-type", "application/json"),
+                ("host", "acct123.r2.cloudflarestorage.com"),
+                ("x-amz-content-sha256", expectedPayloadHash),
+                ("x-amz-date", "20261109T103000Z"),
+            ],
+            payloadHash: expectedPayloadHash,
+            amzDate: "20261109T103000Z",
+            dateStamp: "20261109",
+            region: "auto",
+            secretKey: "SECRET_TEST"
+        )
+        XCTAssertEqual(
+            putAuth,
+            "AWS4-HMAC-SHA256 Credential=AKIA_TEST/20261109/auto/s3/aws4_request, " +
+            "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=\(expectedPutSig)"
+        )
+
+        // Virtual-hosted GET listKeys with sorted RFC 3986 query encoding
+        let vhBucket = MockS3Bucket()
+        let vhConfig = baseConfig(
+            preset: .aliyunOSS,
+            endpoint: "https://oss-cn-hangzhou.aliyuncs.com",
+            bucket: "team-bucket",
+            prefix: "token-taken",
+            addressingStyle: .virtualHosted,
+            accessKeyID: "AKIA_VH",
+            secretAccessKey: "SECRET_VH"
+        )
+        let vhClient = makeClient(config: vhConfig, bucket: vhBucket, clock: { fixedDate })
+        _ = try await vhClient.listKeys(prefix: "v1/devices/", delimiter: "/")
+
+        let listReq = try XCTUnwrap(vhBucket.requests.last)
+        XCTAssertEqual(listReq.method, "GET")
+        XCTAssertEqual(listReq.headers["Host"], "team-bucket.oss-cn-hangzhou.aliyuncs.com")
+        XCTAssertEqual(
+            listReq.url.absoluteString,
+            "https://team-bucket.oss-cn-hangzhou.aliyuncs.com/?delimiter=%2F&list-type=2&prefix=token-taken%2Fv1%2Fdevices%2F"
+        )
+        let emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        XCTAssertEqual(listReq.headers["x-amz-content-sha256"], emptyHash)
+        let expectedListSig = expectedSigV4Signature(
+            method: "GET",
+            canonicalURI: "/",
+            canonicalQuery: "delimiter=%2F&list-type=2&prefix=token-taken%2Fv1%2Fdevices%2F",
+            headers: [
+                ("host", "team-bucket.oss-cn-hangzhou.aliyuncs.com"),
+                ("x-amz-content-sha256", emptyHash),
+                ("x-amz-date", "20261109T103000Z"),
+            ],
+            payloadHash: emptyHash,
+            amzDate: "20261109T103000Z",
+            dateStamp: "20261109",
+            region: "oss-cn-hangzhou",
+            secretKey: "SECRET_VH"
+        )
+        XCTAssertEqual(
+            listReq.headers["Authorization"],
+            "AWS4-HMAC-SHA256 Credential=AKIA_VH/20261109/oss-cn-hangzhou/s3/aws4_request, " +
+            "SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=\(expectedListSig)"
+        )
+    }
+
+    func testListKeysPaginationAndPrefixStrippingAndProbeConnection() async throws {
+        let mock = MockS3Bucket(listPageSize: 1)
+        mock.setObject(Data("1".utf8), key: "token-taken/mobile/v1/report-a.json")
+        mock.setObject(Data("2".utf8), key: "token-taken/mobile/v1/report-b.json")
+        mock.setObject(Data("3".utf8), key: "token-taken/v1/devices/device-a/device.json")
+        mock.setObject(Data("4".utf8), key: "token-taken/v1/devices/device-b/device.json")
+
+        let client = makeClient(bucket: mock)
+        let mobileList = try await client.listKeys(prefix: "mobile/v1/")
+        XCTAssertEqual(mobileList.keys, ["mobile/v1/report-a.json", "mobile/v1/report-b.json"])
+        XCTAssertTrue(mobileList.commonPrefixes.isEmpty)
+        XCTAssertEqual(mock.requests.count, 2) // 2 pages via continuation-token
+
+        let deviceList = try await client.listKeys(prefix: "v1/devices/", delimiter: "/")
+        XCTAssertTrue(deviceList.keys.isEmpty)
+        XCTAssertEqual(deviceList.commonPrefixes, ["v1/devices/device-a/", "v1/devices/device-b/"])
+
+        mock.clearRequests()
+        try await client.probeConnection()
+        XCTAssertEqual(mock.requests.map(\.method), ["GET", "GET", "PUT", "GET", "DELETE"])
+        // Probe file was cleaned up
+        XCTAssertTrue(mock.allKeys.filter { $0.contains(".probe-") }.isEmpty)
+    }
+
+    // MARK: - 4. Clock-Skew Auto-Healing & Safe Error Summaries
+
+    func testClockSkew403AutoHealsAndReusesOffsetOnSubsequentRequests() async throws {
+        let localClock = ISO8601DateFormatter().date(from: "2026-11-09T10:00:00Z")!
+        let serverClock = ISO8601DateFormatter().date(from: "2026-11-09T10:15:00Z")! // +900s ahead
+        let serverHTTPDate = "Mon, 09 Nov 2026 10:15:00 GMT"
+        let mock = MockS3Bucket()
+        mock.setObject(Data("hello".utf8), key: "token-taken/v1/test.json")
+
+        mock.interceptor = { request in
+            let amzDate = request.value(forHTTPHeaderField: "x-amz-date") ?? ""
+            if amzDate == "20261109T100000Z" {
+                let body = Data("<Error><Code>RequestTimeTooSkewed</Code><Message>Clock skew</Message></Error>".utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 403,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Date": serverHTTPDate]
+                )!
+                return (body, response)
+            }
+            return nil
+        }
+
+        let client = makeClient(bucket: mock, clock: { localClock })
+        let data = try await client.getObject("v1/test.json")
+        XCTAssertEqual(data, Data("hello".utf8))
+        XCTAssertEqual(mock.requests.count, 2)
+        XCTAssertEqual(mock.requests[0].headers["x-amz-date"], "20261109T100000Z")
+        XCTAssertEqual(mock.requests[1].headers["x-amz-date"], "20261109T101500Z")
+
+        // Subsequent request reuses the stored offset and succeeds on the first attempt
+        mock.clearRequests()
+        let second = try await client.getObject("v1/test.json")
+        XCTAssertEqual(second, Data("hello".utf8))
+        XCTAssertEqual(mock.requests.count, 1)
+        XCTAssertEqual(mock.requests[0].headers["x-amz-date"], "20261109T101500Z")
+
+        // Verify serverClock constant matches the retried timestamp
+        XCTAssertEqual(serverClock.timeIntervalSince(localClock), 900)
+    }
+
+    func testClockSkewHealsOnDateHeaderOffOver300SecondsEvenWithoutSkewCode() async throws {
+        let localClock = ISO8601DateFormatter().date(from: "2026-11-09T10:10:00Z")!
+        let serverHTTPDate = "Mon, 09 Nov 2026 10:00:00 GMT" // -600s
+        let mock = MockS3Bucket()
+        mock.setObject(Data("ok".utf8), key: "token-taken/v1/a.json")
+
+        mock.interceptor = { request in
+            if request.value(forHTTPHeaderField: "x-amz-date") == "20261109T101000Z" {
+                let body = Data("<Error><Code>SignatureDoesNotMatch</Code></Error>".utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 403,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Date": serverHTTPDate]
+                )!
+                return (body, response)
+            }
+            return nil
+        }
+
+        let client = makeClient(bucket: mock, clock: { localClock })
+        let data = try await client.getObject("v1/a.json")
+        XCTAssertEqual(data, Data("ok".utf8))
+        XCTAssertEqual(mock.requests.count, 2)
+        XCTAssertEqual(mock.requests[1].headers["x-amz-date"], "20261109T100000Z")
+    }
+
+    func testAccessDeniedWithoutSkewDoesNotRetryAndSummaryIsSafe() async {
+        let localClock = ISO8601DateFormatter().date(from: "2026-11-09T10:00:00Z")!
+        let mock = MockS3Bucket()
+        mock.interceptor = { request in
+            let body = Data("<Error><Code>AccessDenied</Code></Error>".utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 403,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Date": "Mon, 09 Nov 2026 10:00:05 GMT"]
+            )!
+            return (body, response)
+        }
+
+        let config = baseConfig(secretAccessKey: "super-secret-value-xyz")
+        let client = makeClient(config: config, bucket: mock, clock: { localClock })
+        do {
+            _ = try await client.getObject("v1/devices/a/device.json")
+            XCTFail("Expected unauthorized error")
+        } catch let error as S3ClientError {
+            XCTAssertEqual(error, .unauthorized("AccessDenied"))
+            XCTAssertEqual(mock.requests.count, 1)
+            XCTAssertFalse(error.userFacingSummary.contains("super-secret-value-xyz"))
+            XCTAssertFalse(error.userFacingSummary.contains("https://"))
+            XCTAssertTrue(error.userFacingSummary.contains("AccessDenied"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - 5. S3CredentialStore (0600 Atomic Persistence)
+
+    func testCredentialStoreSavesWith0600PermissionsLoadsAndRemoves() throws {
+        let url = directory.appendingPathComponent("nested/s3-sync.json")
+        XCTAssertNil(S3CredentialStore.load(url: url))
+
+        let config = baseConfig(endpoint: "acct123.r2.cloudflarestorage.com/", prefix: "/token-taken/")
+        try S3CredentialStore.save(config, url: url)
+
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(perms, 0o600)
+
+        let loaded = try XCTUnwrap(S3CredentialStore.load(url: url))
+        XCTAssertEqual(loaded, config.normalized())
+
+        // Overwrite after loosening permissions still restores 0600
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        let updated = baseConfig(bucket: "second-bucket")
+        try S3CredentialStore.save(updated, url: url)
+        let updatedAttrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        XCTAssertEqual((updatedAttrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        XCTAssertEqual(S3CredentialStore.load(url: url)?.bucket, "second-bucket")
+
+        try S3CredentialStore.remove(url: url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        // Removing an absent file does not throw
+        try S3CredentialStore.remove(url: url)
+    }
+
+    // MARK: - 6. S3Sync Write & ReadRemote
+
+    func testS3SyncWriteSkipsUnchangedPayloadsAndWritesManifestLast() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let accountRecord = record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 50)
+        let store1 = S3FixtureStore(
+            devices: [other, account],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 100), accountRecord],
+            hours: [hour(deviceID: other.id)]
+        )
+        let health = [SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok)]
+
+        try await S3Sync.write(local: store1, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let firstPuts = mock.requests.filter { $0.method == "PUT" }.map { $0.url.path }
+        XCTAssertEqual(firstPuts.last?.hasSuffix("/v1/devices/device-b/device.json"), true)
+        XCTAssertEqual(firstPuts.count, 5) // usage-2026-11, hourly, account-usage-2026-11, account-hourly, device.json
+
+        // Second write with identical daily & account payloads, changed hourly only
+        mock.clearRequests()
+        let changedHour = HourlyUsage(
+            hourStart: hour(deviceID: other.id).hourStart,
+            deviceID: other.id,
+            sourceID: "claude",
+            counts: TokenCounts(input: 99, output: 11),
+            eventCount: 5,
+            reasoningKnown: true
+        )
+        let store2 = S3FixtureStore(
+            devices: [other, account],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 100), accountRecord],
+            hours: [changedHour]
+        )
+        try await S3Sync.write(
+            local: store2,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60)
+        )
+
+        let secondPuts = mock.requests.filter { $0.method == "PUT" }.map { $0.url.path }
+        XCTAssertEqual(secondPuts.count, 2) // ONLY hourly.json and device.json!
+        XCTAssertTrue(secondPuts[0].hasSuffix("/v1/devices/device-b/hourly.json"))
+        XCTAssertTrue(secondPuts[1].hasSuffix("/v1/devices/device-b/device.json"))
+
+        // Read back and verify full round-trip
+        let remotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now.addingTimeInterval(60))
+        let remote = try XCTUnwrap(remotes.first)
+        XCTAssertEqual(remote.device, other)
+        XCTAssertEqual(remote.daily, [record(deviceID: other.id, day: "2026-11-09", input: 100)])
+        XCTAssertEqual(remote.hourly, [changedHour])
+        XCTAssertEqual(remote.status.state, .ok)
+        XCTAssertEqual(remote.accounts.count, 1)
+        XCTAssertEqual(remote.accounts.first?.device, account)
+        XCTAssertEqual(remote.accounts.first?.daily, [accountRecord])
+    }
+
+    func testS3SyncWriteDeletesSupersededAccountFilesBeforeUpdatingManifest() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let oldAccount = account
+        let newAccount = Device(
+            id: "account-cursor-fedcba9876543210fedcba9876543210",
+            name: "Cursor (account)",
+            kind: .account
+        )
+        let health = [SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok)]
+
+        let store1 = S3FixtureStore(
+            devices: [other, oldAccount],
+            daily: [record(deviceID: other.id), record(deviceID: oldAccount.id, source: "cursor")],
+            hours: [hour(deviceID: other.id)]
+        )
+        try await S3Sync.write(local: store1, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+        XCTAssertNotNil(mock.object(forKey: "token-taken/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json"))
+
+        mock.clearRequests()
+        let store2 = S3FixtureStore(
+            devices: [other, newAccount],
+            daily: [record(deviceID: other.id), record(deviceID: newAccount.id, source: "cursor")],
+            hours: [hour(deviceID: other.id)]
+        )
+        try await S3Sync.write(
+            local: store2,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60),
+            supersededAccountDeviceIDs: [oldAccount.id]
+        )
+
+        XCTAssertNil(mock.object(forKey: "token-taken/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json"))
+        XCTAssertNil(mock.object(forKey: "token-taken/v1/devices/device-b/account-\(accountShortID)-hourly.json"))
+
+        let mutations = mock.requests.filter { $0.method == "PUT" || $0.method == "DELETE" }
+        XCTAssertEqual(mutations.last?.method, "PUT")
+        XCTAssertTrue(mutations.last?.url.path.hasSuffix("/v1/devices/device-b/device.json") == true)
+    }
+
+    func testS3SyncWriteProtectsTombstoneUnsupportedSchemaAndTransientGetErrors() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let store = S3FixtureStore(devices: [other], daily: [record(deviceID: other.id)], hours: [hour(deviceID: other.id)])
+
+        // 1. Tombstoned device rejects write and is excluded from readRemote
+        let tombstone = DeviceSyncSnapshot(device: other, appVersion: "0.4.0", lastWriteUTC: now, tombstone: true, files: [:])
+        mock.setObject(try SyncSnapshot.encode(tombstone), key: "token-taken/v1/devices/device-b/device.json")
+
+        do {
+            try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", now: now)
+            XCTFail("Expected SyncError.tombstoned")
+        } catch SyncError.tombstoned {
+            // expected
+        }
+        let remotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+        XCTAssertTrue(remotes.isEmpty)
+
+        // 2. Unsupported schemaVersion rejects write
+        mock.setObject(Data(#"{"schemaVersion":99}"#.utf8), key: "token-taken/v1/devices/device-b/device.json")
+        do {
+            try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", now: now)
+            XCTFail("Expected SyncError.unsupportedSchema")
+        } catch SyncError.unsupportedSchema {
+            // expected
+        }
+
+        // 3. 500 error on GET device.json rethrows and never overwrites
+        mock.clearRequests()
+        mock.interceptor = { request in
+            if request.httpMethod == "GET" && request.url!.path.hasSuffix("/device.json") {
+                return (
+                    Data("<Error><Code>InternalError</Code></Error>".utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            return nil
+        }
+        do {
+            try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", now: now)
+            XCTFail("Expected S3ClientError.httpStatus(500)")
+        } catch S3ClientError.httpStatus(500, _) {
+            XCTAssertTrue(mock.requests.filter { $0.method == "PUT" }.isEmpty)
+        }
+    }
+
+    func testS3SyncReadRemoteThrowsOnRootListErrorAndReportsHashMismatchAndPartialReasons() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+
+        // Root list error throws
+        mock.interceptor = { request in
+            return (
+                Data("<Error><Code>NoSuchBucket</Code></Error>".utf8),
+                HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+            )
+        }
+        do {
+            _ = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+            XCTFail("Expected bucketNotFound")
+        } catch S3ClientError.bucketNotFound {
+            // expected
+        }
+        mock.interceptor = nil
+
+        // Publish valid device with 2 months + account + health
+        let rows = [
+            record(deviceID: other.id, day: "2026-10-20", input: 50),
+            record(deviceID: other.id, day: "2026-11-09", input: 100),
+            record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 30),
+        ]
+        let store = S3FixtureStore(devices: [other, account], daily: rows, hours: [hour(deviceID: other.id)])
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 1, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, skippedRecords: 0, state: .ok),
+        ]
+        try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        // Tamper with one monthly file -> SHA-256 mismatch drops ALL daily months, keeps hourly, marks .dailyUnavailable + .sourceSkipped
+        mock.setObject(
+            try SyncSnapshot.encode(DailySyncSnapshot(records: [record(deviceID: other.id, day: "2026-11-09", input: 999)])),
+            key: "token-taken/v1/devices/device-b/usage-2026-11.json"
+        )
+        // Delete one account file -> marks .accountPending
+        mock.removeObject(forKey: "token-taken/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json")
+
+        let partialSnapshots = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+        let partial = try XCTUnwrap(partialSnapshots.first)
+        XCTAssertEqual(partial.status.state, .partial)
+        XCTAssertEqual(partial.status.partialReasons, [.dailyUnavailable, .accountPending, .sourceSkipped])
+        XCTAssertTrue(partial.daily.isEmpty)
+        XCTAssertEqual(partial.hourly, [hour(deviceID: other.id)])
+        XCTAssertTrue(partial.accounts.isEmpty)
+
+        // Delete hourly.json too -> both record kinds unavailable -> .unavailable with empty partialReasons
+        mock.removeObject(forKey: "token-taken/v1/devices/device-b/hourly.json")
+        let unavailableSnapshots = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+        let unavailable = try XCTUnwrap(unavailableSnapshots.first)
+        XCTAssertEqual(unavailable.status.state, .unavailable)
+        XCTAssertTrue(unavailable.status.partialReasons.isEmpty)
+    }
+
+    // MARK: - 7. MobileReportPublisher S3 Publish & Stop
+
+    func testMobileReportPublisherPublishesAndStopsOnS3() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let report = MobileReportBuilder.build(
+            records: [record(deviceID: local.id, day: "2026-11-09", input: 42)],
+            device: local,
+            appVersion: "0.4.0",
+            generatedAt: now,
+            timeZone: zone
+        )
+
+        let publishStatus = await MobileReportPublisher.publishToS3(report, client: client, now: now)
+        XCTAssertEqual(publishStatus, .published(now))
+
+        let storedData = try XCTUnwrap(mock.object(forKey: "token-taken/mobile/v1/report-device-a.json"))
+        XCTAssertEqual(try MobileReport.decode(storedData), report)
+
+        let stopStatus = await MobileReportPublisher.stopOnS3(deviceId: local.id, client: client)
+        XCTAssertEqual(stopStatus, .disabled)
+        XCTAssertNil(mock.object(forKey: "token-taken/mobile/v1/report-device-a.json"))
+
+        // Idempotent stop when already absent
+        let secondStop = await MobileReportPublisher.stopOnS3(deviceId: local.id, client: client)
+        XCTAssertEqual(secondStop, .disabled)
+    }
+
+    func testMobileReportPublisherS3ValidatesDeviceIDAndSizeBudget() async {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+
+        let badDeviceReport = MobileReport(
+            generatedAt: now,
+            generator: MobileReport.Generator(deviceId: "../escape", displayName: "Bad", appVersion: "0.4.0"),
+            timeZoneID: "UTC",
+            coverage: MobileReport.Coverage(devices: []),
+            totals: MobileReport.Totals(
+                today: MobileReport.TokenSummary(total: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0),
+                last30Days: MobileReport.TokenSummary(total: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0),
+                thisMonth: MobileReport.TokenSummary(total: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0),
+                allTime: MobileReport.TokenSummary(total: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0)
+            ),
+            days: [],
+            months: [],
+            sources: []
+        )
+        let invalidPublish = await MobileReportPublisher.publishToS3(badDeviceReport, client: client, now: now)
+        XCTAssertEqual(invalidPublish, .failed("Invalid device ID"))
+        let invalidStop = await MobileReportPublisher.stopOnS3(deviceId: "../escape", client: client)
+        XCTAssertEqual(invalidStop, .failed("Invalid device ID"))
+        XCTAssertTrue(mock.requests.isEmpty)
+
+        // Exceed 512 KiB encode budget
+        let manyDays = (0..<20_000).map { MobileReport.Day(day: String(format: "2026-01-%05d", $0), total: Int64($0)) }
+        let oversized = MobileReport(
+            generatedAt: now,
+            generator: MobileReport.Generator(deviceId: local.id, displayName: local.name, appVersion: "0.4.0"),
+            timeZoneID: "UTC",
+            coverage: MobileReport.Coverage(devices: []),
+            totals: badDeviceReport.totals,
+            days: manyDays,
+            months: [],
+            sources: []
+        )
+        let oversizedStatus = await MobileReportPublisher.publishToS3(oversized, client: client, now: now)
+        XCTAssertEqual(oversizedStatus, .failed("Report exceeds the 512 KB limit"))
+        XCTAssertTrue(mock.requests.isEmpty)
+    }
+
+    // MARK: - SigV4 Test Verification Helper
+
+    private func expectedSigV4Signature(
+        method: String,
+        canonicalURI: String,
+        canonicalQuery: String,
+        headers: [(String, String)],
+        payloadHash: String,
+        amzDate: String,
+        dateStamp: String,
+        region: String,
+        secretKey: String
+    ) -> String {
+        let sorted = headers.sorted { $0.0 < $1.0 }
+        let canonicalHeaders = sorted.map { "\($0.0):\($0.1)\n" }.joined()
+        let signedHeaders = sorted.map(\.0).joined(separator: ";")
+        let canonicalRequest = [
+            method,
+            canonicalURI,
+            canonicalQuery,
+            canonicalHeaders,
+            signedHeaders,
+            payloadHash,
+        ].joined(separator: "\n")
+        let scope = "\(dateStamp)/\(region)/s3/aws4_request"
+        let canonicalHash = SHA256.hash(data: Data(canonicalRequest.utf8)).map { String(format: "%02x", $0) }.joined()
+        let stringToSign = "AWS4-HMAC-SHA256\n\(amzDate)\n\(scope)\n\(canonicalHash)"
+
+        func hmac(_ key: Data, _ msg: String) -> Data {
+            Data(HMAC<SHA256>.authenticationCode(for: Data(msg.utf8), using: SymmetricKey(data: key)))
+        }
+        let kDate = hmac(Data(("AWS4" + secretKey).utf8), dateStamp)
+        let kRegion = hmac(kDate, region)
+        let kService = hmac(kRegion, "s3")
+        let kSigning = hmac(kService, "aws4_request")
+        return hmac(kSigning, stringToSign).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: - Test Doubles
+
+private struct S3FixtureStore: UsageStore {
+    let devices: [Device]
+    let daily: [UsageRecord]
+    let hours: [HourlyUsage]
+    func records() -> [UsageRecord] { daily }
+    func hourly() -> [HourlyUsage] { hours }
+}
+
+private struct RecordedS3Request: Sendable {
+    let method: String
+    let url: URL
+    let headers: [String: String]
+    let body: Data?
+}
+
+private final class MockS3Bucket: @unchecked Sendable {
+    private let lock = NSLock()
+    private var objects: [String: Data] = [:]
+    private var recorded: [RecordedS3Request] = []
+    private let listPageSize: Int
+    var interceptor: (@Sendable (URLRequest) -> (Data, HTTPURLResponse)?)?
+
+    init(listPageSize: Int = 1000) {
+        self.listPageSize = listPageSize
+    }
+
+    var requests: [RecordedS3Request] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    var allKeys: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return Array(objects.keys).sorted()
+    }
+
+    func clearRequests() {
+        lock.lock()
+        defer { lock.unlock() }
+        recorded.removeAll()
+    }
+
+    func setObject(_ data: Data, key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        objects[key] = data
+    }
+
+    func object(forKey key: String) -> Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return objects[key]
+    }
+
+    func removeObject(forKey key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        objects.removeValue(forKey: key)
+    }
+
+    private func handleRequest(_ request: URLRequest, config normalized: S3SyncConfig) throws -> (Data, HTTPURLResponse) {
+        let url = request.url!
+        let method = request.httpMethod ?? "GET"
+        let record = RecordedS3Request(
+            method: method,
+            url: url,
+            headers: request.allHTTPHeaderFields ?? [:],
+            body: request.httpBody
+        )
+        let customInterceptor: ((URLRequest) throws -> (Data, HTTPURLResponse)?)? = lock.withLock {
+            recorded.append(record)
+            return interceptor
+        }
+
+        if let intercepted = try customInterceptor?(request) {
+            return intercepted
+        }
+
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        let queryItems = components.queryItems ?? []
+        let isListV2 = method == "GET" && queryItems.contains(where: { $0.name == "list-type" && $0.value == "2" })
+        if isListV2 {
+            let prefix = queryItems.first(where: { $0.name == "prefix" })?.value ?? ""
+            let delimiter = queryItems.first(where: { $0.name == "delimiter" })?.value
+            let token = queryItems.first(where: { $0.name == "continuation-token" })?.value
+            let xml = renderListXML(prefix: prefix, delimiter: delimiter, continuationToken: token)
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            return (Data(xml.utf8), response)
+        }
+
+        let key = extractKey(from: components.path, config: normalized)
+        switch method {
+        case "GET":
+            let data = lock.withLock { objects[key] }
+            if let data {
+                return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+            }
+            let xml = "<Error><Code>NoSuchKey</Code></Error>"
+            return (Data(xml.utf8), HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        case "PUT":
+            lock.withLock { objects[key] = request.httpBody ?? Data() }
+            return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        case "DELETE":
+            _ = lock.withLock { objects.removeValue(forKey: key) }
+            return (Data(), HTTPURLResponse(url: url, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        default:
+            return (Data(), HTTPURLResponse(url: url, statusCode: 405, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+    }
+
+    func makeTransport(for config: S3SyncConfig) -> S3ObjectClient.HTTPTransport {
+        let normalized = config.normalized()
+        return { [self] request in
+            try handleRequest(request, config: normalized)
+        }
+    }
+
+    private func extractKey(from path: String, config: S3SyncConfig) -> String {
+        var segments = path.split(separator: "/").map(String.init)
+        if config.addressingStyle == .path, segments.first == config.bucket {
+            segments.removeFirst()
+        }
+        return segments.joined(separator: "/")
+    }
+
+    private func renderListXML(prefix: String, delimiter: String?, continuationToken: String?) -> String {
+        lock.lock()
+        let matchingKeys = objects.keys.filter { $0.hasPrefix(prefix) }.sorted()
+        lock.unlock()
+
+        var entries: [(isPrefix: Bool, value: String)] = []
+        if let delimiter, !delimiter.isEmpty {
+            var seenPrefixes = Set<String>()
+            for key in matchingKeys {
+                let remainder = String(key.dropFirst(prefix.count))
+                if let range = remainder.range(of: delimiter) {
+                    let commonPrefix = prefix + String(remainder[..<range.upperBound])
+                    if seenPrefixes.insert(commonPrefix).inserted {
+                        entries.append((true, commonPrefix))
+                    }
+                } else {
+                    entries.append((false, key))
+                }
+            }
+        } else {
+            entries = matchingKeys.map { (false, $0) }
+        }
+
+        let startIndex = continuationToken.flatMap(Int.init) ?? 0
+        let endIndex = min(startIndex + listPageSize, entries.count)
+        let pageEntries = startIndex < entries.count ? Array(entries[startIndex..<endIndex]) : []
+        let isTruncated = endIndex < entries.count
+
+        var xml = #"<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">"#
+        xml += "<Prefix>\(escapeXML(prefix))</Prefix>"
+        xml += "<IsTruncated>\(isTruncated ? "true" : "false")</IsTruncated>"
+        if isTruncated {
+            xml += "<NextContinuationToken>\(endIndex)</NextContinuationToken>"
+        }
+        for entry in pageEntries where !entry.isPrefix {
+            xml += "<Contents><Key>\(escapeXML(entry.value))</Key></Contents>"
+        }
+        for entry in pageEntries where entry.isPrefix {
+            xml += "<CommonPrefixes><Prefix>\(escapeXML(entry.value))</Prefix></CommonPrefixes>"
+        }
+        xml += "</ListBucketResult>"
+        return xml
+    }
+
+    private func escapeXML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+}

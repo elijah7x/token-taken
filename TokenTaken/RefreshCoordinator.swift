@@ -42,7 +42,18 @@ final class RefreshCoordinator {
     /// Read and write failures are tracked separately so a later success of one clears only its own failure.
     private(set) var syncReadFailed = false
     private(set) var syncWriteFailed = false
+    private(set) var syncErrorSummary: String? = nil
     var syncFailed: Bool { syncReadFailed || syncWriteFailed }
+    var syncBackendAvailable: Bool {
+        switch settings.syncMode {
+        case .off:
+            true
+        case .iCloud:
+            iCloudAvailable
+        case .s3:
+            settings.s3Config?.isComplete == true
+        }
+    }
     /// Last outcome of the "Sync to iPhone" publication, shown in Settings.
     private(set) var mobileReportStatus: MobileReportPublishStatus = .disabled
 
@@ -55,6 +66,9 @@ final class RefreshCoordinator {
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryAttempt = 0
+    @ObservationIgnored private var syncConfigGeneration: UInt64 = 0
+    @ObservationIgnored private var syncReadErrorSummary: String?
+    @ObservationIgnored private var syncWriteErrorSummary: String?
     @ObservationIgnored private var didObserveWake = false
     @ObservationIgnored private var didObserveUbiquityIdentity = false
     @ObservationIgnored private let observerTokens = ObserverTokens()
@@ -64,6 +78,7 @@ final class RefreshCoordinator {
     @ObservationIgnored private var mobileReportTask: Task<Void, Never>?
     @ObservationIgnored private var mobileReportActionTask: Task<Void, Never>?
     @ObservationIgnored private let mobileReportWorker = MobileReportWorker()
+    @ObservationIgnored private var activeMobileReportTarget: MobileReportTarget?
     /// Bumped by every real state change; `notifyIfChanged()` republishes once per phase of a refresh.
     @ObservationIgnored private var stateRevision = 0
     @ObservationIgnored private var notifiedRevision = 0
@@ -78,26 +93,13 @@ final class RefreshCoordinator {
         health = try store.health().map { $0.markingStale() }
         lastRefresh = health.compactMap(\.lastSuccess).max()
         lastCompletedScan = lastRefresh ?? health.compactMap(\.lastAttempt).max()
+        activeMobileReportTarget = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
         updateEngineStatus()
         settings.onSyncEnabledChange = { [weak self] in
-            guard let self else { return }
-            self.readRemotesTask?.cancel()
-            self.readRemotesTask = nil
-            self.syncTask?.cancel()
-            self.cancelRemoteRetry()
-            if self.settings.syncEnabled {
-                self.runReadRemotes()
-            } else {
-                if !self.remoteSnapshots.isEmpty {
-                    self.setRemoteSnapshots([])
-                }
-                self.setSyncReadFailed(false)
-                self.setSyncWriteFailed(false)
-                self.notifyIfChanged()
-                if self.settings.mobileReportEnabled {
-                    self.runMobileReportAction { await $0.publishMobileReport() }
-                }
-            }
+            self?.handleSyncConfigurationChange()
+        }
+        settings.onSyncConfigChange = { [weak self] in
+            self?.handleSyncConfigurationChange()
         }
         // Enabling account-wide collection is a user action worth a fresh read; disabling keeps the
         // account device's cached rows, which stay visible and stop being replaced.
@@ -226,6 +228,65 @@ final class RefreshCoordinator {
         await publishMobileReport()
     }
 
+    private static func resolveMobileReportTarget(mode: SyncMode, s3Config: S3SyncConfig?) -> MobileReportTarget? {
+        if mode == .s3 {
+            guard let config = s3Config, config.isComplete else { return nil }
+            return .s3(config)
+        }
+        return .iCloud
+    }
+
+    private func handleSyncConfigurationChange() {
+        syncConfigGeneration &+= 1
+        readRemotesTask?.cancel()
+        readRemotesTask = nil
+        syncTask?.cancel()
+        syncTask = nil
+        cancelRemoteRetry()
+        if !remoteSnapshots.isEmpty {
+            setRemoteSnapshots([])
+        }
+        setSyncReadFailed(false)
+        setSyncWriteFailed(false)
+        syncReadErrorSummary = nil
+        syncWriteErrorSummary = nil
+        updateSyncErrorSummary()
+        notifyIfChanged()
+
+        let nextTarget = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
+        let retiredTarget: MobileReportTarget?
+        if let previous = activeMobileReportTarget, previous != nextTarget {
+            retiredTarget = previous
+        } else {
+            retiredTarget = nil
+        }
+        activeMobileReportTarget = nextTarget
+        if let retiredTarget, settings.mobileReportEnabled {
+            let deviceID = deviceID
+            let worker = mobileReportWorker
+            Task {
+                await worker.retire(deviceId: deviceID, target: retiredTarget)
+            }
+        }
+
+        switch settings.syncMode {
+        case .off:
+            if settings.mobileReportEnabled {
+                runMobileReportAction { await $0.publishMobileReport() }
+            }
+        case .iCloud, .s3:
+            runReadRemotes { [weak self] in
+                guard let self else { return }
+                if self.settings.mobileReportEnabled {
+                    await self.publishMobileReport()
+                }
+            }
+            Task { [weak self] in
+                await self?.scheduleSyncWrite()
+            }
+        }
+    }
+
     private func runReadRemotes(afterRead: (@MainActor @Sendable () async -> Void)? = nil) {
         readRemotesTask?.cancel()
         readRemotesTask = Task { [weak self] in
@@ -238,27 +299,65 @@ final class RefreshCoordinator {
 
     private func readRemotes(isRetry: Bool = false) async {
         guard !Task.isCancelled else { return }
-        refreshICloudAvailability()
-        guard settings.syncEnabled else { return }
-        guard let root = ICloudSync.defaultRoot else {
-            markRemotesUnavailable()
-            updateRemoteRetry(isRetry: isRetry, readFailed: true)
-            notifyIfChanged()
+        let generation = syncConfigGeneration
+        switch settings.syncMode {
+        case .off:
             return
-        }
-        let snapshots = await syncWorker.read(root: root, excludingDeviceID: deviceID)
-        guard settings.syncEnabled, !Task.isCancelled else { return }
-        guard let snapshots else {
-            markRemotesUnavailable()
-            setSyncReadFailed(true)
-            updateRemoteRetry(isRetry: isRetry, readFailed: true)
+        case .iCloud:
+            refreshICloudAvailability()
+            guard settings.syncMode == .iCloud, syncConfigGeneration == generation else { return }
+            guard let root = ICloudSync.defaultRoot else {
+                markRemotesUnavailable()
+                updateRemoteRetry(isRetry: isRetry, readFailed: true)
+                notifyIfChanged()
+                return
+            }
+            let snapshots = await syncWorker.readICloud(root: root, excludingDeviceID: deviceID)
+            guard settings.syncMode == .iCloud, syncConfigGeneration == generation, !Task.isCancelled else { return }
+            guard let snapshots else {
+                markRemotesUnavailable()
+                setSyncReadFailed(true)
+                syncReadErrorSummary = nil
+                updateSyncErrorSummary()
+                updateRemoteRetry(isRetry: isRetry, readFailed: true)
+                notifyIfChanged()
+                return
+            }
+            setSyncReadFailed(false)
+            syncReadErrorSummary = nil
+            updateSyncErrorSummary()
+            setRemoteSnapshots(RemoteDeviceSnapshot.mergingCache(snapshots, previous: remoteSnapshots))
+            updateRemoteRetry(isRetry: isRetry)
             notifyIfChanged()
-            return
+        case .s3:
+            guard let config = settings.s3Config, config.isComplete else {
+                markRemotesUnavailable()
+                setSyncReadFailed(false)
+                syncReadErrorSummary = nil
+                updateSyncErrorSummary()
+                notifyIfChanged()
+                return
+            }
+            let result = await syncWorker.readS3(config: config, excludingDeviceID: deviceID)
+            guard settings.syncMode == .s3, syncConfigGeneration == generation, !Task.isCancelled else { return }
+            switch result {
+            case .success(let snapshots):
+                setSyncReadFailed(false)
+                syncReadErrorSummary = nil
+                updateSyncErrorSummary()
+                setRemoteSnapshots(RemoteDeviceSnapshot.mergingCache(snapshots, previous: remoteSnapshots))
+                updateRemoteRetry(isRetry: isRetry)
+                notifyIfChanged()
+            case .failure(let error):
+                markRemotesUnavailable()
+                setSyncReadFailed(true)
+                syncReadErrorSummary = (error as? S3ClientError)?.userFacingSummary
+                    ?? String(localized: "Could not connect to S3 bucket")
+                updateSyncErrorSummary()
+                updateRemoteRetry(isRetry: isRetry, readFailed: true)
+                notifyIfChanged()
+            }
         }
-        setSyncReadFailed(false)
-        setRemoteSnapshots(RemoteDeviceSnapshot.mergingCache(snapshots, previous: remoteSnapshots))
-        updateRemoteRetry(isRetry: isRetry)
-        notifyIfChanged()
     }
 
     private func updateRemoteRetry(isRetry: Bool, readFailed: Bool = false) {
@@ -315,35 +414,82 @@ final class RefreshCoordinator {
     }
 
     private func scheduleSyncWrite() async {
-        guard settings.syncEnabled else { return }
+        let mode = settings.syncMode
+        guard mode != .off else { return }
+        if mode == .s3, settings.s3Config?.isComplete != true { return }
+        let generation = syncConfigGeneration
         syncTask?.cancel()
         let store = store
         let publication = await Task.detached(priority: .utility) {
             Result { try SyncPublicationStore(store: store) }
         }.value
-        guard settings.syncEnabled else { return }
+        guard settings.syncMode == mode, syncConfigGeneration == generation, !Task.isCancelled else { return }
         guard case .success(let snapshot) = publication else {
             setSyncWriteFailed(true)
+            if mode == .s3 {
+                syncWriteErrorSummary = String(localized: "Could not read local usage for sync")
+                updateSyncErrorSummary()
+            }
+            notifyIfChanged()
             return
         }
         let health = health
         let deviceID = deviceID
         syncTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            guard let self, self.settings.syncEnabled else { return }
-            self.refreshICloudAvailability()
-            guard let root = ICloudSync.defaultRoot else {
-                self.setSyncWriteFailed(true)
-                self.notifyIfChanged()
-                return
-            }
+            guard let self, self.settings.syncMode == mode, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
             let device = LocalDevice.device(withID: deviceID)
-            let succeeded = await self.syncWorker.write(store: snapshot, device: device, root: root,
-                appVersion: version, health: health)
-            guard self.settings.syncEnabled else { return }
-            self.setSyncWriteFailed(!succeeded)
-            await self.readRemotes()
+            switch mode {
+            case .off:
+                return
+            case .iCloud:
+                self.refreshICloudAvailability()
+                guard let root = ICloudSync.defaultRoot else {
+                    self.setSyncWriteFailed(true)
+                    self.syncWriteErrorSummary = nil
+                    self.updateSyncErrorSummary()
+                    self.notifyIfChanged()
+                    return
+                }
+                let succeeded = await self.syncWorker.writeICloud(
+                    store: snapshot,
+                    device: device,
+                    root: root,
+                    appVersion: version,
+                    health: health
+                )
+                guard self.settings.syncMode == .iCloud, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
+                self.setSyncWriteFailed(!succeeded)
+                self.syncWriteErrorSummary = nil
+                self.updateSyncErrorSummary()
+                await self.readRemotes()
+            case .s3:
+                guard let config = self.settings.s3Config, config.isComplete else {
+                    self.notifyIfChanged()
+                    return
+                }
+                let result = await self.syncWorker.writeS3(
+                    store: snapshot,
+                    device: device,
+                    config: config,
+                    appVersion: version,
+                    health: health
+                )
+                guard self.settings.syncMode == .s3, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
+                switch result {
+                case .success:
+                    self.setSyncWriteFailed(false)
+                    self.syncWriteErrorSummary = nil
+                    self.updateSyncErrorSummary()
+                case .failure(let error):
+                    self.setSyncWriteFailed(true)
+                    self.syncWriteErrorSummary = (error as? S3ClientError)?.userFacingSummary
+                        ?? String(localized: "Could not connect to S3 bucket")
+                    self.updateSyncErrorSummary()
+                }
+                await self.readRemotes()
+            }
         }
     }
 
@@ -398,6 +544,16 @@ final class RefreshCoordinator {
         markChanged()
     }
 
+    private func setSyncErrorSummary(_ value: String?) {
+        guard value != syncErrorSummary else { return }
+        syncErrorSummary = value
+        markChanged()
+    }
+
+    private func updateSyncErrorSummary() {
+        setSyncErrorSummary(syncReadErrorSummary ?? syncWriteErrorSummary)
+    }
+
     // MARK: - Mobile report
 
     private func runMobileReportAction(_ action: @escaping @MainActor @Sendable (RefreshCoordinator) async -> Void) {
@@ -416,6 +572,12 @@ final class RefreshCoordinator {
         }
         let generation = await mobileReportWorker.nextGeneration()
         guard settings.mobileReportEnabled else { return }
+        let mode = settings.syncMode
+        let s3Config = settings.s3Config
+        if mode == .s3, s3Config?.isComplete != true {
+            mobileReportStatus = .unavailable
+            return
+        }
         let mergesRemotes = settings.syncEnabled
         let remotes = mergesRemotes ? remoteSnapshots.map(\.status) : []
         let store: any UsageStore = mergesRemotes
@@ -442,16 +604,33 @@ final class RefreshCoordinator {
             mobileReportStatus = .failed("Could not read usage")
             return
         }
-        if let status = await mobileReportWorker.publish(report, generation: generation),
-           settings.mobileReportEnabled {
+        let target = Self.resolveMobileReportTarget(mode: mode, s3Config: s3Config)
+        let status: MobileReportPublishStatus?
+        if let target {
+            activeMobileReportTarget = target
+            status = await mobileReportWorker.publish(report, target: target, generation: generation)
+        } else {
+            status = .unavailable
+        }
+        if let status, settings.mobileReportEnabled {
             mobileReportStatus = status
         }
     }
 
     private func removeMobileReport() async {
         guard !settings.mobileReportEnabled else { return }
-        if let status = await mobileReportWorker.stop(deviceId: deviceID),
-           !settings.mobileReportEnabled {
+        let target = activeMobileReportTarget ?? Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
+        let status: MobileReportPublishStatus?
+        if let target {
+            status = await mobileReportWorker.stop(deviceId: deviceID, target: target)
+            if status == .disabled {
+                activeMobileReportTarget = nil
+            }
+        } else {
+            _ = await mobileReportWorker.nextGeneration()
+            status = .disabled
+        }
+        if let status, !settings.mobileReportEnabled {
             mobileReportStatus = status
         }
     }
@@ -563,19 +742,25 @@ final class RefreshCoordinator {
             return
         }
         lastUbiquityIdentityToken = currentToken
-        // Switching Apple ID points iCloud Drive at another account, so cached remote Macs no longer belong to this user.
-        if !remoteSnapshots.isEmpty {
-            setRemoteSnapshots([])
-        } else {
-            markChanged()
+        let usesICloudSync = settings.syncMode == .iCloud
+        let usesICloudMobileReport = settings.mobileReportEnabled && settings.syncMode != .s3
+        guard usesICloudSync || usesICloudMobileReport else {
+            return
         }
-        notifyIfChanged()
-        if settings.syncEnabled {
+        if usesICloudSync {
+            // Switching Apple ID points iCloud Drive at another account, so cached remote Macs no longer belong to this user.
+            if !remoteSnapshots.isEmpty {
+                setRemoteSnapshots([])
+            } else {
+                markChanged()
+            }
+            notifyIfChanged()
             // Re-read first so the republished iPhone report includes the new account's Macs.
             runReadRemotes { [weak self] in
                 if self?.settings.mobileReportEnabled == true { await self?.publishMobileReport() }
             }
-        } else if settings.mobileReportEnabled {
+        } else if usesICloudMobileReport {
+            notifyIfChanged()
             runMobileReportAction { await $0.publishMobileReport() }
         }
     }
@@ -672,7 +857,7 @@ private struct SyncPublicationStore: UsageStore {
 }
 
 private actor SyncWorker {
-    func read(root: URL, excludingDeviceID: String) -> [RemoteDeviceSnapshot]? {
+    func readICloud(root: URL, excludingDeviceID: String) -> [RemoteDeviceSnapshot]? {
         let devices = root.appendingPathComponent("v1/devices", isDirectory: true)
         if FileManager.default.fileExists(atPath: devices.path) {
             guard (try? SyncBackend(root: root).list("v1/devices")) != nil else { return nil }
@@ -680,7 +865,7 @@ private actor SyncWorker {
         return ICloudSync.readRemote(root: root, excludingDeviceID: excludingDeviceID, requestDownloads: true)
     }
 
-    func write(store: any UsageStore, device: Device, root: URL, appVersion: String, health: [SourceHealth]) -> Bool {
+    func writeICloud(store: any UsageStore, device: Device, root: URL, appVersion: String, health: [SourceHealth]) -> Bool {
         do {
             try ICloudSync.write(local: store, device: device, root: root, appVersion: appVersion, health: health)
             return true
@@ -688,48 +873,137 @@ private actor SyncWorker {
             return false
         }
     }
+
+    func readS3(config: S3SyncConfig, excludingDeviceID: String) async -> Result<[RemoteDeviceSnapshot], any Error> {
+        do {
+            let client = S3ObjectClient(config: config)
+            let snapshots = try await S3Sync.readRemote(client: client, excludingDeviceID: excludingDeviceID, now: .now)
+            return .success(snapshots)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func writeS3(
+        store: any UsageStore,
+        device: Device,
+        config: S3SyncConfig,
+        appVersion: String,
+        health: [SourceHealth]
+    ) async -> Result<Void, any Error> {
+        do {
+            let client = S3ObjectClient(config: config)
+            try await S3Sync.write(
+                local: store,
+                device: device,
+                client: client,
+                appVersion: appVersion,
+                health: health,
+                now: .now,
+                supersededAccountDeviceIDs: []
+            )
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
 }
 
-/// Keeps container resolution and report writes off the main actor.
+private enum MobileReportTarget: Equatable, Sendable {
+    case iCloud
+    case s3(S3SyncConfig)
+}
+
+/// Keeps container resolution and report writes off the main actor, serialized in FIFO order so an
+/// in-flight S3 PUT cannot finish after a later stop/retire DELETE.
 private actor MobileReportWorker {
-    /// Bumped by every publish and stop. The actor is reentrant across the container lookup, so a
-    /// stale publish or stop that resumes after a newer change must not write or remove the file.
     private var generation = 0
+    private var tail: Task<Void, Never>?
 
     func nextGeneration() -> Int {
         generation += 1
         return generation
     }
 
-    func publish(_ report: MobileReport, generation expected: Int) async -> MobileReportPublishStatus? {
-        guard expected == generation else { return nil }
-        guard let container = await MobileReportPublisher.containerURL() else {
-            return expected == generation ? .unavailable : nil
+    private func serialized<T: Sendable>(
+        _ operation: @escaping @Sendable (isolated MobileReportWorker) async -> T
+    ) async -> T {
+        let previous = tail
+        let (stream, continuation) = AsyncStream<T>.makeStream()
+        let next = Task { [self] in
+            await previous?.value
+            let value = await operation(self)
+            continuation.yield(value)
+            continuation.finish()
         }
-        guard expected == generation else { return nil }
-        // Synchronous from here: no suspension point between the check and the write.
-        return MobileReportPublisher.publish(report, into: container)
+        tail = next
+        var iterator = stream.makeAsyncIterator()
+        return await iterator.next()!
     }
 
-    func stop(deviceId: String) async -> MobileReportPublishStatus? {
+    func publish(
+        _ report: MobileReport,
+        target: MobileReportTarget,
+        generation expected: Int
+    ) async -> MobileReportPublishStatus? {
+        await serialized { worker in
+            guard expected == worker.generation else { return nil }
+            switch target {
+            case .iCloud:
+                guard let container = await MobileReportPublisher.containerURL() else {
+                    return expected == worker.generation ? .unavailable : nil
+                }
+                guard expected == worker.generation else { return nil }
+                return MobileReportPublisher.publish(report, into: container)
+            case .s3(let config):
+                let client = S3ObjectClient(config: config)
+                let status = await MobileReportPublisher.publishToS3(report, client: client, now: .now)
+                guard expected == worker.generation else { return nil }
+                return status
+            }
+        }
+    }
+
+    func stop(deviceId: String, target: MobileReportTarget) async -> MobileReportPublishStatus? {
         generation += 1
         let started = generation
-        guard let container = await MobileReportPublisher.containerURL() else {
-            return started == generation ? .unavailable : nil
+        return await serialized { worker in
+            guard started == worker.generation else { return nil }
+            let status = await Self.deleteReport(deviceId: deviceId, target: target)
+            guard started == worker.generation else { return nil }
+            return status
         }
-        guard started == generation else { return nil }
-        // Synchronous from here: no suspension point between the check and the removal.
-        do {
-            try MobileReportPublisher.remove(deviceId: deviceId, from: container)
-            return .disabled
-        } catch let error as MobileReportPublishError {
-            switch error {
-            case .invalidDeviceId: return .failed("Invalid device ID")
-            case .reportTooLarge: return .failed("Report exceeds the 512 KB limit")
-            case .writeFailed: return .failed("Could not write the report")
+    }
+
+    /// Best-effort cleanup of this Mac's report from a previous backend or bucket during a sync transition,
+    /// serialized ahead of subsequent operations without bumping `generation`.
+    func retire(deviceId: String, target: MobileReportTarget) async {
+        await serialized { _ in
+            _ = await Self.deleteReport(deviceId: deviceId, target: target)
+        }
+    }
+
+    private static func deleteReport(deviceId: String, target: MobileReportTarget) async -> MobileReportPublishStatus {
+        switch target {
+        case .iCloud:
+            guard let container = await MobileReportPublisher.containerURL() else {
+                return .unavailable
             }
-        } catch {
-            return .failed("Could not write the report")
+            do {
+                try MobileReportPublisher.remove(deviceId: deviceId, from: container)
+                return .disabled
+            } catch let error as MobileReportPublishError {
+                switch error {
+                case .invalidDeviceId: return .failed("Invalid device ID")
+                case .reportTooLarge: return .failed("Report exceeds the 512 KB limit")
+                case .writeFailed: return .failed("Could not write the report")
+                }
+            } catch {
+                return .failed("Could not write the report")
+            }
+        case .s3(let config):
+            let client = S3ObjectClient(config: config)
+            return await MobileReportPublisher.stopOnS3(deviceId: deviceId, client: client)
         }
     }
 }

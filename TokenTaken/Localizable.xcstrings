@@ -781,6 +781,22 @@
         }
       }
     },
+    "Access Key ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access Key ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access Key ID"
+          }
+        }
+      }
+    },
     "Account" : {
       "localizations" : {
         "en" : {
@@ -871,6 +887,22 @@
         }
       }
     },
+    "Addressing style" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Addressing style"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寻址方式"
+          }
+        }
+      }
+    },
     "Advanced" : {
       "localizations" : {
         "zh-Hans" : {
@@ -893,6 +925,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "读取这些本机 Agent 的日志。"
+          }
+        }
+      }
+    },
+    "Aliyun OSS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aliyun OSS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云 OSS"
           }
         }
       }
@@ -965,6 +1013,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请在“系统设置 › 登录项”中允许 Token Taken 以完成设置。"
+          }
+        }
+      }
+    },
+    "Already set up on another Mac?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already set up on another Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在另一台 Mac 上配置？"
           }
         }
       }
@@ -1095,6 +1159,22 @@
         }
       }
     },
+    "Backblaze B2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backblaze B2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backblaze B2"
+          }
+        }
+      }
+    },
     "Breakdown unavailable" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1127,6 +1207,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 处的链接已损坏 - 请重新安装或卸载以修复"
+          }
+        }
+      }
+    },
+    "Bucket" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储桶"
+          }
+        }
+      }
+    },
+    "Bucket name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储桶名称"
           }
         }
       }
@@ -1203,6 +1315,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "缓存写入"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
           }
         }
       }
@@ -1297,6 +1425,38 @@
         }
       }
     },
+    "Clipboard does not contain a valid Sync Key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard does not contain a valid Sync Key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板中不是有效的同步密钥。"
+          }
+        }
+      }
+    },
+    "Clipboard is empty." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard is empty."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板为空。"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1313,6 +1473,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭（Esc）"
+          }
+        }
+      }
+    },
+    "Cloudflare R2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloudflare R2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloudflare R2"
+          }
+        }
+      }
+    },
+    "Cloudflare R2 (Recommended)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloudflare R2 (Recommended)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloudflare R2（推荐）"
           }
         }
       }
@@ -1423,6 +1615,22 @@
         }
       }
     },
+    "Configure S3 sync above to publish to your bucket" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configure S3 sync above to publish to your bucket"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在上方配置 S3 同步以发布到你的存储桶"
+          }
+        }
+      }
+    },
     "Confluence" : {
       "localizations" : {
         "en" : {
@@ -1471,6 +1679,38 @@
         }
       }
     },
+    "Connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接"
+          }
+        }
+      }
+    },
+    "Connection failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接失败"
+          }
+        }
+      }
+    },
     "Copied" : {
       "localizations" : {
         "en" : {
@@ -1499,6 +1739,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝"
+          }
+        }
+      }
+    },
+    "Copy Sync Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Sync Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制同步密钥"
+          }
+        }
+      }
+    },
+    "Copy the Sync Key for another Mac, or scan the QR code with Token Taken on iPhone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the Sync Key for another Mac, or scan the QR code with Token Taken on iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制同步密钥给另一台 Mac，或使用 iPhone 版 Token Taken 扫描二维码。"
           }
         }
       }
@@ -1603,12 +1875,44 @@
         }
       }
     },
+    "Could not connect to S3 bucket" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not connect to S3 bucket"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接到 S3 存储桶"
+          }
+        }
+      }
+    },
     "Could not copy the image to the clipboard." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法将图片复制到剪贴板。"
+          }
+        }
+      }
+    },
+    "Could not generate QR code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not generate QR code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法生成二维码。"
           }
         }
       }
@@ -1643,6 +1947,22 @@
         }
       }
     },
+    "Could not read local usage for sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read local usage for sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取用于同步的本地用量"
+          }
+        }
+      }
+    },
     "Could not read update information." : {
       "localizations" : {
         "en" : {
@@ -1655,6 +1975,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取更新信息。"
+          }
+        }
+      }
+    },
+    "Could not remove saved S3 credentials." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not remove saved S3 credentials."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除已保存的 S3 凭证。"
           }
         }
       }
@@ -1707,6 +2043,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cursor 账号用量"
+          }
+        }
+      }
+    },
+    "Custom S3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom S3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义 S3"
           }
         }
       }
@@ -1833,6 +2185,22 @@
         }
       }
     },
+    "Disconnect" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开连接"
+          }
+        }
+      }
+    },
     "Disk flow ∝ tokens per hour (%@)" : {
       "localizations" : {
         "en" : {
@@ -1893,6 +2261,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在下载更新…"
+          }
+        }
+      }
+    },
+    "Edit…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑…"
+          }
+        }
+      }
+    },
+    "Endpoint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint"
           }
         }
       }
@@ -2002,6 +2402,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "田野"
+          }
+        }
+      }
+    },
+    "Fill in all required S3 fields." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in all required S3 fields."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请填写所有必填的 S3 字段。"
           }
         }
       }
@@ -2676,6 +3092,22 @@
         }
       }
     },
+    "Leave empty for bucket root" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave empty for bucket root"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空则直接写入桶根目录"
+          }
+        }
+      }
+    },
     "Lens" : {
       "localizations" : {
         "en" : {
@@ -2858,6 +3290,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随主题"
+          }
+        }
+      }
+    },
+    "Missing a Mac? Check that it is connected to the same S3 bucket." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing a Mac? Check that it is connected to the same S3 bucket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没看到某台 Mac？请确认它已连接到同一 S3 存储桶。"
           }
         }
       }
@@ -3314,6 +3762,22 @@
         }
       }
     },
+    "Only aggregate token counts and a random device ID are stored in your S3 bucket." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only aggregate token counts and a random device ID are stored in your S3 bucket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅将聚合 Token 用量与随机设备 ID 存储在你的 S3 存储桶中。"
+          }
+        }
+      }
+    },
     "Only the aggregate report is written. The iPhone app reads it and never collects on its own." : {
       "localizations" : {
         "en" : {
@@ -3522,6 +3986,22 @@
         }
       }
     },
+    "Other Macs appear here once Token Taken runs on them using the same S3 bucket." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Macs appear here once Token Taken runs on them using the same S3 bucket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他 Mac 使用同一 S3 存储桶运行 Token Taken 后会显示在这里。"
+          }
+        }
+      }
+    },
     "Other Macs appear here once Token Taken runs on them with iCloud sync on and the same Apple ID." : {
       "localizations" : {
         "en" : {
@@ -3578,6 +4058,22 @@
         }
       }
     },
+    "Pair another Mac or iPhone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair another Mac or iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对其他 Mac 或 iPhone"
+          }
+        }
+      }
+    },
     "Partial" : {
       "localizations" : {
         "en" : {
@@ -3606,6 +4102,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小时数据不完整"
+          }
+        }
+      }
+    },
+    "Paste Sync Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste Sync Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴同步密钥"
+          }
+        }
+      }
+    },
+    "Paste a Sync Key from your other Mac to fill and connect automatically." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste a Sync Key from your other Mac to fill and connect automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴另一台 Mac 的同步密钥，自动填入并连接。"
+          }
+        }
+      }
+    },
+    "Path prefix" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path prefix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路径前缀"
+          }
+        }
+      }
+    },
+    "Path-style" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path-style"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路径风格"
           }
         }
       }
@@ -3662,6 +4222,22 @@
         }
       }
     },
+    "Provider" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provider"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务商"
+          }
+        }
+      }
+    },
     "Public usage reference" : {
       "localizations" : {
         "en" : {
@@ -3690,6 +4266,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布失败"
+          }
+        }
+      }
+    },
+    "Publish failed · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish failed · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发布失败 · %@"
           }
         }
       }
@@ -3936,6 +4528,22 @@
         }
       }
     },
+    "Region" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区域"
+          }
+        }
+      }
+    },
     "Relaunch" : {
       "localizations" : {
         "en" : {
@@ -4046,6 +4654,54 @@
         }
       }
     },
+    "S3 object storage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 object storage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 对象存储"
+          }
+        }
+      }
+    },
+    "S3 sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 同步"
+          }
+        }
+      }
+    },
+    "S3 sync is not configured on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 sync is not configured on this Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 尚未配置 S3 同步。"
+          }
+        }
+      }
+    },
     "Save PNG…" : {
       "localizations" : {
         "en" : {
@@ -4094,6 +4750,22 @@
         }
       }
     },
+    "Scan with Token Taken on iPhone, or copy the Sync Key to paste on another Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan with Token Taken on iPhone, or copy the Sync Key to paste on another Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 iPhone 版 Token Taken 扫码，或复制同步密钥到另一台 Mac 粘贴。"
+          }
+        }
+      }
+    },
     "Scanning…" : {
       "localizations" : {
         "en" : {
@@ -4122,6 +4794,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "范围"
+          }
+        }
+      }
+    },
+    "Secret Access Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Access Key"
           }
         }
       }
@@ -4248,6 +4936,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享…"
+          }
+        }
+      }
+    },
+    "Show QR Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show QR Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示二维码"
           }
         }
       }
@@ -4538,6 +5242,38 @@
         }
       }
     },
+    "Sync Key QR Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync Key QR Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步密钥二维码"
+          }
+        }
+      }
+    },
+    "Sync method" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync method"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步方式"
+          }
+        }
+      }
+    },
     "Sync settings…" : {
       "localizations" : {
         "en" : {
@@ -4586,6 +5322,22 @@
         }
       }
     },
+    "Syncing…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在同步…"
+          }
+        }
+      }
+    },
     "Tea rows" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4608,6 +5360,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂不可用"
+          }
+        }
+      }
+    },
+    "Tencent COS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tencent COS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腾讯云 COS"
+          }
+        }
+      }
+    },
+    "The aggregate report is written to your S3 bucket so the iPhone app can read it directly. The iPhone app never collects on its own." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The aggregate report is written to your S3 bucket so the iPhone app can read it directly. The iPhone app never collects on its own."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聚合报告会写入你的 S3 存储桶，供 iPhone 端直接读取。iPhone 端不会自行采集数据。"
           }
         }
       }
@@ -5744,6 +6528,38 @@
         }
       }
     },
+    "Verify & Enable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify & Enable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证并启用"
+          }
+        }
+      }
+    },
+    "Verifying connection…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying connection…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在验证连接…"
+          }
+        }
+      }
+    },
     "Verifying update…" : {
       "localizations" : {
         "en" : {
@@ -5814,6 +6630,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "视图"
+          }
+        }
+      }
+    },
+    "Virtual-hosted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtual-hosted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "虚拟托管"
           }
         }
       }
@@ -5924,6 +6756,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "估算，非账单"
+          }
+        }
+      }
+    },
+    "iCloud Drive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Drive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 云盘"
           }
         }
       }

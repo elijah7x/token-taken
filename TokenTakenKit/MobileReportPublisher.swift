@@ -27,6 +27,8 @@ public enum MobileReportPublisher {
     public static let containerIdentifier = "iCloud.io.github.elijah7x.TokenTaken"
     /// Folder inside the container; the iOS app reads the same path.
     public static let relativeDirectory = "Documents/mobile/v1"
+    /// Relative folder inside the S3 sync prefix; the iOS app reads the same path.
+    public static let s3RelativeDirectory = "mobile/v1"
     /// Contract budget for one encoded report.
     public static let maximumByteCount = 512 * 1024
     /// Test hook, matching `TOKEN_TAKEN_SYNC_ROOT`: an existing absolute folder used instead of the container.
@@ -65,6 +67,36 @@ public enum MobileReportPublisher {
         guard let container = await containerURL(environment: environment) else { return .unavailable }
         do {
             try remove(deviceId: deviceId, from: container)
+            return .disabled
+        } catch {
+            return .failed(message(for: error))
+        }
+    }
+
+    /// Publishes `report` to S3 under `mobile/v1/report-<deviceId>.json`. Never throws.
+    public static func publishToS3(
+        _ report: MobileReport,
+        client: S3ObjectClient,
+        now: Date = .now
+    ) async -> MobileReportPublishStatus {
+        do {
+            let path = try s3RelativePath(deviceId: report.generator.deviceId)
+            let data = try encode(report)
+            try await client.putObject(data, to: path, contentType: "application/json")
+            return .published(now)
+        } catch {
+            return .failed(message(for: error))
+        }
+    }
+
+    /// Removes only this Mac's report file from S3 (`mobile/v1/report-<deviceId>.json`).
+    public static func stopOnS3(
+        deviceId: String,
+        client: S3ObjectClient
+    ) async -> MobileReportPublishStatus {
+        do {
+            let path = try s3RelativePath(deviceId: deviceId)
+            try await client.deleteObject(path)
             return .disabled
         } catch {
             return .failed(message(for: error))
@@ -165,7 +197,15 @@ public enum MobileReportPublisher {
         return nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileNoSuchFileError
     }
 
+    private static func s3RelativePath(deviceId: String) throws -> String {
+        guard validDeviceID(deviceId) else { throw MobileReportPublishError.invalidDeviceId }
+        return "\(s3RelativeDirectory)/report-\(deviceId).json"
+    }
+
     private static func message(for error: any Error) -> String {
+        if let error = error as? S3ClientError {
+            return error.userFacingSummary
+        }
         guard let error = error as? MobileReportPublishError else { return "Could not write the report" }
         switch error {
         case .invalidDeviceId: return "Invalid device ID"

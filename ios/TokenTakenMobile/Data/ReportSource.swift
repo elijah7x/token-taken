@@ -1,5 +1,12 @@
 import Foundation
 
+enum MobileSyncSourceMode: String, CaseIterable, Identifiable, Sendable {
+    case iCloud = "icloud"
+    case s3 = "s3"
+
+    var id: String { rawValue }
+}
+
 enum ReportState: String, Sendable, Equatable {
     case ok
     case stale
@@ -8,6 +15,9 @@ enum ReportState: String, Sendable, Equatable {
     case unsupportedVersion
     case iCloudUnavailable
     case decodeFailed
+    case s3NotConfigured
+    case s3AuthFailed
+    case s3Unavailable
 }
 
 struct ReportLoad: Sendable, Equatable {

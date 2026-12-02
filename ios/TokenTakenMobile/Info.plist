@@ -24,6 +24,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the sync QR code shown in Token Taken on your Mac.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.io.github.elijah7x.TokenTaken</key>

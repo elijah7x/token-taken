@@ -1,4 +1,4 @@
-Status: Implemented v1 (2026-11-14)
+Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02, [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md))
 
 # Privacy contract
 
@@ -13,8 +13,10 @@ Status: Implemented v1 (2026-11-14)
 - The price table is bundled with the app. v1 makes no network request to fetch or refresh prices; a new table ships with a new release ([statistics.md](statistics.md)).
 - v1 network access is allowed only for:
   - account-scoped source APIs after explicit opt-in for that source;
-  - iCloud Drive through system services after sync opt-in; and
+  - iCloud Drive through system services after iCloud sync or iCloud "Sync to iPhone" opt-in;
+  - optional user-configured S3-compatible object storage over HTTPS (AWS SigV4) after explicit S3 sync opt-in (on macOS) or QR / `ttsync1:` Sync Key pairing (on iOS), sending and reading only the existing aggregate usage snapshots ([sync.md](sync.md)) and mobile report ([mobile-report.md](mobile-report.md)) to and from the user's own bucket; and
   - update checks and verified DMG downloads as bounded below.
+- Optional S3 sync uses standard system HTTPS/TLS transport with HMAC-SHA256 request authentication (AWS Signature Version 4) and no custom payload encryption, keeping Apple's export-compliance flag `ITSAppUsesNonExemptEncryption` set to `false`.
 - Automatic updates are controlled by the **Keep Token Taken up to date automatically** setting (enabled by default):
   - When on, the app checks for updates 15 seconds after launch, every 6 hours, and on app activation when the last check is more than 6 hours old.
   - When off, the app MUST NOT make automatic or background update requests; manual **Check for Updates** in Settings > About remains available on user action.
@@ -26,11 +28,15 @@ Status: Implemented v1 (2026-11-14)
 - Downloaded updates MUST pass byte-size and SHA-256 verification against the feed, strict `(version, build)` progression with no rollbacks, code-signature validation for `io.github.elijah7x.TokenTaken` signed by the running app's Developer ID team, version/build matching against the feed, and Gatekeeper assessment before installation.
 - No other outbound product traffic is permitted in v1. Engine behavior MUST NOT bypass these boundaries.
 - There MUST be no telemetry, analytics, or third-party crash reporting.
-- Account API access and iCloud sync are independent choices; enabling one MUST NOT implicitly enable the other.
+- Account API access and sync (iCloud Drive or S3) are independent choices; enabling one MUST NOT implicitly enable the other.
 
 ## Credentials and output
 
 - Any credential required by a source MUST be stored in Keychain. Credentials MUST NOT enter the local usage store, sync files, logs, CLI output, exports, or fixtures.
+- User-configured S3 sync credentials stay strictly local and MUST NOT enter the local usage store, sync snapshots, mobile reports, logs, CLI output, exports, or fixtures:
+  - On macOS, S3 credentials live in `~/Library/Application Support/Token Taken/s3-sync.json` (respecting `TOKEN_TAKEN_SUPPORT_DIR`) with `0600` owner-only permissions and are never synced.
+  - On iOS (`TokenTakenMobile`), paired S3 credentials live in the iOS Keychain.
+  - Credentials leave a device only through explicit, user-initiated pairing via copying a `ttsync1:` Sync Key to the clipboard or displaying/scanning its QR code ([sync.md](sync.md), [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)).
 - Where an opt-in account source reads a supported client's existing session (such as Cursor), Token Taken reads it read-only in memory only and MUST NOT store, sync, or log it (see [ADR-0010](../decisions/0010-cursor-account-usage.md)).
 - App logs, CLI output, and exports MUST NOT contain prompts, responses, or file paths.
 - Errors shown to users should identify the affected source and operation without echoing sensitive record contents.

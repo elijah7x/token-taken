@@ -25,6 +25,14 @@ public enum AppPaths {
         supportDirectory.appendingPathComponent("usage.sqlite")
     }
 
+    public static var s3ConfigLocation: URL {
+        supportDirectoryLocation.appendingPathComponent("s3-sync.json")
+    }
+
+    public static var s3ConfigURL: URL {
+        supportDirectory.appendingPathComponent("s3-sync.json")
+    }
+
     public static var tokscaleConfigDirectory: URL {
         let url = supportDirectory
             .appendingPathComponent("engine/tokscale", isDirectory: true)

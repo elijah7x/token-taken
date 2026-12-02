@@ -113,7 +113,7 @@ final class AppModel {
             partialDevices: partialDevices,
             staleDevices: staleDevices,
             isPartial: failed + unavailable + stale + devices > 0 || skipped > 0 || storageError != nil || readError != nil
-                || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.iCloudAvailable == false))
+                || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false))
         )
     }
 
@@ -128,7 +128,7 @@ final class AppModel {
             || storageError != nil
             || readError != nil
             || dataIssues.hasSevereIssue
-            || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.iCloudAvailable == false))
+            || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false))
     }
 
     func aggregatedPartialReasons(now: Date = .now) -> Set<RemoteDeviceStatus.PartialReason> {

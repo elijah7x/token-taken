@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Added opt-in S3-compatible object storage as a mutually exclusive alternative to iCloud Drive for multi-Mac sync and **Sync to iPhone** report publishing, reusing the `v1/devices/<deviceId>/` single-writer layout, SHA-256 verification, payload-before-manifest write ordering, unchanged-hash skip optimization, tombstone refusal on non-404 read failures, and clock-skew `Date` header retry via AWS SigV4 over HTTPS ([ADR-0022](docs/decisions/0022-s3-sync-and-mobile-pairing.md)).
+- Added S3 provider presets for Cloudflare R2, Aliyun OSS, Tencent COS, Backblaze B2, and custom S3 endpoints, with local `0600` credential storage in Application Support (`s3-sync.json`, never synced).
+- Added `ttsync1:` Sync Key and QR code pairing on macOS, plus QR code scanning and **Paste Sync Key** pairing in `TokenTakenMobile` (storing credentials in the iOS Keychain) to read `mobile/v1/report-<deviceId>.json` directly from S3 over HTTPS without requiring the same Apple ID or an iCloud container.
 - Added an **App icon** selector in **Settings › Appearance** (**Match theme**, **Liquid Glass**, **Field**, **Cosmos**) that updates the live Dock/application icon via `NSApp.applicationIconImage` without modifying the signed app bundle ([ADR-0021](docs/decisions/0021-settings-cards-app-icon-and-partial-data.md)).
 - Added native Grok Build 2.x (`$GROK_HOME/agent-host/sessions/**/usage.json`) session collection in `GrokCollector` following the upstream Cursor CLI + Grok CLI unification, alongside `[...]` parameter stripping and reviewed Cursor/Grok aliases in `PriceTable` (`alias-v4`, [ADR-0014](docs/decisions/0014-native-grok.md)).
 - Added dedicated vector icons for Gemini CLI (`gemini`), Factory Droid (`factory`), and `fx`, completing icon coverage across all 17 built-in harnesses.

@@ -71,7 +71,7 @@ struct MenuBarContent: View {
             let hasIssue = model.hasStatusIssue && refreshCoordinator?.isRefreshing != true
             let hasSevereIssue = hasIssue && model.hasSevereStatusIssue
             let hasSyncIssue = settings.syncEnabled
-                && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.iCloudAvailable == false)
+                && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false)
             let tooltip = model.statusTooltip(refreshCoordinator: refreshCoordinator)
 
             HStack(alignment: .center, spacing: 10) {

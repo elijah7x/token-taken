@@ -96,6 +96,21 @@ struct HomeView: View {
                 text: "iCloud is unavailable. Showing the last saved copy.",
                 systemImage: "icloud.slash"
             )
+        case .s3NotConfigured:
+            StatusBanner(
+                text: "S3 sync is not configured. Open Settings to pair with your Mac.",
+                systemImage: "qrcode.viewfinder"
+            )
+        case .s3AuthFailed:
+            StatusBanner(
+                text: "S3 authentication failed. Showing the last saved copy.",
+                systemImage: "exclamationmark.shield"
+            )
+        case .s3Unavailable:
+            StatusBanner(
+                text: "S3 is unavailable. Showing the last saved copy.",
+                systemImage: "externaldrive.badge.exclamationmark"
+            )
         }
     }
 
@@ -265,10 +280,17 @@ struct HomeView: View {
                 }
             }
 
-            Text("Missing a Mac? It needs iCloud sync on and the same Apple ID as this iPhone.")
-                .font(.caption)
-                .foregroundStyle(Palette.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            if model.syncMode == .s3 {
+                Text("Missing a Mac? It needs S3 sync enabled with the same bucket.")
+                    .font(.caption)
+                    .foregroundStyle(Palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Missing a Mac? It needs iCloud sync on and the same Apple ID as this iPhone.")
+                    .font(.caption)
+                    .foregroundStyle(Palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(16)
         .cardSurface()

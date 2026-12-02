@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import ServiceManagement
 import SwiftUI
 import TokenTakenKit
@@ -1508,49 +1510,164 @@ private struct SyncSettingsTab: View {
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
     @Environment(\.locale) private var locale
     @State private var iCloudRootAvailable = true
+    @State private var isEditingS3 = false
+    @State private var draftPreset: S3ProviderPreset = .cloudflareR2
+    @State private var draftEndpoint = ""
+    @State private var draftRegion = ""
+    @State private var draftBucket = ""
+    @State private var draftPrefix = S3SyncConfig.defaultObjectPrefix
+    @State private var draftAddressingStyle: S3AddressingStyle = S3ProviderPreset.cloudflareR2.defaultAddressingStyle
+    @State private var draftAccessKeyID = ""
+    @State private var draftSecretAccessKey = ""
+    @State private var isProbingS3 = false
+    @State private var s3FormError: String?
+    @State private var didCopySyncKey = false
+    @State private var copyResetTask: Task<Void, Never>?
+    @State private var isShowingQRPopover = false
+    @State private var probeTask: Task<Void, Never>?
+
+    private var syncMethodHelp: LocalizedStringKey? {
+        switch settings.syncMode {
+        case .off:
+            nil
+        case .iCloud:
+            "Only aggregate token counts and a random device ID are stored in iCloud Drive."
+        case .s3:
+            "Only aggregate token counts and a random device ID are stored in your S3 bucket."
+        }
+    }
+
+    private var mobileReportHelp: LocalizedStringKey {
+        if settings.syncMode == .s3 {
+            return "The aggregate report is written to your S3 bucket so the iPhone app can read it directly. The iPhone app never collects on its own."
+        }
+        return "Only the aggregate report is written. The iPhone app reads it and never collects on its own."
+    }
+
+    private var presetBinding: Binding<S3ProviderPreset> {
+        Binding(
+            get: { draftPreset },
+            set: { newValue in
+                draftPreset = newValue
+                draftAddressingStyle = newValue.defaultAddressingStyle
+                if newValue != .custom {
+                    draftRegion = ""
+                }
+                s3FormError = nil
+            }
+        )
+    }
+
+    private var draftS3Config: S3SyncConfig {
+        S3SyncConfig(
+            preset: draftPreset,
+            endpoint: draftEndpoint.trimmingCharacters(in: .whitespacesAndNewlines),
+            region: draftPreset == .custom ? draftRegion.trimmingCharacters(in: .whitespacesAndNewlines) : "",
+            bucket: draftBucket.trimmingCharacters(in: .whitespacesAndNewlines),
+            prefix: draftPrefix.trimmingCharacters(in: .whitespacesAndNewlines),
+            addressingStyle: draftPreset == .custom ? draftAddressingStyle : draftPreset.defaultAddressingStyle,
+            accessKeyID: draftAccessKeyID.trimmingCharacters(in: .whitespacesAndNewlines),
+            secretAccessKey: draftSecretAccessKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
 
     var body: some View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 8) {
-                SettingsGroupCaption(title: "iCloud sync")
+                SettingsGroupCaption(title: "Sync")
 
                 SettingsRowsGroup {
-                    SettingsControlRow(
-                        title: "iCloud sync",
-                        help: "Only aggregate token counts and a random device ID are stored in iCloud Drive.",
-                        showsTitle: false
-                    ) {
-                        Toggle("iCloud sync", isOn: $settings.syncEnabled)
-                            .labelsHidden()
-                            .toggleStyle(GlassToggleStyle())
-                            .accessibilityLabel(Text("iCloud sync"))
+                    SettingsControlRow(title: "Sync method", help: syncMethodHelp) {
+                        GlassMenuPicker("Sync method", selection: $settings.syncMode) {
+                            Text(syncModeTitle(settings.syncMode))
+                        } options: {
+                            Text("Off").tag(SyncMode.off)
+                            Text("iCloud Drive").tag(SyncMode.iCloud)
+                            Text("S3 object storage").tag(SyncMode.s3)
+                        }
                     }
 
-                    if refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable {
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.healthWarn)
-                                .accessibilityHidden(true)
-                            Text("iCloud Drive is not available on this Mac.")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.healthWarn)
+                    if settings.syncMode == .iCloud {
+                        if refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable {
+                            syncWarningRow(Text("iCloud Drive is not available on this Mac."))
+                        } else if refreshCoordinator?.syncFailed == true {
+                            syncWarningRow(Text("Unavailable"))
                         }
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    } else if settings.syncEnabled && refreshCoordinator?.syncFailed == true {
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.healthWarn)
-                                .accessibilityHidden(true)
-                            Text("Unavailable")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.healthWarn)
+                    } else if settings.syncMode == .s3 {
+                        if let config = settings.s3Config, !isEditingS3 {
+                            s3SummaryRow(config)
+                            s3PairingRow(config)
+                        } else {
+                            s3QuickPairRow
+                            s3ProviderRow
+                            s3FieldRow("Endpoint") {
+                                TextField(
+                                    "",
+                                    text: $draftEndpoint,
+                                    prompt: Text(verbatim: draftPreset.endpointPlaceholder)
+                                )
+                                .labelsHidden()
+                                .accessibilityLabel(Text("Endpoint"))
+                            }
+                            s3FieldRow("Bucket") {
+                                TextField(
+                                    "",
+                                    text: $draftBucket,
+                                    prompt: Text("Bucket name")
+                                )
+                                .labelsHidden()
+                                .accessibilityLabel(Text("Bucket"))
+                            }
+                            s3FieldRow("Path prefix") {
+                                TextField(
+                                    "",
+                                    text: $draftPrefix,
+                                    prompt: Text("Leave empty for bucket root")
+                                )
+                                .labelsHidden()
+                                .accessibilityLabel(Text("Path prefix"))
+                            }
+                            s3FieldRow("Access Key ID") {
+                                TextField(
+                                    "",
+                                    text: $draftAccessKeyID,
+                                    prompt: Text("Access Key ID")
+                                )
+                                .labelsHidden()
+                                .accessibilityLabel(Text("Access Key ID"))
+                            }
+                            s3FieldRow("Secret Access Key") {
+                                SecureField(
+                                    "",
+                                    text: $draftSecretAccessKey,
+                                    prompt: Text("Secret Access Key")
+                                )
+                                .labelsHidden()
+                                .accessibilityLabel(Text("Secret Access Key"))
+                            }
+                            if draftPreset == .custom {
+                                s3FieldRow("Region") {
+                                    TextField(
+                                        "",
+                                        text: $draftRegion,
+                                        prompt: Text(verbatim: "us-east-1")
+                                    )
+                                    .labelsHidden()
+                                    .accessibilityLabel(Text("Region"))
+                                }
+                                SettingsControlRow(title: "Addressing style") {
+                                    GlassMenuPicker("Addressing style", selection: $draftAddressingStyle) {
+                                        Text(addressingStyleTitle(draftAddressingStyle))
+                                    } options: {
+                                        Text("Path-style").tag(S3AddressingStyle.path)
+                                        Text("Virtual-hosted").tag(S3AddressingStyle.virtualHosted)
+                                    }
+                                    .disabled(isProbingS3)
+                                }
+                            }
+                            s3FormFooterRow
                         }
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                 }
             }
@@ -1561,7 +1678,7 @@ private struct SyncSettingsTab: View {
                 SettingsRowsGroup {
                     SettingsControlRow(
                         title: "Sync to iPhone",
-                        help: "Only the aggregate report is written. The iPhone app reads it and never collects on its own.",
+                        help: mobileReportHelp,
                         showsTitle: false
                     ) {
                         Toggle("Sync to iPhone", isOn: $settings.mobileReportEnabled)
@@ -1595,10 +1712,16 @@ private struct SyncSettingsTab: View {
                             Text("No other Macs yet")
                                 .font(ThemeFont.role(.caption))
                                 .foregroundStyle(Palette.ink3)
-                            Text("Other Macs appear here once Token Taken runs on them with iCloud sync on and the same Apple ID.")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.ink3)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Group {
+                                if settings.syncMode == .s3 {
+                                    Text("Other Macs appear here once Token Taken runs on them using the same S3 bucket.")
+                                } else {
+                                    Text("Other Macs appear here once Token Taken runs on them with iCloud sync on and the same Apple ID.")
+                                }
+                            }
+                            .font(ThemeFont.role(.caption))
+                            .foregroundStyle(Palette.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
@@ -1614,10 +1737,16 @@ private struct SyncSettingsTab: View {
                 }
 
                 if settings.syncEnabled, !model.remoteDevices.isEmpty {
-                    Text("Missing a Mac? Check that it uses the same Apple ID and has iCloud sync on.")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if settings.syncMode == .s3 {
+                            Text("Missing a Mac? Check that it is connected to the same S3 bucket.")
+                        } else {
+                            Text("Missing a Mac? Check that it uses the same Apple ID and has iCloud sync on.")
+                        }
+                    }
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -1628,7 +1757,352 @@ private struct SyncSettingsTab: View {
                 refreshICloudRootAvailability()
             }
         }
-        .onChange(of: settings.syncEnabled) { _, _ in refreshICloudRootAvailability() }
+        .onChange(of: settings.syncMode) { _, newMode in
+            refreshICloudRootAvailability()
+            if newMode != .s3 {
+                probeTask?.cancel()
+                probeTask = nil
+                isProbingS3 = false
+                isEditingS3 = false
+                s3FormError = nil
+                isShowingQRPopover = false
+            }
+        }
+        .onDisappear {
+            probeTask?.cancel()
+            probeTask = nil
+            copyResetTask?.cancel()
+            copyResetTask = nil
+        }
+    }
+
+    // MARK: - S3 rows
+
+    private var s3QuickPairRow: some View {
+        SettingsControlRow(
+            title: "Already set up on another Mac?",
+            help: "Paste a Sync Key from your other Mac to fill and connect automatically."
+        ) {
+            SettingsSecondaryButton("Paste Sync Key") {
+                pasteSyncKeyAndConnect()
+            }
+            .disabled(isProbingS3)
+        }
+    }
+
+    private var s3ProviderRow: some View {
+        SettingsControlRow(title: "Provider") {
+            GlassMenuPicker("Provider", selection: presetBinding) {
+                Text(presetMenuTitle(draftPreset))
+            } options: {
+                Text("Cloudflare R2 (Recommended)").tag(S3ProviderPreset.cloudflareR2)
+                Text("Aliyun OSS").tag(S3ProviderPreset.aliyunOSS)
+                Text("Tencent COS").tag(S3ProviderPreset.tencentCOS)
+                Text("Backblaze B2").tag(S3ProviderPreset.backblazeB2)
+                Text("Custom S3").tag(S3ProviderPreset.custom)
+            }
+            .disabled(isProbingS3)
+        }
+    }
+
+    private func s3FieldRow<Field: View>(
+        _ label: LocalizedStringKey,
+        @ViewBuilder field: () -> Field
+    ) -> some View {
+        HStack(spacing: 16) {
+            Text(label)
+                .font(ThemeFont.role(.body))
+                .foregroundStyle(Palette.ink1)
+                .frame(width: 140, alignment: .leading)
+                .accessibilityHidden(true)
+
+            field()
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5, design: .monospaced))
+                .foregroundStyle(Palette.ink1)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .frame(maxWidth: .infinity)
+                .background {
+                    RadiusRole.control.shape.fill(Palette.cardSurface)
+                }
+                .overlay {
+                    RadiusRole.control.shape.strokeBorder(Palette.hairline, lineWidth: 1)
+                }
+                .disabled(isProbingS3)
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 42)
+    }
+
+    private var s3FormFooterRow: some View {
+        let canVerify = !isProbingS3 && draftS3Config.isComplete
+        return HStack(spacing: 12) {
+            if isProbingS3 {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.roleAccent)
+                    Text("Verifying connection…")
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.ink3)
+                }
+            } else if let s3FormError {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.healthWarn)
+                        .padding(.top, 1)
+                        .accessibilityHidden(true)
+                    Text(verbatim: s3FormError)
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.healthWarn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 8) {
+                if settings.s3Config != nil {
+                    SettingsSecondaryButton("Cancel") {
+                        probeTask?.cancel()
+                        probeTask = nil
+                        isProbingS3 = false
+                        s3FormError = nil
+                        isEditingS3 = false
+                    }
+                }
+
+                Button("Verify & Enable") {
+                    verifyAndSave(draftS3Config)
+                }
+                .buttonStyle(SettingsProminentButtonStyle())
+                .disabled(!canVerify)
+                .opacity(canVerify ? 1 : 0.45)
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+    }
+
+    private func s3SummaryRow(_ config: S3SyncConfig) -> some View {
+        let hasError = refreshCoordinator?.syncFailed == true
+        let isRefreshing = refreshCoordinator?.isRefreshing == true
+        let statusTitle: LocalizedStringKey = hasError ? "Connection failed" : (isRefreshing ? "Syncing…" : "Connected")
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(presetShortTitle(config.preset))
+                        .font(ThemeFont.role(.body))
+                        .foregroundStyle(Palette.ink1)
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(hasError ? Palette.healthWarn : (isRefreshing ? Palette.healthScan : Palette.healthOK))
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(statusTitle)
+                            .font(ThemeFont.make(11, weight: .medium))
+                            .foregroundStyle(hasError ? Palette.healthWarn : Palette.ink2)
+                    }
+                }
+
+                Text(verbatim: config.displaySummary)
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if let s3FormError {
+                    Text(verbatim: s3FormError)
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.healthWarn)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if hasError {
+                    Text(verbatim: refreshCoordinator?.syncErrorSummary ?? String(localized: "Could not connect to S3 bucket"))
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.healthWarn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 8) {
+                SettingsSecondaryButton("Edit…") {
+                    beginEditingS3(from: config)
+                }
+
+                SettingsSecondaryButton("Disconnect") {
+                    disconnectS3()
+                }
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+    }
+
+    private func s3PairingRow(_ config: S3SyncConfig) -> some View {
+        SettingsControlRow(
+            title: "Pair another Mac or iPhone",
+            help: "Copy the Sync Key for another Mac, or scan the QR code with Token Taken on iPhone."
+        ) {
+            HStack(spacing: 8) {
+                SettingsSecondaryButton(didCopySyncKey ? "Copied" : "Copy Sync Key") {
+                    copySyncKey(for: config)
+                }
+
+                SettingsSecondaryButton("Show QR Code") {
+                    isShowingQRPopover = true
+                }
+                .popover(isPresented: $isShowingQRPopover, arrowEdge: .bottom) {
+                    S3SyncQRPopover(syncKey: try? config.encodedSyncKey())
+                }
+            }
+        }
+    }
+
+    private func syncWarningRow(_ text: Text) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.healthWarn)
+                .accessibilityHidden(true)
+            text
+                .font(ThemeFont.role(.caption))
+                .foregroundStyle(Palette.healthWarn)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    }
+
+    // MARK: - S3 actions & labels
+
+    private func beginEditingS3(from config: S3SyncConfig) {
+        draftPreset = config.preset
+        draftEndpoint = config.endpoint
+        draftRegion = config.region
+        draftBucket = config.bucket
+        draftPrefix = config.prefix
+        draftAddressingStyle = config.addressingStyle
+        draftAccessKeyID = config.accessKeyID
+        draftSecretAccessKey = config.secretAccessKey
+        s3FormError = nil
+        isEditingS3 = true
+    }
+
+    private func disconnectS3() {
+        probeTask?.cancel()
+        probeTask = nil
+        isProbingS3 = false
+        isShowingQRPopover = false
+        s3FormError = nil
+        do {
+            try settings.clearS3Config()
+            isEditingS3 = false
+        } catch {
+            s3FormError = String(localized: "Could not remove saved S3 credentials.")
+        }
+    }
+
+    private func pasteSyncKeyAndConnect() {
+        let raw = NSPasteboard.general.string(forType: .string)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !raw.isEmpty else {
+            s3FormError = String(localized: "Clipboard is empty.")
+            return
+        }
+        guard let config = try? S3SyncConfig.decodeSyncKey(raw), config.isComplete else {
+            s3FormError = String(localized: "Clipboard does not contain a valid Sync Key.")
+            return
+        }
+        draftPreset = config.preset
+        draftEndpoint = config.endpoint
+        draftRegion = config.region
+        draftBucket = config.bucket
+        draftPrefix = config.prefix
+        draftAddressingStyle = config.addressingStyle
+        draftAccessKeyID = config.accessKeyID
+        draftSecretAccessKey = config.secretAccessKey
+        verifyAndSave(config)
+    }
+
+    private func verifyAndSave(_ config: S3SyncConfig) {
+        guard config.isComplete else {
+            s3FormError = String(localized: "Fill in all required S3 fields.")
+            return
+        }
+        probeTask?.cancel()
+        isProbingS3 = true
+        s3FormError = nil
+        probeTask = Task { @MainActor in
+            defer { isProbingS3 = false }
+            do {
+                let client = S3ObjectClient(config: config)
+                try await client.probeConnection()
+                guard !Task.isCancelled else { return }
+                try settings.saveS3Config(config)
+                isEditingS3 = false
+                s3FormError = nil
+                Task { await refreshCoordinator?.refresh() }
+            } catch is CancellationError {
+                return
+            } catch let error as S3ClientError {
+                s3FormError = error.userFacingSummary
+            } catch {
+                s3FormError = String(localized: "Could not connect to S3 bucket")
+            }
+        }
+    }
+
+    private func copySyncKey(for config: S3SyncConfig) {
+        guard let key = try? config.encodedSyncKey() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(key, forType: .string)
+        didCopySyncKey = true
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            didCopySyncKey = false
+        }
+    }
+
+    private func syncModeTitle(_ mode: SyncMode) -> LocalizedStringKey {
+        switch mode {
+        case .off: "Off"
+        case .iCloud: "iCloud Drive"
+        case .s3: "S3 object storage"
+        }
+    }
+
+    private func presetMenuTitle(_ preset: S3ProviderPreset) -> LocalizedStringKey {
+        switch preset {
+        case .cloudflareR2: "Cloudflare R2 (Recommended)"
+        case .aliyunOSS: "Aliyun OSS"
+        case .tencentCOS: "Tencent COS"
+        case .backblazeB2: "Backblaze B2"
+        case .custom: "Custom S3"
+        }
+    }
+
+    private func presetShortTitle(_ preset: S3ProviderPreset) -> LocalizedStringKey {
+        switch preset {
+        case .cloudflareR2: "Cloudflare R2"
+        case .aliyunOSS: "Aliyun OSS"
+        case .tencentCOS: "Tencent COS"
+        case .backblazeB2: "Backblaze B2"
+        case .custom: "Custom S3"
+        }
+    }
+
+    private func addressingStyleTitle(_ style: S3AddressingStyle) -> LocalizedStringKey {
+        switch style {
+        case .path: "Path-style"
+        case .virtualHosted: "Virtual-hosted"
+        }
     }
 
     private func refreshICloudRootAvailability() {
@@ -1673,14 +2147,20 @@ private struct SyncSettingsTab: View {
     private func mobileReportStatusRow(_ status: MobileReportPublishStatus) -> some View {
         switch status {
         case .unavailable:
-            if refreshCoordinator?.iCloudSignedIn == false {
+            if settings.syncMode == .s3 {
+                statusLine(Text("Configure S3 sync above to publish to your bucket"), isWarning: true)
+            } else if refreshCoordinator?.iCloudSignedIn == false {
                 statusLine(Text("Sign in to iCloud on this Mac to publish"), isWarning: true)
             } else {
                 // Debug builds ship empty entitlements, so no container exists and nothing can be published.
                 statusLine(Text("iCloud container unavailable in this build"), isWarning: true)
             }
-        case .failed:
-            statusLine(Text("Publish failed"), isWarning: true)
+        case .failed(let message):
+            if settings.syncMode == .s3, !message.isEmpty {
+                statusLine(Text("Publish failed · \(message)"), isWarning: true)
+            } else {
+                statusLine(Text("Publish failed"), isWarning: true)
+            }
         case .published(let date):
             let relative = SettingsFormatting.relativeString(
                 for: date,
@@ -1705,10 +2185,59 @@ private struct SyncSettingsTab: View {
                 .font(ThemeFont.role(.caption))
                 .foregroundStyle(isWarning ? Palette.healthWarn : Palette.ink3)
                 .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct S3SyncQRPopover: View {
+    let syncKey: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let syncKey, let qrImage = Self.makeQRImage(for: syncKey) {
+                Image(nsImage: qrImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 180, height: 180)
+                    .padding(14)
+                    .background {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.white)
+                    }
+                    .accessibilityLabel(Text("Sync Key QR Code"))
+            } else {
+                Text("Could not generate QR code.")
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.healthWarn)
+                    .frame(width: 180, height: 180)
+            }
+
+            Text("Scan with Token Taken on iPhone, or copy the Sync Key to paste on another Mac.")
+                .font(ThemeFont.role(.caption))
+                .foregroundStyle(Palette.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 210)
+        }
+        .padding(16)
+    }
+
+    private static let ciContext = CIContext()
+
+    private static func makeQRImage(for text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let outputImage = filter.outputImage else { return nil }
+        let scale = max(1, ceil(360 / max(outputImage.extent.width, 1)))
+        let transformed = outputImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let cgImage = ciContext.createCGImage(transformed, from: transformed.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: 180, height: 180))
     }
 }
 
