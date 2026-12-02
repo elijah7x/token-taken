@@ -93,7 +93,9 @@ final class RefreshCoordinator {
         health = try store.health().map { $0.markingStale() }
         lastRefresh = health.compactMap(\.lastSuccess).max()
         lastCompletedScan = lastRefresh ?? health.compactMap(\.lastAttempt).max()
-        activeMobileReportTarget = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
+        activeMobileReportTarget = settings.mobileReportEnabled
+            ? Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
+            : nil
         updateEngineStatus()
         settings.onSyncEnabledChange = { [weak self] in
             self?.handleSyncConfigurationChange()
@@ -253,6 +255,8 @@ final class RefreshCoordinator {
         updateSyncErrorSummary()
         notifyIfChanged()
 
+        mobileReportActionTask?.cancel()
+        mobileReportActionTask = nil
         let nextTarget = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
         let retiredTarget: MobileReportTarget?
         if let previous = activeMobileReportTarget, previous != nextTarget {
@@ -260,13 +264,15 @@ final class RefreshCoordinator {
         } else {
             retiredTarget = nil
         }
-        activeMobileReportTarget = nextTarget
-        if let retiredTarget, settings.mobileReportEnabled {
-            let deviceID = deviceID
-            let worker = mobileReportWorker
-            Task {
-                await worker.retire(deviceId: deviceID, target: retiredTarget)
-            }
+        activeMobileReportTarget = settings.mobileReportEnabled ? nextTarget : nil
+        if settings.mobileReportEnabled && nextTarget == nil {
+            mobileReportStatus = .unavailable
+        }
+        let deviceID = deviceID
+        let worker = mobileReportWorker
+        let shouldRetireTarget = settings.mobileReportEnabled ? retiredTarget : nil
+        Task {
+            await worker.invalidate(deviceId: deviceID, retiring: shouldRetireTarget)
         }
 
         switch settings.syncMode {
@@ -570,8 +576,9 @@ final class RefreshCoordinator {
             mobileReportStatus = .disabled
             return
         }
+        let configGeneration = syncConfigGeneration
         let generation = await mobileReportWorker.nextGeneration()
-        guard settings.mobileReportEnabled else { return }
+        guard settings.mobileReportEnabled, syncConfigGeneration == configGeneration else { return }
         let mode = settings.syncMode
         let s3Config = settings.s3Config
         if mode == .s3, s3Config?.isComplete != true {
@@ -599,7 +606,7 @@ final class RefreshCoordinator {
                 remotes: remotes
             )
         }.value
-        guard settings.mobileReportEnabled else { return }
+        guard settings.mobileReportEnabled, syncConfigGeneration == configGeneration else { return }
         guard let report else {
             mobileReportStatus = .failed("Could not read usage")
             return
@@ -612,25 +619,28 @@ final class RefreshCoordinator {
         } else {
             status = .unavailable
         }
-        if let status, settings.mobileReportEnabled {
+        guard settings.mobileReportEnabled, syncConfigGeneration == configGeneration else { return }
+        if let status {
             mobileReportStatus = status
         }
     }
 
     private func removeMobileReport() async {
         guard !settings.mobileReportEnabled else { return }
-        let target = activeMobileReportTarget ?? Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
-        let status: MobileReportPublishStatus?
-        if let target {
-            status = await mobileReportWorker.stop(deviceId: deviceID, target: target)
-            if status == .disabled {
-                activeMobileReportTarget = nil
-            }
-        } else {
-            _ = await mobileReportWorker.nextGeneration()
-            status = .disabled
+        var targets: [MobileReportTarget] = []
+        if let active = activeMobileReportTarget {
+            targets.append(active)
         }
-        if let status, !settings.mobileReportEnabled {
+        if let resolved = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config),
+           !targets.contains(resolved) {
+            targets.append(resolved)
+        }
+        let status = await mobileReportWorker.stop(deviceId: deviceID, targets: targets)
+        guard !settings.mobileReportEnabled else { return }
+        if status == .disabled {
+            activeMobileReportTarget = nil
+        }
+        if let status {
             mobileReportStatus = status
         }
     }
@@ -964,20 +974,26 @@ private actor MobileReportWorker {
         }
     }
 
-    func stop(deviceId: String, target: MobileReportTarget) async -> MobileReportPublishStatus? {
+    func stop(deviceId: String, targets: [MobileReportTarget]) async -> MobileReportPublishStatus? {
         generation += 1
+        guard !targets.isEmpty else { return .disabled }
         let started = generation
         return await serialized { worker in
             guard started == worker.generation else { return nil }
-            let status = await Self.deleteReport(deviceId: deviceId, target: target)
+            var lastStatus: MobileReportPublishStatus = .disabled
+            for target in targets {
+                lastStatus = await Self.deleteReport(deviceId: deviceId, target: target)
+            }
             guard started == worker.generation else { return nil }
-            return status
+            return lastStatus
         }
     }
 
-    /// Best-effort cleanup of this Mac's report from a previous backend or bucket during a sync transition,
-    /// serialized ahead of subsequent operations without bumping `generation`.
-    func retire(deviceId: String, target: MobileReportTarget) async {
+    /// Invalidates any in-flight mobile report publication from an older sync configuration and, when needed,
+    /// deletes this Mac's report from the retired backend or bucket in FIFO order.
+    func invalidate(deviceId: String, retiring target: MobileReportTarget?) async {
+        generation += 1
+        guard let target else { return }
         await serialized { _ in
             _ = await Self.deleteReport(deviceId: deviceId, target: target)
         }

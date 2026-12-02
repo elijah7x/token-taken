@@ -97,9 +97,63 @@ public final class S3ObjectClient: Sendable {
         return try await send(method: "GET", key: key, queryItems: [], body: nil, contentType: nil)
     }
 
-    public func putObject(_ data: Data, to relativePath: String, contentType: String = "application/json") async throws {
+    public func putObject(
+        _ data: Data,
+        to relativePath: String,
+        contentType: String = "application/json",
+        metadata: [String: String] = [:]
+    ) async throws {
         let key = try joinedObjectKey(for: relativePath)
-        _ = try await send(method: "PUT", key: key, queryItems: [], body: data, contentType: contentType)
+        var normalizedMeta: [String: String] = [:]
+        for (rawKey, rawValue) in metadata {
+            let metaKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let metaValue = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !metaKey.isEmpty, !metaValue.isEmpty else { continue }
+            normalizedMeta["x-amz-meta-\(metaKey)"] = metaValue
+        }
+        let extraHeaders = normalizedMeta.sorted { $0.key < $1.key }
+        _ = try await send(
+            method: "PUT",
+            key: key,
+            queryItems: [],
+            body: data,
+            contentType: contentType,
+            extraHeaders: extraHeaders
+        )
+    }
+
+    public func verifyObjectSHA256(_ expectedHex: String, at relativePath: String) async -> Bool {
+        let normalizedExpected = expectedHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedExpected.isEmpty, let key = try? joinedObjectKey(for: relativePath) else {
+            return false
+        }
+        do {
+            let (_, response) = try await sendReturningResponse(
+                method: "HEAD",
+                key: key,
+                queryItems: [],
+                body: nil,
+                contentType: nil,
+                extraHeaders: []
+            )
+            if let metaHash = response.value(forHTTPHeaderField: "x-amz-meta-sha256")?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+               !metaHash.isEmpty {
+                return metaHash == normalizedExpected
+            }
+        } catch S3ClientError.notFound, S3ClientError.bucketNotFound {
+            return false
+        } catch S3ClientError.httpStatus(let statusCode, _) where statusCode == 405 || statusCode == 501 {
+            // Fall through to GET when HEAD is unsupported by a custom S3 endpoint.
+        } catch {
+            return false
+        }
+
+        guard let data = try? await getObject(relativePath) else {
+            return false
+        }
+        return Self.sha256Hex(data) == normalizedExpected
     }
 
     public func deleteObject(_ relativePath: String) async throws {
@@ -187,6 +241,36 @@ public final class S3ObjectClient: Sendable {
         try await deleteObject(probePath)
     }
 
+    public func probeReadOnlyMobileAccess() async throws {
+        let reportPrefix = "mobile/v1/"
+        let listed = try await listObjects(prefix: reportPrefix)
+        let candidate = listed.objects
+            .filter { item in
+                guard item.key.hasPrefix(reportPrefix) else { return false }
+                let filename = item.key.dropFirst(reportPrefix.count)
+                return !filename.contains("/")
+                    && filename.hasPrefix("report-")
+                    && filename.hasSuffix(".json")
+                    && filename.count > "report-.json".count
+            }
+            .sorted { lhs, rhs in
+                let leftDate = lhs.lastModified ?? .distantPast
+                let rightDate = rhs.lastModified ?? .distantPast
+                if leftDate != rightDate {
+                    return leftDate > rightDate
+                }
+                return lhs.key > rhs.key
+            }
+            .first
+        if let candidate {
+            do {
+                _ = try await getObject(candidate.key)
+            } catch S3ClientError.notFound {
+                return
+            }
+        }
+    }
+
     // MARK: - Transport & Clock-Skew Healing
 
     private func send(
@@ -194,8 +278,28 @@ public final class S3ObjectClient: Sendable {
         key: String?,
         queryItems: [(String, String)],
         body: Data?,
-        contentType: String?
+        contentType: String?,
+        extraHeaders: [(String, String)] = []
     ) async throws -> Data {
+        let (data, _) = try await sendReturningResponse(
+            method: method,
+            key: key,
+            queryItems: queryItems,
+            body: body,
+            contentType: contentType,
+            extraHeaders: extraHeaders
+        )
+        return data
+    }
+
+    private func sendReturningResponse(
+        method: String,
+        key: String?,
+        queryItems: [(String, String)],
+        body: Data?,
+        contentType: String?,
+        extraHeaders: [(String, String)]
+    ) async throws -> (Data, HTTPURLResponse) {
         guard config.isComplete else {
             throw S3ClientError.invalidConfig("Incomplete settings")
         }
@@ -211,6 +315,7 @@ public final class S3ObjectClient: Sendable {
                 queryItems: queryItems,
                 body: body,
                 contentType: contentType,
+                extraHeaders: extraHeaders,
                 date: signingDate
             )
 
@@ -229,7 +334,7 @@ public final class S3ObjectClient: Sendable {
             }
 
             if (200...299).contains(response.statusCode) {
-                return data
+                return (data, response)
             }
 
             let errorCode = Self.parseErrorCode(from: data)
@@ -260,6 +365,7 @@ public final class S3ObjectClient: Sendable {
         queryItems: [(String, String)],
         body: Data?,
         contentType: String?,
+        extraHeaders: [(String, String)] = [],
         date: Date
     ) throws -> URLRequest {
         guard var components = URLComponents(string: config.endpoint),
@@ -336,6 +442,14 @@ public final class S3ObjectClient: Sendable {
         if let contentType, !contentType.isEmpty {
             headerPairs.append(("content-type", contentType.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
+        var sanitizedExtraHeaders: [(String, String)] = []
+        for (rawName, rawValue) in extraHeaders {
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !value.isEmpty else { continue }
+            headerPairs.append((name, value))
+            sanitizedExtraHeaders.append((name, value))
+        }
         headerPairs.sort { $0.0 < $1.0 }
 
         let canonicalHeaders = headerPairs
@@ -379,6 +493,9 @@ public final class S3ObjectClient: Sendable {
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
         if let contentType, !contentType.isEmpty {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
+        for (name, value) in sanitizedExtraHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
         }
         if let body {
             request.httpBody = body

@@ -118,7 +118,7 @@ final class AppModel {
         let trimmed = syncKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let config = try S3SyncConfig.decodeSyncKey(trimmed)
         let client = S3ObjectClient(config: config)
-        try await client.probeConnection()
+        try await client.probeReadOnlyMobileAccess()
         try S3KeychainStore.save(config)
 
         s3Config = config

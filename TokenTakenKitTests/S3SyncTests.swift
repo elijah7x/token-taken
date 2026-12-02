@@ -806,6 +806,129 @@ final class S3SyncTests: XCTestCase {
         XCTAssertTrue(mock.requests.isEmpty)
     }
 
+    // MARK: - 8. Review Regressions (Interrupted Manifest, Read-Only Mobile Probe, Multi-Slash Prefix)
+
+    func testS3SyncWriteRepairsPayloadAfterFailedManifestAndLocalRevert() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let health = [SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok)]
+
+        // 1. Initial publish succeeds with input = 100 (hash_A) in both usage-2026-11.json and device.json
+        let storeA = S3FixtureStore(
+            devices: [other],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 100)],
+            hours: [hour(deviceID: other.id)]
+        )
+        try await S3Sync.write(local: storeA, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        // 2. Next publish writes input = 200 (hash_B) to usage-2026-11.json, then fails on PUT device.json
+        let storeB = S3FixtureStore(
+            devices: [other],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 200)],
+            hours: [hour(deviceID: other.id)]
+        )
+        mock.interceptor = { request in
+            if request.httpMethod == "PUT" && request.url!.path.hasSuffix("/device.json") {
+                return (
+                    Data("<Error><Code>InternalError</Code></Error>".utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            return nil
+        }
+        do {
+            try await S3Sync.write(
+                local: storeB,
+                device: other,
+                client: client,
+                appVersion: "0.4.0",
+                health: health,
+                now: now.addingTimeInterval(30)
+            )
+            XCTFail("Expected manifest PUT failure")
+        } catch S3ClientError.httpStatus(500, _) {
+            // expected: usage-2026-11.json now holds hash_B while device.json still references hash_A
+        }
+        mock.interceptor = nil
+
+        // 3. Local store reverts back to input = 100 (hash_A); write must detect remote mismatch and re-upload usage-2026-11.json
+        mock.clearRequests()
+        try await S3Sync.write(
+            local: storeA,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60)
+        )
+        let repairPuts = mock.requests.filter { $0.method == "PUT" }.map { $0.url.path }
+        XCTAssertTrue(repairPuts.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-11.json") }))
+
+        let remotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now.addingTimeInterval(60))
+        let repaired = try XCTUnwrap(remotes.first)
+        XCTAssertEqual(repaired.status.state, .ok)
+        XCTAssertEqual(repaired.daily, [record(deviceID: other.id, day: "2026-11-09", input: 100)])
+    }
+
+    func testProbeReadOnlyMobileAccessNeverWritesOrDeletes() async throws {
+        let mock = MockS3Bucket()
+        // Reject any PUT or DELETE to simulate read-only mobile S3 credentials
+        mock.interceptor = { request in
+            if request.httpMethod == "PUT" || request.httpMethod == "DELETE" {
+                return (
+                    Data("<Error><Code>AccessDenied</Code></Error>".utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            return nil
+        }
+        let client = makeClient(bucket: mock)
+
+        // Empty bucket: succeeds with LIST only
+        try await client.probeReadOnlyMobileAccess()
+        XCTAssertTrue(mock.requests.allSatisfy { $0.method == "GET" })
+
+        // Populated mobile report: verifies both LIST and GET without writing
+        let zone = TimeZone(identifier: "UTC")!
+        let report = MobileReportBuilder.build(
+            records: [record(deviceID: local.id, day: "2026-11-09", input: 42)],
+            device: local,
+            appVersion: "0.4.0",
+            generatedAt: now,
+            timeZone: zone
+        )
+        mock.setObject(try MobileReport.makeEncoder().encode(report), key: "token-taken/mobile/v1/report-device-a.json")
+        mock.clearRequests()
+
+        try await client.probeReadOnlyMobileAccess()
+        XCTAssertEqual(mock.requests.count, 2)
+        XCTAssertTrue(mock.requests.allSatisfy { $0.method == "GET" })
+        XCTAssertTrue(mock.requests.last?.url.path.hasSuffix("/mobile/v1/report-device-a.json") == true)
+    }
+
+    func testConsecutiveSlashesInPrefixNormalizeAndRoundTrip() async throws {
+        let config = baseConfig(prefix: " //team///usage// ")
+        XCTAssertEqual(config.prefix, "team/usage")
+
+        let syncKey = try config.encodedSyncKey()
+        let decoded = try S3SyncConfig.decodeSyncKey(syncKey)
+        XCTAssertEqual(decoded.prefix, "team/usage")
+
+        let mock = MockS3Bucket()
+        let client = makeClient(config: config, bucket: mock)
+        let store = S3FixtureStore(
+            devices: [other],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 77)],
+            hours: [hour(deviceID: other.id)]
+        )
+        let health = [SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok)]
+        try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let remotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+        let remote = try XCTUnwrap(remotes.first)
+        XCTAssertEqual(remote.daily, [record(deviceID: other.id, day: "2026-11-09", input: 77)])
+    }
+
     // MARK: - SigV4 Test Verification Helper
 
     private func expectedSigV4Signature(
@@ -865,6 +988,7 @@ private struct RecordedS3Request: Sendable {
 private final class MockS3Bucket: @unchecked Sendable {
     private let lock = NSLock()
     private var objects: [String: Data] = [:]
+    private var objectHeaders: [String: [String: String]] = [:]
     private var recorded: [RecordedS3Request] = []
     private let listPageSize: Int
     var interceptor: (@Sendable (URLRequest) -> (Data, HTTPURLResponse)?)?
@@ -895,6 +1019,7 @@ private final class MockS3Bucket: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         objects[key] = data
+        objectHeaders.removeValue(forKey: key)
     }
 
     func object(forKey key: String) -> Data? {
@@ -907,6 +1032,7 @@ private final class MockS3Bucket: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         objects.removeValue(forKey: key)
+        objectHeaders.removeValue(forKey: key)
     }
 
     private func handleRequest(_ request: URLRequest, config normalized: S3SyncConfig) throws -> (Data, HTTPURLResponse) {
@@ -942,17 +1068,30 @@ private final class MockS3Bucket: @unchecked Sendable {
         let key = extractKey(from: components.path, config: normalized)
         switch method {
         case "GET":
-            let data = lock.withLock { objects[key] }
+            let (data, headers) = lock.withLock { (objects[key], objectHeaders[key]) }
             if let data {
-                return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+                return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
             }
             let xml = "<Error><Code>NoSuchKey</Code></Error>"
             return (Data(xml.utf8), HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        case "HEAD":
+            let (exists, headers) = lock.withLock { (objects[key] != nil, objectHeaders[key]) }
+            if exists {
+                return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+            }
+            return (Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
         case "PUT":
-            lock.withLock { objects[key] = request.httpBody ?? Data() }
+            let metaHeaders = (request.allHTTPHeaderFields ?? [:]).filter { $0.key.lowercased().hasPrefix("x-amz-meta-") }
+            lock.withLock {
+                objects[key] = request.httpBody ?? Data()
+                objectHeaders[key] = metaHeaders
+            }
             return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
         case "DELETE":
-            _ = lock.withLock { objects.removeValue(forKey: key) }
+            lock.withLock {
+                _ = objects.removeValue(forKey: key)
+                _ = objectHeaders.removeValue(forKey: key)
+            }
             return (Data(), HTTPURLResponse(url: url, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: nil)!)
         default:
             return (Data(), HTTPURLResponse(url: url, statusCode: 405, httpVersion: "HTTP/1.1", headerFields: nil)!)

@@ -232,8 +232,20 @@ public enum S3Sync {
             let data = payloads[name]!
             let hash = digest(data)
             files[name] = hash
-            if previousHashes[name] != hash {
-                try await client.putObject(data, to: folder + "/" + name, contentType: "application/json")
+            let relativePath = folder + "/" + name
+            let remoteMatches: Bool
+            if previousHashes[name] == hash {
+                remoteMatches = await client.verifyObjectSHA256(hash, at: relativePath)
+            } else {
+                remoteMatches = false
+            }
+            if !remoteMatches {
+                try await client.putObject(
+                    data,
+                    to: relativePath,
+                    contentType: "application/json",
+                    metadata: ["sha256": hash]
+                )
             }
         }
         return files

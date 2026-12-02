@@ -25,7 +25,7 @@ Accepted (2026-12-02)
   - Handle local clock skew automatically by inspecting the server's HTTP `Date` response header on skew rejections and retrying with the computed offset.
 - **Reuse the exact v1 single-writer layout and integrity invariants:**
   - S3 stores the same `v1/devices/<deviceId>/` layout (`device.json`, `usage-YYYY-MM.json`, `hourly.json`, `account-<32hex>-*`) and enforces identical aggregate-only payload rules, SHA-256 verification, payload-before-manifest write ordering, and merge/coverage semantics ([sync.md](../contracts/sync.md)).
-  - Writers skip uploading payloads whose SHA-256 hash matches the existing remote `device.json` manifest.
+  - Writers skip uploading payloads only when their SHA-256 hash matches both the existing remote `device.json` manifest and the stored remote object (`x-amz-meta-sha256` / `HEAD`, falling back to `GET`).
   - Writers enforce strict tombstone safety: only an explicit HTTP `404` on `device.json` is treated as a brand-new device; any non-404 read failure aborts publication rather than risking tombstone resurrection.
 - **Direct Mac-to-iPhone report delivery over S3 and `ttsync1:` pairing:**
   - When S3 sync is active and "Sync to iPhone" is enabled, the Mac publishes `mobile/v1/report-<deviceId>.json` (under the configured prefix, if any) directly to the user's S3 bucket using the same v1 report schema and 512 KiB size limit ([mobile-report.md](../contracts/mobile-report.md)).

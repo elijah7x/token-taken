@@ -364,14 +364,12 @@ public struct S3SyncConfig: Codable, Hashable, Sendable {
     }
 
     private static func normalizePrefix(_ raw: String) -> String {
-        var result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        while result.hasPrefix("/") {
-            result.removeFirst()
-        }
-        while result.hasSuffix("/") {
-            result.removeLast()
-        }
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+        raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "/")
     }
 
     private static func inferRegion(preset: S3ProviderPreset, lowercasedHost: String) -> String {
