@@ -1,12 +1,12 @@
-# Token Taken v1 product specification
+# Token Taken product specification
 
-Status: pre-alpha. This document defines the v1 acceptance target. The contracts under `docs/contracts/` define the corresponding data and interface rules.
+Status: Active (updated 2026-12-02). This document defines the product specification and acceptance targets. The contracts under `docs/contracts/` and ADRs under `docs/decisions/` define the corresponding data, interface, and architecture rules.
 
 ## Problem
 
 AI coding agents record token usage in different formats and locations. Using several agents or Macs makes a complete total difficult to obtain, and repeated records within an agent log can inflate that total. Existing workflows also lack a common, machine-readable view that another tool can query.
 
-Token Taken will present a lightweight native dashboard, combine device-local usage across Macs, and expose the same statistics through a CLI. Cost will remain an estimate based on a versioned price table, never a bill.
+Token Taken presents a lightweight native macOS dashboard with shareable summary cards, combines usage across Macs (and optionally publishes to a display-only iPhone companion), and exposes the same statistics through a CLI. Cost remains an estimate based on a versioned price table, never a bill.
 
 ## Target users
 
@@ -18,17 +18,20 @@ Developers and other tools can use the `token-taken` CLI for the same totals and
 
 ### P1: Several Macs produce one reconcilable total
 
-- Two or more Macs using the same Apple ID can each opt in to iCloud Drive sync. Sync is off by default.
+- Two or more Macs can opt in to multi-Mac sync via either **iCloud Drive** (same Apple ID) or **user-configured S3-compatible object storage** (Cloudflare R2, Aliyun OSS, Tencent COS, Backblaze B2, or custom S3 over HTTPS via AWS SigV4, supporting cross-Apple-ID and MDM-managed Macs with `ttsync1:` Sync Key / QR code pairing; [ADR-0022](decisions/0022-s3-sync-and-mobile-pairing.md)). Sync is off by default, and the two transports are mutually exclusive.
 - With sync on, the main window shows a combined total and a per-device breakdown. The attribution rules in `docs/contracts/statistics.md` must make the breakdown sum to the combined total.
 - On the vetted multi-device fixture, the combined total equals the sum of device-local usage across synced devices. Every input event within a source must be counted once, identified as a within-source duplicate, or reported as rejected with a reason.
-- All v1 sources are device-local and remain attributed to their originating device without cross-device deduplication under `docs/contracts/sync.md`. Account-scoped cross-device deduplication is deferred ([ADR-0005](decisions/0005-collection-granularity.md)).
+- Device-local sources remain attributed to their originating device without cross-device deduplication under `docs/contracts/sync.md`. Account-scoped sources (opt-in **Cursor**, off by default) are attributed to a hashed account device (`account-cursor-<hash32>`) and deduplicated across Macs by selecting one whole publication per account ([ADR-0010](decisions/0010-cursor-account-usage.md)). Approximating account identity from device-local `(source, day, model)` rows remains unsupported ([ADR-0005](decisions/0005-collection-granularity.md)).
 - Readers and writers honor a device manifest with `tombstone: true` by excluding that device and refusing further writes to its identity (`docs/contracts/sync.md`); v1 has no UI to remove, adopt, or re-enable a device.
 
 ### P2: The app is beautiful and lightweight
 
 - Under `liquid-glass`, the main window and menu bar extra use native Liquid Glass through SwiftUI or AppKit APIs. Web or CSS imitations do not satisfy this criterion.
-- The v1 `liquid-glass` theme passes the owner's design review at supported window sizes. The review uses real screenshots of the built app and follows `docs/contracts/themes.md`, including both languages, supported appearances, representative data states, and accessibility variants. Primary actions are keyboard accessible and meaningful controls have accessibility labels.
+- The `liquid-glass`, Field (`sketchbook`), and Cosmos (`cosmos`, shown as 宇宙) themes pass design review at supported window sizes using real screenshots of the built app following `docs/contracts/themes.md`, including both languages, supported appearances, representative data states, and accessibility variants. Primary actions are keyboard accessible and meaningful controls have accessibility labels.
+- Settings follows the Tivano-aligned layout (icon-free sidebar navigation list, swallowtail back row aligned with subtitle-free `15pt` semibold right-pane headers, grouped themed cards with hairline dividers), offers a signature-safe live **App Icon** selector in Settings › Appearance (Default, Field, Cosmos, or Match theme via `NSApp.applicationIconImage` without mutating the signed bundle), presents partial collection/sync states as calm informational clickable indicators with structured on-demand popovers, and renders dedicated CoreSVG-safe vector or brand icons for all 17 built-in harnesses ([ADR-0021](decisions/0021-settings-cards-app-icon-and-partial-data.md)).
 - The main window supports day, week (Monday start), month, year, and all-time views, per-model and per-source breakdowns, and per-device breakdowns when sync is on. The menu bar extra shows today's token total and a quick glance.
+- Built-in shareable PNG summary cards (`4:3` landscape and `3:4` portrait achievement posters scoped to overall usage, a single harness, or a single model, with optional last-30-day estimated rank, Top 3 / Composition / None detail, and optional cost estimate) can be copied, saved, or shared ([ADR-0018](decisions/0018-share-card-narrative.md)).
+- The display-only iOS 26 companion app (`TokenTakenMobile` under `ios/`, sharing `Shared/` with `TokenTakenKit`) displays precomputed mobile reports over iCloud Documents or S3 `ttsync1:` Sync Key / QR code pairing, with its own shareable Liquid Glass card ([ADR-0011](decisions/0011-mobile-report.md), [ADR-0022](decisions/0022-s3-sync-and-mobile-pairing.md)).
 - The shared tray keeps the period control, short total, cost or unpriced notice, and Devices in a compact hierarchy. Exact totals and pricing caveats appear on demand through `DataHoverPopover`. The shared single-column breakdown summarizes hidden rows and provides **Show all** / **Show less** controls.
 - `DataHoverCard` and `DataHoverPopover` provide the common detail surfaces. The default dashboard presents one complete-period summary and one active hero visual. Lens uses a flat stacked time chart, a bare complete-period composition strip, and hover or pinned slice details; Confluence presents stream details on hover or keyboard focus. Neither inspection surface filters the complete-period sidebar, composition, or breakdown ([ADR-0016](decisions/0016-liquid-information-hierarchy.md)).
 - Lens acceptance covers a resting peak without a slice overlay, transient hover and pinned ranges, keyboard and VoiceOver operation, release on period change, clamping to non-future buckets, Day + Models without hourly model detail or pricing, and missing hourly coverage distinct from measured zero. Reduce Motion and Reduce Transparency preserve these states and controls.
@@ -43,7 +46,7 @@ The release check must record the reference hardware, dataset size, build config
 ### P3: Numbers are accurate and reconcilable
 
 - Before engine selection, ADR-0003's spike compares candidates against the same sanitized local samples and a manually vetted expected event ledger. Raw samples remain outside the repository.
-- The fixture set covers every device-local agent shipped in v1, including old and native Zcode data. Cursor and Qoder are deferred ([ADR-0003](decisions/0003-usage-engine.md), [ADR-0005](decisions/0005-collection-granularity.md)).
+- The fixture set covers shipped local collectors—including old and native Zcode data, native Gemini CLI ([ADR-0020](decisions/0020-native-gemini-and-engine-4-23-1.md)), Grok Build 1.x and 2.x ([ADR-0014](decisions/0014-native-grok.md)), Devin and Antigravity ([ADR-0009](decisions/0009-native-devin-antigravity.md)), MiniMax Code, DeepSeek CLI, pi, and oh-my-pi—as well as opt-in Cursor account collection ([ADR-0010](decisions/0010-cursor-account-usage.md)). Qoder remains unsupported (credits only, no token counts).
 - For those fixtures, daily `input`, `cacheRead`, `cacheWrite`, `output`, `reasoning`, and `uncategorized` token counts and event counts match the expected ledger by source, model, local day, and device after documented deduplication, and 48-hour hourly activity rows match by source, hour, and device ([ADR-0005](decisions/0005-collection-granularity.md)).
 - Every total equals the sum of its displayed components. Time-period totals use the viewer's time zone and the rules in `docs/contracts/statistics.md`.
 - Collection reports malformed or unsupported records instead of silently treating them as zero. A failed refresh leaves cached data identifiable as stale.
@@ -53,7 +56,7 @@ The release check must record the reference hardware, dataset size, build config
 
 - The `token-taken` CLI reads the same local store and uses the same `TokenTakenKit` statistics pipeline as the app. It does not depend on or launch app UI.
 - For the same store, period, time zone, filters, and price-table version, CLI token counts match the app exactly. Cost estimates match under the same conditions.
-- JSON output follows `docs/contracts/cli.md`, is machine-parseable, and has a documented schema version. JSON and CSV export cover v1 data export.
+- JSON output follows `docs/contracts/cli.md`, is machine-parseable, and has a documented schema version. JSON and CSV export cover CLI data export.
 - Errors use documented exit codes and do not present partial output as a complete result.
 
 Example:
@@ -62,49 +65,51 @@ Example:
 token-taken models --period month --json
 ```
 
-## v1 scope
+## Current scope
 
 ### Collection and statistics
 
-- Reuse the pinned `tokscale` 4.23.1 usage engine through a thin adapter, combined with native Swift collectors where required by [ADR-0003](decisions/0003-usage-engine.md) and [ADR-0005](decisions/0005-collection-granularity.md).
-- Target agents: Claude Code, Codex, Zcode, OpenCode, Kimi Code, Gemini CLI, pi, oh-my-pi, Factory Droid, Grok CLI, Devin (CLI and desktop), Antigravity (CLI and IDE extension), DeepSeek Harness, and fx; Cursor (account credentials, network access, and cross-device deduplication) and Qoder (credits only, no token counts) are deferred ([ADR-0003](decisions/0003-usage-engine.md), [ADR-0005](decisions/0005-collection-granularity.md)).
-- All v1 sources are device-local and parsed from logs or databases on the current Mac. Account-scoped sources fetched from a provider account and deduplicated across Macs are deferred.
-- Report uncached input as `input`, plus `cacheRead`, `cacheWrite`, `output`, and `reasoning` categories, with `uncategorized` for known totals whose category split is unavailable ([ADR-0005](decisions/0005-collection-granularity.md)).
-- Refresh on launch, on demand, and with a fixed 4-hour fallback while running, with no user-configurable interval, to keep background cost minimal (owner decision 2026-11-10); use incremental collection where the engine supports it.
+- Reuse the pinned `tokscale` 4.23.1 usage engine (`engine/engine.lock.json`) through a thin adapter for Claude Code, Codex, Kimi Code, OpenCode, Factory Droid, DeepSeek Harness, and fx, combined with native Swift collectors where required by [ADR-0003](decisions/0003-usage-engine.md), [ADR-0005](decisions/0005-collection-granularity.md), [ADR-0009](decisions/0009-native-devin-antigravity.md), [ADR-0014](decisions/0014-native-grok.md), and [ADR-0020](decisions/0020-native-gemini-and-engine-4-23-1.md).
+- Native Swift device-local collectors cover Zcode, pi, oh-my-pi, Gemini CLI (`GeminiCollector`, per-turn messages superseding headless `stats` summaries with cache-inclusive `input` normalization and hourly reasoning, [ADR-0020](decisions/0020-native-gemini-and-engine-4-23-1.md)), Grok (`GrokCollector`, Grok Build 1.x `sessions/**/updates.jsonl` and Grok Build 2.x `agent-host/sessions/**/usage.json` while ignoring `logs/unified.jsonl`, [ADR-0014](decisions/0014-native-grok.md)), Devin (CLI and Desktop, [ADR-0009](decisions/0009-native-devin-antigravity.md)), Antigravity (CLI and IDE extension, [ADR-0009](decisions/0009-native-devin-antigravity.md)), MiniMax Code (`mcode`), and DeepSeek CLI (`deepseek-cli`, session-level `uncategorized` totals).
+- Opt-in native account-level collection covers **Cursor** (`CursorCollector`, off by default), reading Cursor's existing local session read-only in memory, fetching the usage CSV from `cursor.com`, attributing rows to a hashed account device (`account-cursor-<hash32>`), and collapsing multi-Mac publications to one whole snapshot per account ([ADR-0010](decisions/0010-cursor-account-usage.md)). Qoder (credits only, no token counts) remains out of scope.
+- Report uncached input as `input`, plus `cacheRead`, `cacheWrite`, `output`, and `reasoning` categories, with `uncategorized` for known totals whose category split is unavailable ([ADR-0005](decisions/0005-collection-granularity.md)), and retain sparse long-term per-source `hourly_history` locally ([ADR-0015](decisions/0015-hourly-history.md)).
+- Refresh on launch, on demand, and with a fixed 4-hour fallback while running, with no user-configurable interval, to keep background cost minimal (owner decision 2026-11-10); use incremental collection where supported.
 
 ### Presentation and distribution
 
 - Ship the `liquid-glass`, Field (`sketchbook`), and Cosmos (`cosmos`, shown as 宇宙) themes. Liquid Glass and Field offer Follow System, Light, or Dark; Cosmos is a documented dark-only theme that forces dark appearance while selected without overwriting the saved preference (owner decisions 2026-11-12, [ADR-0007](decisions/0007-field-theme.md), [ADR-0008](decisions/0008-cosmos-theme.md)).
-- Provide the main window, per-model/source/device breakdowns described above, and a minimal menu bar extra.
-- Distribute a non-sandboxed macOS app outside the Mac App Store with Developer ID. Signing, notarization, and DMG packaging follow [ADR-0004](decisions/0004-distribution.md).
+- Ship Tivano-aligned Settings with grouped cards and an icon-free sidebar, a signature-safe live App Icon picker (Liquid Glass, Field, Cosmos, Match theme), calm clickable partial-data popovers, and dedicated vector or brand icons for all 17 harnesses ([ADR-0021](decisions/0021-settings-cards-app-icon-and-partial-data.md)).
+- Provide the main window, per-model/source/device breakdowns, a minimal menu bar extra, built-in PNG share cards ([ADR-0018](decisions/0018-share-card-narrative.md)), and the display-only iOS 26 companion app `TokenTakenMobile` (`ios/`, sharing `Shared/` with `TokenTakenKit`, [ADR-0011](decisions/0011-mobile-report.md)).
+- Distribute a non-sandboxed Apple silicon (`arm64`, macOS 26+) macOS app outside the Mac App Store with Developer ID signing, Apple notarization, DMG packaging, and an automatic background updater ([ADR-0004](decisions/0004-distribution.md), [ADR-0012](decisions/0012-apple-silicon-only.md), [ADR-0013](decisions/0013-automatic-updates.md)).
 - Keep local data under `~/Library/Application Support/Token Taken/`.
 
 ### Synchronization and interfaces
 
-- Ship iCloud Drive sync for Macs on the same Apple ID. The toggle is opt-in and off by default.
-- Sync aggregate usage metadata only: monthly files of daily records per collecting-device local calendar day, time zone, source, and model, plus a rolling snapshot of the last 48 hours of per-source hourly rows and sanitized device/source health metadata (`docs/contracts/sync.md`). Never sync prompts, responses, file paths, project or repository names, credentials, diagnostic error messages, or cost.
+- Ship mutually exclusive opt-in multi-Mac sync via **iCloud Drive** (same Apple ID) or **S3-compatible object storage** (Cloudflare R2, Aliyun OSS, Tencent COS, Backblaze B2, custom S3 over HTTPS via AWS SigV4) with local-only S3 credentials (`0600` `s3-sync.json` on macOS, iOS Keychain on iPhone) and `ttsync1:` Sync Key / QR code pairing ([ADR-0002](decisions/0002-icloud-drive-sync.md), [ADR-0022](decisions/0022-s3-sync-and-mobile-pairing.md)). Sync is off by default.
+- Ship opt-in **Sync to iPhone** publishing aggregate-only `mobile/v1/report-<deviceId>.json` via iCloud Documents or the active S3 bucket for `TokenTakenMobile` (`docs/contracts/mobile-report.md`, [ADR-0011](decisions/0011-mobile-report.md), [ADR-0022](decisions/0022-s3-sync-and-mobile-pairing.md)).
+- Sync aggregate usage metadata only: monthly files of daily records per collecting-device local calendar day, time zone, source, and model, plus a rolling snapshot of the last 48 hours of per-source hourly rows, account publications, and sanitized device/source health metadata (`docs/contracts/sync.md`). Never sync prompts, responses, file paths, project or repository names, credentials, diagnostic error messages, or cost.
 - Provide the `token-taken` CLI with JSON output and JSON/CSV export.
-- Localize the app in English and Simplified Chinese from v1.
+- Localize the app in English and Simplified Chinese.
 
-## v1 non-goals
+## Non-goals
 
 - Quota or limit tracking.
 - Windows or Linux support.
-- Mac App Store distribution.
-- Non-iCloud sync backends, including local folder, S3, and WebDAV backends.
-- Styled export cards. V1 export is CLI JSON/CSV.
+- Mac App Store distribution for macOS.
+- WebDAV, GitHub Gist/repository, and first-party hosted sync servers (WebDAV, Gist/Git, and hosted sync servers were rejected in [ADR-0022](decisions/0022-s3-sync-and-mobile-pairing.md)).
 - Team or multi-user features.
 - Telemetry.
 
 ## Later roadmap
 
-These items follow v1 and are not release commitments:
+These items are not release commitments:
 
-- Styled and customizable export cards in v1.x.
-- Local folder, S3, and WebDAV sync behind the sync backend interface.
+- Device removal and reinstall-adoption UI for synced devices (`docs/contracts/sync.md`).
+- Durable offline caching of remote sync snapshots (`docs/contracts/sync.md`).
+- Local-folder sync backend if needed behind the existing sync layout.
 
 ## Open decisions
 
 - Engine upgrade verification and recovery of legacy total-only Codex records: [ADR-0003](decisions/0003-usage-engine.md), [ADR-0005](decisions/0005-collection-granularity.md), and `docs/contracts/upstream.md`.
 - Price-table delivery (resolved 2026-11-11): prices ship bundled with no runtime network access, refreshed by `scripts/update-prices.py` before each release with the version and alias rules in `docs/contracts/statistics.md`.
-- Privacy-preserving account-scoped cross-device deduplication, device removal/adoption UI, and real multi-Mac iCloud Drive acceptance: [ADR-0005](decisions/0005-collection-granularity.md) and `docs/contracts/sync.md`.
+- Privacy-preserving cross-device deduplication for device-local sources (Cursor account-level deduplication shipped in [ADR-0010](decisions/0010-cursor-account-usage.md)), device removal/adoption UI, and real multi-Mac iCloud Drive acceptance: [ADR-0005](decisions/0005-collection-granularity.md), `docs/contracts/sync.md`, and `docs/contracts/mobile-report.md`.

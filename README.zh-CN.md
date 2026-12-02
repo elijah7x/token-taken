@@ -10,23 +10,23 @@
 
 ## 主要功能
 
-- **原生 macOS 面板与菜单栏** — 按日、周（周一起始）、月、年及累计查看用量，按工具与模型细分；内置 Liquid Glass、Field 与 Cosmos 三套主题，并提供极简菜单栏今日用量速览。
+- **原生 macOS 面板与菜单栏** — 按日、周（周一起始）、月、年及累计查看用量，按工具与模型细分；内置 Liquid Glass、Field 与 Cosmos 三套主题及可选实时应用图标（Liquid Glass、Field、Cosmos 或跟随主题），并提供极简菜单栏今日用量速览。
 - **广泛的本机工具支持** — 本地读取 Claude Code、Codex、Zcode、OpenCode、Kimi Code、Gemini CLI、pi、oh-my-pi、Factory Droid、Grok、Devin、Antigravity、MiniMax Code、DeepSeek Harness、DeepSeek CLI 与 fx，并可选开启 Cursor 账号用量采集。
 - **内置分享卡片** — 支持按总览、单个工具或单个模型生成 PNG 分享卡片（复制、保存或调用系统分享），可自由开关构成明细、排名与估算费用。
-- **多 Mac 与 iPhone 协同** — 可选开启 iCloud Drive 同步，合并同一 Apple ID 下多台 Mac 的用量；另有仅用于展示的 iOS 26 伴侣应用，同样支持生成 Liquid Glass 分享卡片。
+- **多 Mac 与 iPhone 协同** — 支持按需开启 iCloud Drive（同一 Apple ID）或 S3 兼容对象存储（Cloudflare R2、阿里云 OSS、腾讯云 COS、Backblaze B2 或自定义 S3，与 iCloud Drive 互斥二选一）合并多台 Mac 用量，并支持通过 iCloud 或 `ttsync1:` 同步密钥 / 二维码跨 Apple ID 配对至仅用于展示的 iOS 26 伴侣应用（`TokenTakenMobile`，同样支持生成 Liquid Glass 分享卡片）。
 - **`token-taken` 命令行工具** — 与桌面端共用同一份本地数据与同步快照，支持机器可读的 JSON 查询与 JSON/CSV 导出。
 
 ## 隐私说明
 
 - **本地只读** — 所有本地日志与数据库均以只读方式解析，不会改动你的任何工作文件；应用本身不含遥测统计。
-- **主动开启、仅同步聚合结果** — iCloud Drive 同步与向 iPhone 伴侣同步默认均为关闭状态。同步内容仅包含聚合后的用量元数据，绝不包含提示词、回复内容、文件路径、项目名称或任何凭据。
+- **主动开启、仅同步聚合结果** — 多 Mac 同步（iCloud Drive 或 S3 兼容对象存储）与向 iPhone 伴侣同步默认均为关闭状态。同步内容仅包含聚合后的用量元数据，绝不包含提示词、回复内容、文件路径、项目名称或任何凭据；S3 凭据仅保存在本机（macOS 上为 `0600` 权限的 `s3-sync.json`，iOS 上存于钥匙串），绝不同步。
 - **费用仅为估算** — 界面中的金额由内置价格表估算得出，并非服务商实际账单。
 
 完整隐私政策请参见 [PRIVACY.md](PRIVACY.md)。
 
-## 当前状态
+## 下载安装
 
-目前仅公开源码，尚未发布正式 Release。打包版本很快就会到来，欢迎先点个 **Star** 收藏仓库，发版时即可收到通知。
+可前往 [GitHub Releases](https://github.com/elijah7x/token-taken/releases) 下载最新 macOS 安装镜像（DMG）。正式发行版经过 Developer ID 签名与 Apple 公证，需要搭载 Apple 芯片且运行 macOS 26 及以上的 Mac。
 
 ## 从源码构建
 
