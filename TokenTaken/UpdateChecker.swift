@@ -24,11 +24,6 @@ final class UpdateChecker {
         case unsupported
     }
 
-    private enum UpdateSourceKind: Sendable {
-        case staticFeed
-        case githubReleases
-    }
-
     private struct UpdateSource: Sendable {
         let kind: UpdateSourceKind
         let url: URL
@@ -57,6 +52,7 @@ final class UpdateChecker {
     private static let checkInterval: TimeInterval = 6 * 60 * 60
     private static let checkTolerance: TimeInterval = 15 * 60
     nonisolated private static let requestTimeout: TimeInterval = 10
+    nonisolated private static let pendingDigestRetryDelay: TimeInterval = 2
 
     private enum Keys {
         static let lastCheckedAt = "updateChecker.lastCheckedAt"
@@ -106,7 +102,7 @@ final class UpdateChecker {
             if self.automaticCheck?() == true, !self.isChecking {
                 let checkedRecently = self.lastCheckedAt.map { Date.now.timeIntervalSince($0) < 60 } ?? false
                 if !checkedRecently {
-                    await self.performCheck(userInitiated: false)
+                    await self.performCheck(isManual: false)
                 }
             }
 
@@ -132,7 +128,7 @@ final class UpdateChecker {
                    Date.now.timeIntervalSince(lastCheckedAt) < Self.checkInterval {
                     continue
                 }
-                await self.performCheck(userInitiated: false)
+                await self.performCheck(isManual: false)
             }
         }
     }
@@ -142,7 +138,7 @@ final class UpdateChecker {
             state = .unsupported
             return
         }
-        await performCheck(userInitiated: true)
+        await performCheck(isManual: true)
     }
 
     // MARK: - Checking
@@ -151,13 +147,13 @@ final class UpdateChecker {
         guard isSupported, automaticCheck?() == true, !isChecking else { return }
         let stale = lastCheckedAt.map { Date.now.timeIntervalSince($0) >= Self.checkInterval } ?? true
         if stale {
-            await performCheck(userInitiated: false)
+            await performCheck(isManual: false)
         }
     }
 
-    private func performCheck(userInitiated: Bool) async {
+    private func performCheck(isManual: Bool) async {
         guard isSupported, let currentVersion else {
-            if userInitiated { state = .unsupported }
+            if isManual { state = .unsupported }
             return
         }
         guard !isChecking else { return }
@@ -166,7 +162,11 @@ final class UpdateChecker {
         state = .checking
 
         let userAgentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
-        let results = await Self.fetchAllSources(userAgentVersion: userAgentVersion)
+        let results = await Self.fetchAllSources(
+            userAgentVersion: userAgentVersion,
+            currentVersion: currentVersion,
+            isManual: isManual
+        )
 
         guard !Task.isCancelled else {
             state = previousState
@@ -179,7 +179,9 @@ final class UpdateChecker {
         }
 
         let anyFeeds = results.contains { result in
-            if case .feeds(let feeds) = result { return !feeds.isEmpty }
+            if case .feeds(let parsed) = result {
+                return !parsed.feeds.isEmpty || parsed.hasPendingDigestCandidate(newerThan: currentVersion)
+            }
             return false
         }
         // A 404 from one source says nothing when another source errored, so only
@@ -187,7 +189,7 @@ final class UpdateChecker {
         if !results.isEmpty, !failures.isEmpty, !anyFeeds {
             let message = failures.first ?? String(localized: "Could not check for updates.")
             logger.error("Update check failed across all sources: \(message, privacy: .public)")
-            if userInitiated {
+            if isManual {
                 state = .failed(message: message)
             } else {
                 state = previousState
@@ -196,28 +198,49 @@ final class UpdateChecker {
         }
 
         let allFeeds = results.flatMap { result -> [UpdateFeed] in
-            if case .feeds(let feeds) = result { return feeds }
+            if case .feeds(let parsed) = result { return parsed.feeds }
+            return []
+        }
+        let allPendingDigestVersions = results.flatMap { result -> [AppVersion] in
+            if case .feeds(let parsed) = result { return parsed.pendingDigestVersions }
             return []
         }
 
-        let selected = UpdateFeedSelection.newest(
+        let outcome = UpdateFeedSelection.resolve(
             allFeeds,
+            pendingDigestVersions: allPendingDigestVersions,
             newerThan: currentVersion,
             systemVersion: ProcessInfo.processInfo.operatingSystemVersion,
             allowedDownloadHosts: Self.allowedDownloadHosts
         )
 
-        let now = Date.now
-        lastCheckedAt = now
-        UserDefaults.standard.set(now, forKey: Keys.lastCheckedAt)
-
-        if let selected, let version = selected.appVersion {
-            let update = AvailableUpdate(version: version, feed: selected)
-            state = .available(update)
-            if automaticCheck?() == true {
-                AppUpdater.shared.prepare(update)
+        switch outcome {
+        case .available(let selected, let newerPendingDigest):
+            if !newerPendingDigest {
+                let now = Date.now
+                lastCheckedAt = now
+                UserDefaults.standard.set(now, forKey: Keys.lastCheckedAt)
             }
-        } else {
+            if let version = selected.appVersion {
+                let update = AvailableUpdate(version: version, feed: selected)
+                state = .available(update)
+                if automaticCheck?() == true {
+                    AppUpdater.shared.prepare(update)
+                }
+            } else {
+                state = .upToDate
+            }
+        case .pendingDigest(let pendingVersion):
+            logger.info("Newer release \(pendingVersion.description, privacy: .public) still has a pending SHA-256 digest; deferring check timestamp.")
+            if isManual {
+                state = .failed(message: String(localized: "A new release is still being finalized. Try again in a moment."))
+            } else {
+                state = previousState
+            }
+        case .upToDate:
+            let now = Date.now
+            lastCheckedAt = now
+            UserDefaults.standard.set(now, forKey: Keys.lastCheckedAt)
             state = .upToDate
         }
     }
@@ -225,18 +248,26 @@ final class UpdateChecker {
     // MARK: - Fetching
 
     private enum SourceFetchResult: Sendable {
-        case feeds([UpdateFeed])
+        case feeds(GitHubReleasesParseResult)
         case noData
         case failed(String)
     }
 
-    nonisolated private static func fetchAllSources(userAgentVersion: String) async -> [SourceFetchResult] {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.urlCache = nil
-        configuration.timeoutIntervalForRequest = requestTimeout
-        configuration.timeoutIntervalForResource = requestTimeout
-        configuration.waitsForConnectivity = false
+    private enum HTTPDataResult: Sendable {
+        case data(Data)
+        case noData
+        case failed(String)
+    }
+
+    nonisolated private static func fetchAllSources(
+        userAgentVersion: String,
+        currentVersion: AppVersion,
+        isManual: Bool
+    ) async -> [SourceFetchResult] {
+        let configuration = UpdateFeedRequest.makeSessionConfiguration(
+            isManual: isManual,
+            timeoutInterval: requestTimeout
+        )
 
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
@@ -251,7 +282,9 @@ final class UpdateChecker {
                         source,
                         session: session,
                         redirectDelegate: redirectDelegate,
-                        userAgent: userAgent
+                        userAgent: userAgent,
+                        currentVersion: currentVersion,
+                        isManual: isManual
                     )
                 }
             }
@@ -268,22 +301,41 @@ final class UpdateChecker {
         _ source: UpdateSource,
         session: URLSession,
         redirectDelegate: OriginPinnedRedirectDelegate,
-        userAgent: String
+        userAgent: String,
+        currentVersion: AppVersion,
+        isManual: Bool
     ) async -> SourceFetchResult {
-        var request = URLRequest(url: source.url)
-        request.httpMethod = "GET"
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = requestTimeout
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let request = UpdateFeedRequest.makeRequest(
+            url: source.url,
+            kind: source.kind,
+            userAgent: userAgent,
+            timeoutInterval: requestTimeout,
+            isManual: isManual
+        )
 
         switch source.kind {
         case .staticFeed:
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            return await fetchStaticFeed(
+                request: request,
+                session: session,
+                redirectDelegate: redirectDelegate
+            )
         case .githubReleases:
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+            return await fetchGitHubReleases(
+                request: request,
+                session: session,
+                redirectDelegate: redirectDelegate,
+                currentVersion: currentVersion,
+                isManual: isManual
+            )
         }
+    }
 
+    nonisolated private static func fetchHTTPData(
+        request: URLRequest,
+        session: URLSession,
+        redirectDelegate: OriginPinnedRedirectDelegate
+    ) async -> HTTPDataResult {
         do {
             let (data, response) = try await session.data(for: request, delegate: redirectDelegate)
             guard let http = response as? HTTPURLResponse else {
@@ -295,73 +347,92 @@ final class UpdateChecker {
             guard (200...299).contains(http.statusCode) else {
                 return .failed(String(localized: "Update check failed (HTTP \(http.statusCode))."))
             }
-
-            switch source.kind {
-            case .staticFeed:
-                let feed = try JSONDecoder().decode(UpdateFeed.self, from: data)
-                return .feeds([feed])
-            case .githubReleases:
-                let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
-                return .feeds(feeds(from: releases))
-            }
+            return .data(data)
         } catch is CancellationError {
             return .noData
         } catch let error as URLError where error.code == .cancelled {
             return .noData
-        } catch is DecodingError {
-            return .failed(String(localized: "Could not read update information."))
         } catch {
             return .failed(error.localizedDescription)
         }
     }
 
-    nonisolated private static func feeds(from releases: [GitHubRelease]) -> [UpdateFeed] {
-        var results: [UpdateFeed] = []
-        for release in releases {
-            guard !release.draft, !release.prerelease else { continue }
-            for asset in release.assets {
-                guard let parsed = parseAssetName(asset.name),
-                      let downloadURL = URL(string: asset.browserDownloadURL) else {
-                    continue
-                }
-                let sha256: String
-                if let digest = asset.digest, digest.hasPrefix("sha256:") {
-                    sha256 = String(digest.dropFirst("sha256:".count)).lowercased()
-                } else {
-                    sha256 = ""
-                }
-                results.append(
-                    UpdateFeed(
-                        schemaVersion: 1,
-                        version: parsed.version,
-                        build: parsed.build,
-                        minimumSystemVersion: "26.0",
-                        downloadURL: downloadURL,
-                        sha256: sha256,
-                        size: asset.size ?? 0,
-                        notes: release.body ?? "",
-                        publishedAt: release.publishedAt
-                    )
-                )
-                break
+    nonisolated private static func fetchStaticFeed(
+        request: URLRequest,
+        session: URLSession,
+        redirectDelegate: OriginPinnedRedirectDelegate
+    ) async -> SourceFetchResult {
+        switch await fetchHTTPData(request: request, session: session, redirectDelegate: redirectDelegate) {
+        case .data(let data):
+            do {
+                let feed = try JSONDecoder().decode(UpdateFeed.self, from: data)
+                return .feeds(GitHubReleasesParseResult(feeds: [feed]))
+            } catch is DecodingError {
+                return .failed(String(localized: "Could not read update information."))
+            } catch {
+                return .failed(error.localizedDescription)
             }
+        case .noData:
+            return .noData
+        case .failed(let message):
+            return .failed(message)
         }
-        return results
     }
 
-    nonisolated private static func parseAssetName(_ name: String) -> (version: String, build: String)? {
-        let prefix = "TokenTaken-"
-        let suffix = ".dmg"
-        guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return nil }
-        let start = name.index(name.startIndex, offsetBy: prefix.count)
-        let end = name.index(name.endIndex, offsetBy: -suffix.count)
-        guard start < end else { return nil }
-        let stem = name[start..<end]
-        guard let dashIndex = stem.lastIndex(of: "-") else { return nil }
-        let versionPart = String(stem[..<dashIndex])
-        let buildPart = String(stem[stem.index(after: dashIndex)...])
-        guard AppVersion(version: versionPart, build: buildPart) != nil else { return nil }
-        return (versionPart, buildPart)
+    nonisolated private static func fetchGitHubReleases(
+        request: URLRequest,
+        session: URLSession,
+        redirectDelegate: OriginPinnedRedirectDelegate,
+        currentVersion: AppVersion,
+        isManual: Bool
+    ) async -> SourceFetchResult {
+        let initial: GitHubReleasesParseResult
+        switch await fetchHTTPData(request: request, session: session, redirectDelegate: redirectDelegate) {
+        case .data(let data):
+            do {
+                initial = try GitHubReleasesFeedParser.parse(
+                    data: data,
+                    allowedDownloadHosts: allowedDownloadHosts
+                )
+            } catch is DecodingError {
+                return .failed(String(localized: "Could not read update information."))
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        case .noData:
+            return .noData
+        case .failed(let message):
+            return .failed(message)
+        }
+
+        guard isManual, initial.hasPendingDigestCandidate(newerThan: currentVersion) else {
+            return .feeds(initial)
+        }
+
+        do {
+            try await Task.sleep(for: .seconds(pendingDigestRetryDelay))
+        } catch {
+            return .noData
+        }
+
+        guard !Task.isCancelled else {
+            return .noData
+        }
+
+        switch await fetchHTTPData(request: request, session: session, redirectDelegate: redirectDelegate) {
+        case .data(let retryData):
+            if let retried = try? GitHubReleasesFeedParser.parse(
+                data: retryData,
+                allowedDownloadHosts: allowedDownloadHosts
+            ) {
+                return .feeds(retried)
+            }
+            return .feeds(initial)
+        case .noData:
+            return Task.isCancelled ? .noData : .feeds(initial)
+        case .failed:
+            return .feeds(initial)
+        }
     }
 
     // MARK: - Shared signature and bundle helpers
@@ -425,44 +496,5 @@ private final class OriginPinnedRedirectDelegate: NSObject, URLSessionTaskDelega
             return
         }
         completionHandler(request)
-    }
-}
-
-private struct GitHubRelease: Decodable, Sendable {
-    struct Asset: Decodable, Sendable {
-        let name: String
-        let browserDownloadURL: String
-        let size: Int64?
-        let digest: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case name
-            case browserDownloadURL = "browser_download_url"
-            case size
-            case digest
-        }
-    }
-
-    let body: String?
-    let publishedAt: String?
-    let draft: Bool
-    let prerelease: Bool
-    let assets: [Asset]
-
-    private enum CodingKeys: String, CodingKey {
-        case body
-        case publishedAt = "published_at"
-        case draft
-        case prerelease
-        case assets
-    }
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        body = try container.decodeIfPresent(String.self, forKey: .body)
-        publishedAt = try container.decodeIfPresent(String.self, forKey: .publishedAt)
-        draft = try container.decodeIfPresent(Bool.self, forKey: .draft) ?? false
-        prerelease = try container.decodeIfPresent(Bool.self, forKey: .prerelease) ?? false
-        assets = try container.decodeIfPresent([Asset].self, forKey: .assets) ?? []
     }
 }

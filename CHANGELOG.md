@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Manual update checks now use `.reloadIgnoringLocalAndRemoteCacheData` with standard `Cache-Control: no-cache` and `Pragma: no-cache` headers to bypass remote and proxy caches, skip invalid matching GitHub Release `.dmg` assets rather than stopping before a valid asset in the same release, and perform one short retry when a newly published release's SHA-256 digest is still pending—treating still-pending digests as inconclusive without advancing `lastCheckedAt` or falsely reporting up to date, while strictly requiring a valid 64-hex SHA-256 before accepting any update.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

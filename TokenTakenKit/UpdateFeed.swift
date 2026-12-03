@@ -137,10 +137,7 @@ public enum UpdateFeedSelection {
         for feed in feeds {
             guard feed.schemaVersion == 1,
                   let version = feed.appVersion,
-                  feed.downloadURL.scheme?.lowercased() == "https",
-                  feed.downloadURL.port == nil || feed.downloadURL.port == 443,
-                  let host = feed.downloadURL.host?.lowercased(),
-                  allowedHosts.contains(host),
+                  isAllowedDownloadURL(feed.downloadURL, normalizedAllowedHosts: allowedHosts),
                   isLowercaseSHA256Hex(feed.sha256),
                   feed.size > 0,
                   let minimumSystem = parseSystemVersion(feed.minimumSystemVersion) else {
@@ -167,7 +164,42 @@ public enum UpdateFeedSelection {
         return best?.feed
     }
 
-    private static func isLowercaseSHA256Hex(_ value: String) -> Bool {
+    public static func resolve(
+        _ feeds: [UpdateFeed],
+        pendingDigestVersions: [AppVersion],
+        newerThan current: AppVersion,
+        systemVersion: OperatingSystemVersion,
+        allowedDownloadHosts: Set<String>
+    ) -> UpdateCheckOutcome {
+        let selected = newest(
+            feeds,
+            newerThan: current,
+            systemVersion: systemVersion,
+            allowedDownloadHosts: allowedDownloadHosts
+        )
+        let highestPending = pendingDigestVersions.filter { $0 > current }.max()
+
+        if let selected, let selectedVersion = selected.appVersion {
+            let newerPending = highestPending.map { $0 > selectedVersion } ?? false
+            return .available(selected, newerPendingDigest: newerPending)
+        }
+        if let highestPending {
+            return .pendingDigest(highestPending)
+        }
+        return .upToDate
+    }
+
+    static func isAllowedDownloadURL(_ url: URL, normalizedAllowedHosts: Set<String>) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.port == nil || url.port == 443,
+              let host = url.host?.lowercased(),
+              normalizedAllowedHosts.contains(host) else {
+            return false
+        }
+        return true
+    }
+
+    static func isLowercaseSHA256Hex(_ value: String) -> Bool {
         value.utf8.count == 64 && value.utf8.allSatisfy { byte in
             (48...57).contains(byte) || (97...102).contains(byte)
         }
@@ -199,5 +231,257 @@ public enum UpdateFeedSelection {
             if left > right { return .orderedDescending }
         }
         return .orderedSame
+    }
+}
+
+public enum UpdateCheckOutcome: Sendable, Equatable {
+    case available(UpdateFeed, newerPendingDigest: Bool)
+    case pendingDigest(AppVersion)
+    case upToDate
+}
+
+public enum UpdateSourceKind: Sendable, Equatable {
+    case staticFeed
+    case githubReleases
+}
+
+public enum UpdateFeedRequest {
+    public static func cachePolicy(isManual: Bool) -> URLRequest.CachePolicy {
+        isManual ? .reloadIgnoringLocalAndRemoteCacheData : .reloadIgnoringLocalCacheData
+    }
+
+    public static func makeSessionConfiguration(
+        isManual: Bool,
+        timeoutInterval: TimeInterval = 10
+    ) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = cachePolicy(isManual: isManual)
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = timeoutInterval
+        configuration.timeoutIntervalForResource = timeoutInterval
+        configuration.waitsForConnectivity = false
+        return configuration
+    }
+
+    public static func makeRequest(
+        url: URL,
+        kind: UpdateSourceKind,
+        userAgent: String,
+        timeoutInterval: TimeInterval = 10,
+        isManual: Bool
+    ) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.cachePolicy = cachePolicy(isManual: isManual)
+        request.timeoutInterval = timeoutInterval
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+
+        switch kind {
+        case .staticFeed:
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+        case .githubReleases:
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        }
+
+        if isManual {
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        }
+
+        return request
+    }
+}
+
+public struct GitHubRelease: Decodable, Sendable, Equatable {
+    public struct Asset: Decodable, Sendable, Equatable {
+        public let name: String
+        public let browserDownloadURL: String
+        public let size: Int64?
+        public let digest: String?
+
+        public init(
+            name: String,
+            browserDownloadURL: String,
+            size: Int64?,
+            digest: String?
+        ) {
+            self.name = name
+            self.browserDownloadURL = browserDownloadURL
+            self.size = size
+            self.digest = digest
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case browserDownloadURL = "browser_download_url"
+            case size
+            case digest
+        }
+    }
+
+    public let body: String?
+    public let publishedAt: String?
+    public let draft: Bool
+    public let prerelease: Bool
+    public let assets: [Asset]
+
+    public init(
+        body: String? = nil,
+        publishedAt: String? = nil,
+        draft: Bool = false,
+        prerelease: Bool = false,
+        assets: [Asset]
+    ) {
+        self.body = body
+        self.publishedAt = publishedAt
+        self.draft = draft
+        self.prerelease = prerelease
+        self.assets = assets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case body
+        case publishedAt = "published_at"
+        case draft
+        case prerelease
+        case assets
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        body = try container.decodeIfPresent(String.self, forKey: .body)
+        publishedAt = try container.decodeIfPresent(String.self, forKey: .publishedAt)
+        draft = try container.decodeIfPresent(Bool.self, forKey: .draft) ?? false
+        prerelease = try container.decodeIfPresent(Bool.self, forKey: .prerelease) ?? false
+        assets = try container.decodeIfPresent([Asset].self, forKey: .assets) ?? []
+    }
+}
+
+public struct GitHubReleasesParseResult: Sendable, Equatable {
+    public let feeds: [UpdateFeed]
+    public let pendingDigestVersions: [AppVersion]
+
+    public init(feeds: [UpdateFeed], pendingDigestVersions: [AppVersion] = []) {
+        self.feeds = feeds
+        self.pendingDigestVersions = pendingDigestVersions
+    }
+
+    public func hasPendingDigestCandidate(newerThan currentVersion: AppVersion) -> Bool {
+        let highestValidVersion = feeds.compactMap(\.appVersion).max()
+        return pendingDigestVersions.contains { candidate in
+            guard candidate > currentVersion else { return false }
+            if let highestValidVersion, candidate <= highestValidVersion {
+                return false
+            }
+            return true
+        }
+    }
+}
+
+public enum GitHubReleasesFeedParser {
+    public static func parse(
+        data: Data,
+        allowedDownloadHosts: Set<String>
+    ) throws -> GitHubReleasesParseResult {
+        let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+        return parse(releases: releases, allowedDownloadHosts: allowedDownloadHosts)
+    }
+
+    public static func parse(
+        releases: [GitHubRelease],
+        allowedDownloadHosts: Set<String>
+    ) -> GitHubReleasesParseResult {
+        let normalizedAllowedHosts = Set(allowedDownloadHosts.map { $0.lowercased() })
+        var feeds: [UpdateFeed] = []
+        var pendingDigestVersions: [AppVersion] = []
+
+        for release in releases {
+            guard !release.draft, !release.prerelease else { continue }
+
+            var releasePendingVersions: [AppVersion] = []
+            var releaseValidVersions: Set<AppVersion> = []
+
+            for asset in release.assets {
+                guard let parsed = parseAssetName(asset.name),
+                      let downloadURL = URL(string: asset.browserDownloadURL),
+                      UpdateFeedSelection.isAllowedDownloadURL(
+                          downloadURL,
+                          normalizedAllowedHosts: normalizedAllowedHosts
+                      ),
+                      let size = asset.size,
+                      size > 0 else {
+                    continue
+                }
+
+                switch parseDigest(asset.digest) {
+                case .valid(let sha256):
+                    feeds.append(
+                        UpdateFeed(
+                            schemaVersion: 1,
+                            version: parsed.version,
+                            build: parsed.build,
+                            minimumSystemVersion: "26.0",
+                            downloadURL: downloadURL,
+                            sha256: sha256,
+                            size: size,
+                            notes: release.body ?? "",
+                            publishedAt: release.publishedAt
+                        )
+                    )
+                    releaseValidVersions.insert(parsed.appVersion)
+                case .missing:
+                    releasePendingVersions.append(parsed.appVersion)
+                case .invalid:
+                    continue
+                }
+            }
+
+            for pendingVersion in releasePendingVersions where !releaseValidVersions.contains(pendingVersion) {
+                pendingDigestVersions.append(pendingVersion)
+            }
+        }
+
+        return GitHubReleasesParseResult(
+            feeds: feeds,
+            pendingDigestVersions: pendingDigestVersions
+        )
+    }
+
+    public static func parseAssetName(_ name: String) -> (version: String, build: String, appVersion: AppVersion)? {
+        let prefix = "TokenTaken-"
+        let suffix = ".dmg"
+        guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return nil }
+        let start = name.index(name.startIndex, offsetBy: prefix.count)
+        let end = name.index(name.endIndex, offsetBy: -suffix.count)
+        guard start < end else { return nil }
+        let stem = name[start..<end]
+        guard let dashIndex = stem.lastIndex(of: "-") else { return nil }
+        let versionPart = String(stem[..<dashIndex])
+        let buildPart = String(stem[stem.index(after: dashIndex)...])
+        guard let appVersion = AppVersion(version: versionPart, build: buildPart) else { return nil }
+        return (versionPart, buildPart, appVersion)
+    }
+
+    private enum DigestStatus {
+        case valid(String)
+        case missing
+        case invalid
+    }
+
+    private static func parseDigest(_ rawDigest: String?) -> DigestStatus {
+        guard let rawDigest else { return .missing }
+        let trimmed = rawDigest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .missing }
+
+        let prefix = "sha256:"
+        guard trimmed.count >= prefix.count,
+              trimmed.prefix(prefix.count).lowercased() == prefix else {
+            return .invalid
+        }
+        let hex = String(trimmed.dropFirst(prefix.count)).lowercased()
+        guard !hex.isEmpty else { return .missing }
+        guard UpdateFeedSelection.isLowercaseSHA256Hex(hex) else { return .invalid }
+        return .valid(hex)
     }
 }

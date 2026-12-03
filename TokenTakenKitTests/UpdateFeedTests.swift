@@ -345,6 +345,355 @@ final class UpdateFeedTests: XCTestCase {
         )
     }
 
+    func testUpdateFeedRequestManualVsAutomaticCachePolicyAndHeaders() {
+        let staticURL = URL(string: "https://elijah.ac.cn/token-taken/updates.json")!
+        let githubURL = URL(string: "https://api.github.com/repos/elijah7x/token-taken/releases?per_page=10")!
+
+        let autoConfig = UpdateFeedRequest.makeSessionConfiguration(isManual: false, timeoutInterval: 10)
+        XCTAssertEqual(autoConfig.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertNil(autoConfig.urlCache)
+        XCTAssertFalse(autoConfig.waitsForConnectivity)
+
+        let manualConfig = UpdateFeedRequest.makeSessionConfiguration(isManual: true, timeoutInterval: 10)
+        XCTAssertEqual(manualConfig.requestCachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
+        XCTAssertNil(manualConfig.urlCache)
+        XCTAssertFalse(manualConfig.waitsForConnectivity)
+
+        let autoStatic = UpdateFeedRequest.makeRequest(
+            url: staticURL,
+            kind: .staticFeed,
+            userAgent: "TokenTaken/0.5.0",
+            timeoutInterval: 10,
+            isManual: false
+        )
+        XCTAssertEqual(autoStatic.url, staticURL)
+        XCTAssertEqual(autoStatic.httpMethod, "GET")
+        XCTAssertEqual(autoStatic.cachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertEqual(autoStatic.value(forHTTPHeaderField: "User-Agent"), "TokenTaken/0.5.0")
+        XCTAssertEqual(autoStatic.value(forHTTPHeaderField: "Accept"), "application/json")
+        XCTAssertNil(autoStatic.value(forHTTPHeaderField: "X-GitHub-Api-Version"))
+        XCTAssertNil(autoStatic.value(forHTTPHeaderField: "Cache-Control"))
+        XCTAssertNil(autoStatic.value(forHTTPHeaderField: "Pragma"))
+
+        let manualStatic = UpdateFeedRequest.makeRequest(
+            url: staticURL,
+            kind: .staticFeed,
+            userAgent: "TokenTaken/0.5.0",
+            timeoutInterval: 10,
+            isManual: true
+        )
+        XCTAssertEqual(manualStatic.url, staticURL)
+        XCTAssertEqual(manualStatic.httpMethod, "GET")
+        XCTAssertEqual(manualStatic.cachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
+        XCTAssertEqual(manualStatic.value(forHTTPHeaderField: "User-Agent"), "TokenTaken/0.5.0")
+        XCTAssertEqual(manualStatic.value(forHTTPHeaderField: "Accept"), "application/json")
+        XCTAssertEqual(manualStatic.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
+        XCTAssertEqual(manualStatic.value(forHTTPHeaderField: "Pragma"), "no-cache")
+        XCTAssertEqual(
+            Set((manualStatic.allHTTPHeaderFields ?? [:]).keys),
+            ["User-Agent", "Accept", "Cache-Control", "Pragma"]
+        )
+
+        let autoGitHub = UpdateFeedRequest.makeRequest(
+            url: githubURL,
+            kind: .githubReleases,
+            userAgent: "TokenTaken/0.5.0",
+            timeoutInterval: 10,
+            isManual: false
+        )
+        XCTAssertEqual(autoGitHub.url, githubURL)
+        XCTAssertEqual(autoGitHub.cachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertEqual(autoGitHub.value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
+        XCTAssertEqual(autoGitHub.value(forHTTPHeaderField: "X-GitHub-Api-Version"), "2022-11-28")
+        XCTAssertNil(autoGitHub.value(forHTTPHeaderField: "Cache-Control"))
+        XCTAssertNil(autoGitHub.value(forHTTPHeaderField: "Pragma"))
+
+        let manualGitHub = UpdateFeedRequest.makeRequest(
+            url: githubURL,
+            kind: .githubReleases,
+            userAgent: "TokenTaken/0.5.0",
+            timeoutInterval: 10,
+            isManual: true
+        )
+        XCTAssertEqual(manualGitHub.url, githubURL)
+        XCTAssertEqual(manualGitHub.cachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
+        XCTAssertEqual(manualGitHub.value(forHTTPHeaderField: "User-Agent"), "TokenTaken/0.5.0")
+        XCTAssertEqual(manualGitHub.value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
+        XCTAssertEqual(manualGitHub.value(forHTTPHeaderField: "X-GitHub-Api-Version"), "2022-11-28")
+        XCTAssertEqual(manualGitHub.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
+        XCTAssertEqual(manualGitHub.value(forHTTPHeaderField: "Pragma"), "no-cache")
+        XCTAssertEqual(
+            Set((manualGitHub.allHTTPHeaderFields ?? [:]).keys),
+            ["User-Agent", "Accept", "X-GitHub-Api-Version", "Cache-Control", "Pragma"]
+        )
+    }
+
+    func testGitHubReleasesParserSkipsInvalidMatchingAssetsBeforeValidAsset() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let json = """
+        [
+          {
+            "body": "Release notes for 0.6.0",
+            "published_at": "2026-12-03T00:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/missing-digest/TokenTaken-0.6.0-40.dmg",
+                "size": 12345678,
+                "digest": null
+              },
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/bad-digest/TokenTaken-0.6.0-40.dmg",
+                "size": 12345678,
+                "digest": "sha256:not-a-valid-hash"
+              },
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/zero-size/TokenTaken-0.6.0-40.dmg",
+                "size": 0,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://untrusted.example.org/TokenTaken-0.6.0-40.dmg",
+                "size": 12345678,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "http://updates.example.com/insecure/TokenTaken-0.6.0-40.dmg",
+                "size": 12345678,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/valid/TokenTaken-0.6.0-40.dmg",
+                "size": 12345678,
+                "digest": "sha256:\(validHashA.uppercased())"
+              }
+            ]
+          }
+        ]
+        """
+
+        let parsed = try GitHubReleasesFeedParser.parse(
+            data: Data(json.utf8),
+            allowedDownloadHosts: allowedHosts
+        )
+        XCTAssertEqual(parsed.feeds.count, 1)
+        let feed = try XCTUnwrap(parsed.feeds.first)
+        XCTAssertEqual(feed.version, "0.6.0")
+        XCTAssertEqual(feed.build, "40")
+        XCTAssertEqual(feed.downloadURL.absoluteString, "https://updates.example.com/valid/TokenTaken-0.6.0-40.dmg")
+        XCTAssertEqual(feed.sha256, validHashA)
+        XCTAssertEqual(feed.size, 12_345_678)
+        XCTAssertEqual(feed.notes, "Release notes for 0.6.0")
+        XCTAssertEqual(feed.publishedAt, "2026-12-03T00:00:00Z")
+        XCTAssertFalse(parsed.hasPendingDigestCandidate(newerThan: current))
+
+        let selected = UpdateFeedSelection.newest(
+            parsed.feeds,
+            newerThan: current,
+            systemVersion: system26,
+            allowedDownloadHosts: allowedHosts
+        )
+        XCTAssertEqual(selected, feed)
+    }
+
+    func testGitHubReleasesParserDetectsPendingDigestCandidateAndSelectionRejectsDigestlessFeed() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let pendingJSON = """
+        [
+          {
+            "body": "Just published",
+            "published_at": "2026-12-03T00:05:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-40.dmg",
+                "size": 9876543,
+                "digest": null
+              }
+            ]
+          },
+          {
+            "body": "Previous patch",
+            "published_at": "2026-12-02T12:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.5.1-40.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.5.1-40.dmg",
+                "size": 9000000,
+                "digest": "sha256:\(validHashA)"
+              }
+            ]
+          }
+        ]
+        """
+
+        let pendingResult = try GitHubReleasesFeedParser.parse(
+            data: Data(pendingJSON.utf8),
+            allowedDownloadHosts: allowedHosts
+        )
+        XCTAssertEqual(pendingResult.feeds.count, 1)
+        XCTAssertEqual(pendingResult.feeds.first?.version, "0.5.1")
+        XCTAssertTrue(pendingResult.hasPendingDigestCandidate(newerThan: current))
+        XCTAssertFalse(pendingResult.hasPendingDigestCandidate(newerThan: try XCTUnwrap(AppVersion(version: "0.6.0", build: "40"))))
+
+        let emptyDigestJSON = """
+        [
+          {
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://cdn.example.net/TokenTaken-0.6.0-40.dmg",
+                "size": 9876543,
+                "digest": ""
+              }
+            ]
+          }
+        ]
+        """
+        let emptyDigestResult = try GitHubReleasesFeedParser.parse(
+            data: Data(emptyDigestJSON.utf8),
+            allowedDownloadHosts: allowedHosts
+        )
+        XCTAssertTrue(emptyDigestResult.feeds.isEmpty)
+        XCTAssertTrue(emptyDigestResult.hasPendingDigestCandidate(newerThan: current))
+
+        let nonRetryableJSON = """
+        [
+          {
+            "draft": true,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-40.dmg",
+                "size": 9876543,
+                "digest": null
+              }
+            ]
+          },
+          {
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-41.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-41.dmg",
+                "size": 9876543,
+                "digest": null
+              }
+            ]
+          },
+          {
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-42.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-42.dmg",
+                "size": 0,
+                "digest": null
+              },
+              {
+                "name": "TokenTaken-0.6.0-43.dmg",
+                "browser_download_url": "https://untrusted.example.org/TokenTaken-0.6.0-43.dmg",
+                "size": 9876543,
+                "digest": null
+              },
+              {
+                "name": "TokenTaken-0.6.0-44.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-44.dmg",
+                "size": 9876543,
+                "digest": "sha256:deadbeef"
+              }
+            ]
+          }
+        ]
+        """
+        let nonRetryableResult = try GitHubReleasesFeedParser.parse(
+            data: Data(nonRetryableJSON.utf8),
+            allowedDownloadHosts: allowedHosts
+        )
+        XCTAssertTrue(nonRetryableResult.feeds.isEmpty)
+        XCTAssertFalse(nonRetryableResult.hasPendingDigestCandidate(newerThan: current))
+
+        let digestlessFeed = makeFeed(version: "0.6.0", build: "40", sha256: "")
+        XCTAssertNil(UpdateFeedSelection.newest(
+            [digestlessFeed],
+            newerThan: current,
+            systemVersion: system26,
+            allowedDownloadHosts: allowedHosts
+        ))
+    }
+
+    func testResolvePreservesPendingDigestWithoutReportingUpToDate() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let v051 = try XCTUnwrap(AppVersion(version: "0.5.1", build: "40"))
+        let v060 = try XCTUnwrap(AppVersion(version: "0.6.0", build: "41"))
+        let feed051 = makeFeed(version: "0.5.1", build: "40", sha256: validHashA)
+        let feed060 = makeFeed(version: "0.6.0", build: "41", sha256: validHashB)
+
+        // Newer release still pending digest with no valid newer feed -> inconclusive .pendingDigest (never .upToDate)
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [makeFeed(version: "0.5.0", build: "39", sha256: validHashA)],
+                pendingDigestVersions: [v060],
+                newerThan: current,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .pendingDigest(v060)
+        )
+
+        // Intermediate valid release available while an even newer release is pending digest -> .available with newerPendingDigest = true
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [feed051],
+                pendingDigestVersions: [v060],
+                newerThan: current,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .available(feed051, newerPendingDigest: true)
+        )
+
+        // Valid newest release outweighs older pending digest -> .available with newerPendingDigest = false
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [feed060],
+                pendingDigestVersions: [v051],
+                newerThan: current,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .available(feed060, newerPendingDigest: false)
+        )
+
+        // Pending digest on current or older version only -> .upToDate
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [],
+                pendingDigestVersions: [current],
+                newerThan: current,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .upToDate
+        )
+    }
+
     private func makeFeed(
         schemaVersion: Int = 1,
         version: String = "0.2.0",

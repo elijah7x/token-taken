@@ -729,6 +729,22 @@
         }
       }
     },
+    "A new release is still being finalized. Try again in a moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new release is still being finalized. Try again in a moment."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本仍在准备校验信息，请稍后再试。"
+          }
+        }
+      }
+    },
     "A short note" : {
       "localizations" : {
         "zh-Hans" : {
