@@ -28,30 +28,24 @@ final class AppModel {
         let unavailable: Int
         let stale: Int
         let skippedRecords: Int
-        /// Other Macs whose synced data is stale, partial or unavailable; not counted as sources.
+        /// Other Macs whose synced data is partial or unavailable; `staleDevices` is retained for introspection only.
         let unavailableDevices: Int
         let partialDevices: Int
+        let notablePartialDevices: Int
         let staleDevices: Int
-        var devices: Int { unavailableDevices + partialDevices + staleDevices }
+        var devices: Int { unavailableDevices + partialDevices }
         let isPartial: Bool
         var count: Int { failed + unavailable + stale }
         var hasSevereIssue: Bool { failed + unavailable + unavailableDevices > 0 }
 
         var remoteIssueNote: LocalizedStringKey? {
-            let nonZeroKinds = (unavailableDevices > 0 ? 1 : 0)
-                + (partialDevices > 0 ? 1 : 0)
-                + (staleDevices > 0 ? 1 : 0)
-            guard nonZeroKinds > 0 else { return nil }
-            if nonZeroKinds > 1 {
-                return "\(devices) Macs incomplete"
-            }
             if unavailableDevices > 0 {
                 return unavailableDevices == 1 ? "1 Mac unavailable" : "\(unavailableDevices) Macs unavailable"
             }
-            if partialDevices > 0 {
-                return partialDevices == 1 ? "1 Mac has partial data" : "\(partialDevices) Macs have partial data"
+            if notablePartialDevices > 0 {
+                return notablePartialDevices == 1 ? "1 Mac partially synced" : "\(notablePartialDevices) Macs partially synced"
             }
-            return staleDevices == 1 ? "1 Mac is stale" : "\(staleDevices) Macs are stale"
+            return nil
         }
     }
 
@@ -93,16 +87,21 @@ final class AppModel {
         }
         var unavailableDevices = 0
         var partialDevices = 0
+        var notablePartialDevices = 0
         var staleDevices = 0
         for remote in remoteDevices where deviceKind(for: remote.deviceID) == .mac {
-            switch remote.effectiveState(now: now) {
+            switch remote.presentationState(now: now) {
             case .unavailable: unavailableDevices += 1
-            case .partial: partialDevices += 1
+            case .partial:
+                partialDevices += 1
+                if !remote.hasOnlyMinorPartialGaps {
+                    notablePartialDevices += 1
+                }
             case .stale: staleDevices += 1
             case .ok: break
             }
         }
-        let devices = unavailableDevices + partialDevices + staleDevices
+        let devices = unavailableDevices + partialDevices
         let skipped = health.reduce(0) { $0 + $1.skippedRecords }
         return DataIssues(
             failed: failed,
@@ -111,10 +110,15 @@ final class AppModel {
             skippedRecords: skipped,
             unavailableDevices: unavailableDevices,
             partialDevices: partialDevices,
+            notablePartialDevices: notablePartialDevices,
             staleDevices: staleDevices,
             isPartial: failed + unavailable + stale + devices > 0 || skipped > 0 || storageError != nil || readError != nil
-                || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false))
+                || hasSyncBackendIssue
         )
+    }
+
+    var hasSyncBackendIssue: Bool {
+        settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false)
     }
 
     var hasEngineIssue: Bool {
@@ -128,22 +132,20 @@ final class AppModel {
             || storageError != nil
             || readError != nil
             || dataIssues.hasSevereIssue
-            || (settings?.syncEnabled == true && (refreshCoordinator?.syncFailed == true || refreshCoordinator?.syncBackendAvailable == false))
+            || hasSyncBackendIssue
     }
 
     func aggregatedPartialReasons(now: Date = .now) -> Set<RemoteDeviceStatus.PartialReason> {
         var reasons: Set<RemoteDeviceStatus.PartialReason> = []
         for remote in remoteDevices where deviceKind(for: remote.deviceID) == .mac {
-            switch remote.effectiveState(now: now) {
+            switch remote.presentationState(now: now) {
             case .partial:
                 if remote.partialReasons.isEmpty {
                     reasons.insert(.sourceStaleOrUnavailable)
                 } else {
                     reasons.formUnion(remote.partialReasons)
                 }
-            case .stale:
-                reasons.insert(.deviceStale)
-            case .ok, .unavailable:
+            case .ok, .stale, .unavailable:
                 break
             }
         }
@@ -384,6 +386,10 @@ private struct EmptyUsageStore: UsageStore {
 extension RemoteDeviceStatus {
     static let staleInterval: TimeInterval = 24 * 60 * 60
 
+    var hasOnlyMinorPartialGaps: Bool {
+        !partialReasons.isEmpty && partialReasons.subtracting([.hourlyUnavailable, .sourceSkipped]).isEmpty
+    }
+
     func effectiveState(now: Date = .now) -> State {
         if state == .ok, lastWrite.map({ now.timeIntervalSince($0) > Self.staleInterval }) == true {
             return .stale
@@ -391,7 +397,17 @@ extension RemoteDeviceStatus {
         return state
     }
 
-    func isStaleOrIncomplete(now: Date = .now) -> Bool {
-        effectiveState(now: now) != .ok
+    /// Effective UI state: a >24h snapshot with missing files or source gaps surfaces as `.partial` so unreadable history is never treated as completely synced.
+    func presentationState(now: Date = .now) -> State {
+        let current = effectiveState(now: now)
+        if current == .stale, !partialReasons.isEmpty {
+            return .partial
+        }
+        return current
+    }
+
+    func isIncomplete(now: Date = .now) -> Bool {
+        let current = presentationState(now: now)
+        return current == .partial || current == .unavailable
     }
 }

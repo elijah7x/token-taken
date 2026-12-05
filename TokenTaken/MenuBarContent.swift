@@ -315,8 +315,12 @@ struct MenuBarContent: View {
         if let note = model.statusIssueNote {
             return Text(model.statusText) + Text(verbatim: " · ") + Text(note)
         }
-        if settings.syncEnabled {
-            let syncedRemotes = model.remoteDevices.filter { !$0.isStaleOrIncomplete() }.count
+        if !model.hasStatusIssue, settings.syncEnabled {
+            let syncedRemotes = model.remoteDevices.filter { remote in
+                guard model.deviceKind(for: remote.deviceID) == .mac else { return false }
+                let state = remote.presentationState()
+                return state == .ok || state == .stale || (state == .partial && remote.hasOnlyMinorPartialGaps)
+            }.count
             if syncedRemotes > 0 {
                 return Text("\(syncedRemotes + 1) Macs synced") + Text(verbatim: " · ") + Text(model.statusText)
             }

@@ -71,10 +71,20 @@ struct HomeView: View {
         case .ok, .noReport:
             EmptyView()
         case .stale:
-            StatusBanner(
-                text: "Data is more than a day old. Open Token Taken on your Mac to refresh.",
-                systemImage: "clock.badge.exclamationmark"
-            )
+            if let report = model.report {
+                let relative = ReportText.relativeTime(since: report.generatedAt, locale: locale)
+                StatusBanner(
+                    text: "Last updated \(relative). Open Token Taken on your Mac to refresh.",
+                    systemImage: "clock",
+                    tint: Palette.ink2
+                )
+            } else {
+                StatusBanner(
+                    text: "Open Token Taken on your Mac to refresh.",
+                    systemImage: "clock",
+                    tint: Palette.ink2
+                )
+            }
         case .downloading:
             StatusBanner(
                 text: "Downloading the newest report from iCloud. Showing the last saved copy.",
@@ -275,7 +285,8 @@ struct HomeView: View {
                     CoverageDeviceRow(
                         displayName: row.displayName,
                         isGenerator: row.isGenerator,
-                        status: row.status
+                        status: row.status,
+                        lastWriteUTC: row.lastWriteUTC
                     )
                 }
             }
@@ -311,7 +322,8 @@ struct HomeView: View {
                     id: -1,
                     displayName: report.generator.displayName,
                     isGenerator: true,
-                    status: nil
+                    status: nil,
+                    lastWriteUTC: nil
                 )
             )
         }
@@ -321,7 +333,8 @@ struct HomeView: View {
                     id: index,
                     displayName: device.displayName,
                     isGenerator: index == generatorIndex,
-                    status: device.status
+                    status: device.status,
+                    lastWriteUTC: device.lastWriteUTC
                 )
             )
         }
@@ -333,6 +346,7 @@ struct HomeView: View {
         let displayName: String
         let isGenerator: Bool
         let status: MobileReport.Coverage.Status?
+        let lastWriteUTC: Date?
     }
 
     private func updatedRow(_ report: MobileReport) -> some View {
@@ -341,17 +355,12 @@ struct HomeView: View {
 
         return HStack(spacing: 6) {
             Circle()
-                .fill(isStale ? Palette.warn : Palette.ok)
+                .fill(isStale ? Palette.ink3 : Palette.ok)
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
             Text("Updated \(relative)")
                 .font(.caption)
-                .foregroundStyle(isStale ? Palette.warn : Palette.ink3)
-            if isStale {
-                Text("Data is more than a day old")
-                    .font(.caption)
-                    .foregroundStyle(Palette.warn)
-            }
+                .foregroundStyle(Palette.ink3)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)

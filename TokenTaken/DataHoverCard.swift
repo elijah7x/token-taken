@@ -152,6 +152,19 @@ private struct DataHoverPopoverSurface: ViewModifier {
     }
 }
 
+struct DeviceSyncAgeHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("All usage up to the last sync is included.")
+            Text("Newer activity syncs automatically the next time Token Taken runs on that Mac.")
+                .foregroundStyle(Palette.ink3)
+        }
+        .font(ThemeFont.role(.caption))
+        .foregroundStyle(Palette.ink2)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct PartialDataHelp: View {
     let reasons: Set<RemoteDeviceStatus.PartialReason>
     var actionTitle: LocalizedStringKey? = nil
@@ -168,7 +181,7 @@ struct PartialDataHelp: View {
     }
 
     private var hasOnlyMinorGaps: Bool {
-        !reasons.isEmpty && reasons.subtracting([.hourlyUnavailable, .sourceSkipped]).isEmpty
+        !reasons.isEmpty && reasons.subtracting([.hourlyUnavailable, .sourceSkipped, .deviceStale]).isEmpty
     }
 
     var body: some View {
@@ -177,15 +190,15 @@ struct PartialDataHelp: View {
                 Text("One or more harnesses on that Mac haven't refreshed recently.")
             } else {
                 if reasons.contains(.dailyUnavailable) {
-                    Text("Daily history files for this Mac are not yet downloaded or could not be read in iCloud; only recent hourly data is shown.")
+                    Text("Daily history files for this Mac are still syncing or couldn't be read; recent hourly usage is shown.")
                 } else if reasons.contains(.hourlyUnavailable) {
                     Text("Only the recent hourly breakdown is missing; daily totals are fully synced.")
                 }
                 if reasons.contains(.accountPending) {
-                    Text("Account usage files in iCloud are not yet downloaded or could not be read, so that account's history is omitted.")
+                    Text("Account usage files are still syncing or couldn't be read, so that account's history isn't included yet.")
                 }
                 if reasons.contains(.deviceStale) {
-                    Text("One or more other Macs haven't synced to iCloud in over 24 hours.")
+                    Text("All usage up to the last sync is included; newer activity syncs automatically when Token Taken next runs on that Mac.")
                 }
                 if reasons.contains(.sourceSkipped) {
                     Text("Some harnesses skipped a few unreadable log lines; valid sessions are counted.")

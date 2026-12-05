@@ -393,6 +393,22 @@
         }
       }
     },
+    "Last updated %@. Open Token Taken on your Mac to refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last updated %@. Open Token Taken on your Mac to refresh."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次更新于 %@，在 Mac 上打开 Token Taken 即可刷新。"
+          }
+        }
+      }
+    },
     "Macs in this report": {
       "localizations": {
         "zh-Hans": {
@@ -481,6 +497,22 @@
         }
       }
     },
+    "Open Token Taken on your Mac to refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Token Taken on your Mac to refresh."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上打开 Token Taken 即可刷新。"
+          }
+        }
+      }
+    },
     "Open Token Taken on your Mac, enable S3 sync, and scan the QR code or copy the Sync Key.": {
       "localizations": {
         "en": {
@@ -545,6 +577,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分数据"
+          }
+        }
+      }
+    },
+    "Partially synced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partially synced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分未同步"
           }
         }
       }
@@ -927,6 +975,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已同步"
+          }
+        }
+      }
+    },
+    "Synced earlier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced earlier"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此前已同步"
           }
         }
       }

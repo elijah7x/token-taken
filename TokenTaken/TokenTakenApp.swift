@@ -32,11 +32,16 @@ struct SyntheticLaunchOptions {
             RemoteDeviceStatus(
                 deviceID: "studio",
                 displayName: "Mac Studio",
-                lastWrite: nil,
+                lastWrite: Date.now.addingTimeInterval(-5 * 60),
                 state: .partial,
                 partialReasons: [.hourlyUnavailable]
             ),
-            RemoteDeviceStatus(deviceID: "mini", displayName: "Mac mini", lastWrite: nil, state: .stale),
+            RemoteDeviceStatus(
+                deviceID: "mini",
+                displayName: "Mac mini",
+                lastWrite: Date.now.addingTimeInterval(-3 * 86_400),
+                state: .stale
+            ),
         ]
     }
 

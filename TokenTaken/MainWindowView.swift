@@ -18,7 +18,7 @@ final class MainWindowRouter {
         using openWindow: OpenWindowAction? = nil
     ) {
         if let issues {
-            let onlySync = issues.count == 0 && issues.skippedRecords == 0 && (issues.devices > 0 || syncIssue)
+            let onlySync = issues.count == 0 && (issues.devices > 0 || syncIssue)
             settingsSection = onlySync ? .sync : .sources
         } else if syncIssue {
             settingsSection = .sync
@@ -741,19 +741,13 @@ private struct TrayFooter: View {
         if model.dataIssues(now: now).unavailableDevices > 0 {
             return true
         }
-        return model.remoteDevices.contains { $0.effectiveState(now: now) == .unavailable }
+        return model.remoteDevices.contains { $0.presentationState(now: now) == .unavailable }
     }
 
     private func hasSoftSyncIssue(now: Date) -> Bool {
         guard settings.syncMode != .off else { return false }
         let issues = model.dataIssues(now: now)
-        if issues.partialDevices > 0 || issues.staleDevices > 0 {
-            return true
-        }
-        return model.remoteDevices.contains {
-            let state = $0.effectiveState(now: now)
-            return state == .partial || state == .stale
-        }
+        return issues.partialDevices > 0 || model.remoteDevices.contains { $0.presentationState(now: now) == .partial }
     }
 
     private var syncWarningTooltip: String {
@@ -791,13 +785,13 @@ private struct TrayFooter: View {
         }
         if backendUnavailable
             || refreshCoordinator?.syncFailed == true
-            || model.remoteDevices.contains(where: { $0.effectiveState(now: now) == .unavailable }) {
+            || model.remoteDevices.contains(where: { $0.presentationState(now: now) == .unavailable }) {
             return "Unavailable"
         }
-        if model.remoteDevices.contains(where: { $0.effectiveState(now: now) == .partial }) {
-            return "Partial"
+        if model.remoteDevices.contains(where: { $0.presentationState(now: now) == .partial }) {
+            return "Partially synced"
         }
-        return "Stale"
+        return "Synced"
     }
 }
 
@@ -1219,24 +1213,26 @@ extension AppModel {
     static let statusIssueTextColor = Palette.healthWarn
 
     var hasStatusIssue: Bool {
-        hasEngineIssue || dataIssues.isPartial || remoteDevices.contains { $0.isStaleOrIncomplete() }
+        hasSevereStatusIssue || dataIssues.stale > 0 || dataIssues.notablePartialDevices > 0
     }
 
     var statusIssueNote: LocalizedStringKey? {
+        guard hasStatusIssue else { return nil }
         let issues = dataIssues
-        guard issues.isPartial || remoteDevices.contains(where: { $0.isStaleOrIncomplete() }) else {
-            return nil
+        let severeSources = issues.failed + issues.unavailable
+        if severeSources > 0 {
+            return severeSources == 1 ? "1 harness unavailable" : "\(severeSources) harnesses unavailable"
         }
-        if issues.stale > 0, issues.failed == 0, issues.unavailable == 0 {
-            return issues.stale == 1 ? "1 harness stale" : "\(issues.stale) harnesses stale"
-        }
-        if issues.count > 0 {
-            return issues.count == 1 ? "1 harness unavailable" : "\(issues.count) harnesses unavailable"
+        if issues.stale > 0 {
+            return issues.stale == 1 ? "1 harness pending refresh" : "\(issues.stale) harnesses pending refresh"
         }
         if let remoteNote = issues.remoteIssueNote {
             return remoteNote
         }
-        return "data may be incomplete"
+        if hasSyncBackendIssue {
+            return "sync unavailable"
+        }
+        return nil
     }
 
     func statusTooltip(refreshCoordinator: RefreshCoordinator?) -> String {
@@ -1256,13 +1252,13 @@ extension AppModel {
         for entry in health {
             let state: String? = switch entry.state {
             case .ok:
-                entry.skippedRecords > 0 ? String(localized: "Partial") : nil
+                nil
             case .unavailable:
                 String(localized: "Unavailable")
             case .failed:
                 String(localized: "Failed")
             case .stale:
-                String(localized: "Stale")
+                String(localized: "Pending refresh")
             case .notInstalled:
                 nil
             }
@@ -1272,13 +1268,11 @@ extension AppModel {
             }
         }
         for device in remoteDevices {
-            let state: String? = switch device.effectiveState() {
-            case .ok:
+            let state: String? = switch device.presentationState() {
+            case .ok, .stale:
                 nil
-            case .stale:
-                String(localized: "Stale")
             case .partial:
-                String(localized: "Partial")
+                device.hasOnlyMinorPartialGaps ? nil : String(localized: "Partially synced")
             case .unavailable:
                 String(localized: "Unavailable")
             }

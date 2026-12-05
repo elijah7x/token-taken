@@ -91,6 +91,9 @@ struct CoverageDeviceRow: View {
     let displayName: String
     let isGenerator: Bool
     let status: MobileReport.Coverage.Status?
+    let lastWriteUTC: Date?
+
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(spacing: 8) {
@@ -118,7 +121,7 @@ struct CoverageDeviceRow: View {
             Spacer(minLength: 8)
 
             if let status {
-                Text(status.labelKey)
+                statusLabel(for: status)
                     .font(.footnote)
                     .foregroundStyle(statusTextColor(for: status))
                     .layoutPriority(1)
@@ -127,20 +130,34 @@ struct CoverageDeviceRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
+    private func statusLabel(for status: MobileReport.Coverage.Status) -> some View {
+        if status == .stale {
+            if let lastWriteUTC {
+                Text("Updated \(ReportText.relativeTime(since: lastWriteUTC, locale: locale))")
+                    .monospacedDigit()
+                    .lineLimit(1)
+            } else {
+                Text("Synced earlier")
+            }
+        } else {
+            Text(status.labelKey)
+        }
+    }
+
     private func statusTextColor(for status: MobileReport.Coverage.Status) -> Color {
         switch status {
         case .ok: Palette.ink2
-        case .partial: Palette.ink3
-        case .stale, .unavailable: Palette.warn
+        case .stale, .partial: Palette.ink3
+        case .unavailable: Palette.warn
         }
     }
 
     private var statusDotColor: Color {
         switch status {
         case .ok: Palette.ok
-        case .partial: Palette.ink3
-        case .stale, .unavailable: Palette.warn
-        case nil: Palette.ink3
+        case .stale, .partial, nil: Palette.ink3
+        case .unavailable: Palette.warn
         }
     }
 }
@@ -149,9 +166,9 @@ private extension MobileReport.Coverage.Status {
     var labelKey: LocalizedStringKey {
         switch self {
         case .ok: "Synced"
-        case .partial: "Partial"
+        case .partial: "Partially synced"
         case .unavailable: "Unavailable"
-        case .stale: "Stale"
+        case .stale: "Synced earlier"
         }
     }
 }

@@ -160,33 +160,55 @@ struct TrayDevices: View {
     }
 
     private func missingRemoteDeviceBlock(_ remote: RemoteDeviceStatus, now: Date) -> some View {
-        let state = remote.effectiveState(now: now)
+        let state = remote.presentationState(now: now)
+        let isUnavailable = state == .unavailable
         let isPartial = state == .partial
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: isPartial ? "info.circle" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(isPartial ? Palette.ink3 : Palette.healthWarn)
-                    .accessibilityHidden(true)
+                if isUnavailable {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.healthWarn)
+                        .accessibilityHidden(true)
+                } else if isPartial {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.ink3)
+                        .accessibilityHidden(true)
+                }
                 // An unreadable identity leaves only the device ID, which the CLI also names "Unknown Mac".
                 (remote.displayName == remote.deviceID ? Text("Unknown Mac") : Text(verbatim: remote.displayName))
                     .font(ThemeFont.role(.bodyStrong))
-                    .foregroundStyle(isPartial ? Palette.ink2 : Palette.healthWarn)
+                    .foregroundStyle(isUnavailable ? Palette.healthWarn : Palette.ink2)
                     .lineLimit(1)
             }
             if isPartial {
                 DataHoverPopover(width: 280) {
-                    Text(remoteLabelKey(for: state))
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .lineLimit(1)
+                    Group {
+                        if remote.hasOnlyMinorPartialGaps {
+                            remote.lastWrite.map { relativeUpdateText(for: $0, now: now) } ?? Text("Synced")
+                        } else {
+                            Text("Partially synced")
+                        }
+                    }
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
                 } content: {
                     PartialDataHelp(reasons: remote.partialReasons)
                 }
-            } else {
+            } else if isUnavailable {
                 Text(remoteLabelKey(for: state))
                     .font(ThemeFont.role(.caption))
                     .foregroundStyle(Palette.healthWarn)
+                    .lineLimit(1)
+            } else {
+                (remote.lastWrite.map { relativeUpdateText(for: $0, now: now) } ?? Text("Synced earlier"))
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .monospacedDigit()
                     .lineLimit(1)
             }
         }
@@ -198,7 +220,7 @@ struct TrayDevices: View {
         let isLocal = isLocalDevice(device)
         let isAccount = deviceKind(device) == .account
         let remote = (!isLocal && !isAccount) ? remoteStatus(for: device) : nil
-        let isRemotePartial = remote?.effectiveState(now: now) == .partial
+        let isRemotePartial = remote?.presentationState(now: now) == .partial
         let blockContent = VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 6) {
                 Text(verbatim: device.name)
@@ -227,13 +249,17 @@ struct TrayDevices: View {
             if isRemotePartial, let remote {
                 DataHoverPopover(width: 280) {
                     HStack(spacing: 4) {
-                        Text("Partial")
+                        remote.lastWrite.map { relativeUpdateText(for: $0, now: now) }
+                            ?? Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced")
                         Image(systemName: "info.circle")
                             .font(.system(size: 10))
                             .accessibilityHidden(true)
                     }
                     .font(ThemeFont.make(11, weight: .regular))
                     .foregroundStyle(Palette.ink3)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
                 } content: {
                     PartialDataHelp(reasons: remote.partialReasons)
                 }
@@ -310,10 +336,7 @@ struct TrayDevices: View {
                 return (Text("Invalid engine override"), true)
             }
             if let lastScan = model.lastUpdated {
-                if now.timeIntervalSince(lastScan) < 60 {
-                    return (Text("Updated just now"), false)
-                }
-                return (Text("Updated \(relativeTime(for: lastScan, now: now))"), false)
+                return (relativeUpdateText(for: lastScan, now: now), false)
             }
             return (Text("Not updated yet"), false)
         }
@@ -322,19 +345,22 @@ struct TrayDevices: View {
             return nil
         }
 
-        let effectiveState = remote.effectiveState(now: now)
+        let effectiveState = remote.presentationState(now: now)
 
         switch effectiveState {
-        case .ok:
-            guard let lastWrite = remote.lastWrite else { return nil }
-            if now.timeIntervalSince(lastWrite) < 60 {
-                return (Text("Updated just now"), false)
+        case .ok, .stale:
+            if let lastWrite = remote.lastWrite {
+                return (relativeUpdateText(for: lastWrite, now: now), false)
             }
-            return (Text("Updated \(relativeTime(for: lastWrite, now: now))"), false)
-        case .stale:
-            return (Text("Stale"), true)
+            if effectiveState == .stale {
+                return (Text("Synced earlier"), false)
+            }
+            return nil
         case .partial:
-            return (Text("Partial"), false)
+            if let lastWrite = remote.lastWrite {
+                return (relativeUpdateText(for: lastWrite, now: now), false)
+            }
+            return (Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced"), false)
         case .unavailable:
             return (Text("Unavailable"), true)
         }
@@ -349,38 +375,42 @@ struct TrayDevices: View {
     private func remoteLabelKey(for state: RemoteDeviceStatus.State) -> LocalizedStringKey {
         switch state {
         case .ok: "Synced"
-        case .stale: "Stale"
-        case .partial: "Partial"
+        case .stale: "Synced earlier"
+        case .partial: "Partially synced"
         case .unavailable: "Unavailable"
         }
+    }
+
+    private func relativeUpdateText(for date: Date, now: Date) -> Text {
+        if now.timeIntervalSince(date) < 60 {
+            return Text("Updated just now")
+        }
+        return Text("Updated \(relativeTime(for: date, now: now))")
     }
 
     private func relativeTime(for date: Date, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.locale = locale
-        return formatter.localizedString(for: date, relativeTo: now)
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
     }
 
     private func missingRemoteDevices(now: Date) -> [RemoteDeviceStatus] {
         model.remoteDevices.filter { remote in
-            remote.isStaleOrIncomplete(now: now) && !summary.byDevice.contains { $0.id == remote.deviceID }
+            remote.presentationState(now: now) != .ok && !summary.byDevice.contains { $0.id == remote.deviceID }
         }
     }
 
-    /// Avoids showing misleading device shares when another Mac is unavailable, absent, or missing daily totals.
+    /// Avoids showing misleading device shares when another Mac is unavailable or missing daily totals.
     private func hidesDeviceShare(now: Date) -> Bool {
-        guard model.dataIssues(now: now).devices > 0 else { return false }
-        return !missingRemoteDevices(now: now).isEmpty
-            || model.remoteDevices.contains { remote in
-                let state = remote.effectiveState(now: now)
-                if state == .unavailable { return true }
-                if state == .partial {
-                    return remote.partialReasons.isEmpty
-                        || !remote.partialReasons.subtracting([.hourlyUnavailable]).isEmpty
-                }
-                return false
+        model.remoteDevices.contains { remote in
+            let state = remote.presentationState(now: now)
+            if state == .unavailable { return true }
+            if state == .partial {
+                return !remote.hasOnlyMinorPartialGaps
             }
+            return false
+        }
     }
 
     private func deviceKind(_ device: Breakdown) -> DeviceKind {

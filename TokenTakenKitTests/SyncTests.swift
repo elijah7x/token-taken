@@ -1126,22 +1126,35 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(combined.status.state, .partial)
         XCTAssertEqual(combined.status.partialReasons, [.hourlyUnavailable, .sourceSkipped, .sourceStaleOrUnavailable])
 
-        // 8. Stale and unavailable states keep partialReasons empty.
+        // 8. Healthy stale snapshots keep partialReasons empty; stale snapshots with missing files or source issues retain their partialReasons, while unavailable stays empty.
+        let staleWrite = now.addingTimeInterval(-86_401)
         try ICloudSync.write(
             local: store(device: other),
             device: other,
             root: directory,
             appVersion: "1.0",
-            health: [SourceHealth(sourceID: "claude", lastSuccess: now, skippedRecords: 1, state: .failed)],
-            now: now.addingTimeInterval(-86_401)
+            health: [SourceHealth(sourceID: "claude", lastSuccess: staleWrite, skippedRecords: 0, state: .ok)],
+            now: staleWrite
         )
-        let staleRemote = try XCTUnwrap(read().first)
-        XCTAssertEqual(staleRemote.status.state, .stale)
-        XCTAssertTrue(staleRemote.status.partialReasons.isEmpty)
+        let healthyStaleRemote = try XCTUnwrap(read().first)
+        XCTAssertEqual(healthyStaleRemote.status.state, .stale)
+        XCTAssertTrue(healthyStaleRemote.status.partialReasons.isEmpty)
 
+        try ICloudSync.write(
+            local: store(device: other),
+            device: other,
+            root: directory,
+            appVersion: "1.0",
+            health: [SourceHealth(sourceID: "claude", lastSuccess: staleWrite, skippedRecords: 1, state: .failed)],
+            now: staleWrite
+        )
         try FileManager.default.removeItem(
             at: directory.appendingPathComponent("v1/devices/device-b/usage-2026-11.json")
         )
+        let staleWithGaps = try XCTUnwrap(read().first)
+        XCTAssertEqual(staleWithGaps.status.state, .stale)
+        XCTAssertEqual(staleWithGaps.status.partialReasons, [.dailyUnavailable, .sourceSkipped, .sourceStaleOrUnavailable])
+
         try FileManager.default.removeItem(
             at: directory.appendingPathComponent("v1/devices/device-b/hourly.json")
         )

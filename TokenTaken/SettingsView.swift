@@ -643,7 +643,7 @@ private enum SettingsFormatting {
 
     static func relativeString(for date: Date, relativeTo now: Date = .now, locale: Locale) -> String {
         relativeFormatter.locale = locale
-        return relativeFormatter.localizedString(for: date, relativeTo: now)
+        return relativeFormatter.localizedString(for: min(date, now), relativeTo: now)
     }
 }
 
@@ -1256,7 +1256,7 @@ private struct SourcesSettingsTab: View {
                             } content: {
                                 PartialDataHelp(reasons: [.sourceSkipped])
                             }
-                            .accessibilityLabel(Text("Partial"))
+                            .accessibilityLabel(Text("Collection details"))
                         }
                     }
                     Text(verbatim: entry.health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
@@ -1458,7 +1458,7 @@ private extension SourceHealth.State {
     var ledgerTitle: LocalizedStringKey {
         switch self {
         case .ok: "Normal"
-        case .stale: "Data stale"
+        case .stale: "Pending refresh"
         case .unavailable: "Temporarily unavailable"
         case .failed: "Read failed"
         case .notInstalled: "Not installed"
@@ -1469,9 +1469,9 @@ private extension SourceHealth.State {
         switch self {
         case .ok:
             Palette.healthOK
-        case .stale, .unavailable:
+        case .unavailable:
             Palette.healthWarn
-        case .notInstalled:
+        case .stale, .notInstalled:
             Palette.ink3
         case .failed:
             Palette.healthFailed
@@ -1482,9 +1482,9 @@ private extension SourceHealth.State {
         switch self {
         case .ok:
             Palette.healthOK
-        case .stale, .unavailable:
+        case .unavailable:
             Palette.healthWarn
-        case .notInstalled:
+        case .stale, .notInstalled:
             Palette.ink3
         case .failed:
             dotColor
@@ -2101,7 +2101,7 @@ private struct SyncSettingsTab: View {
 
     private func remoteRow(_ device: RemoteDeviceStatus, now: Date) -> some View {
         let isAccount = model.deviceKind(for: device.deviceID) == .account
-        let state = device.effectiveState(now: now)
+        let state = device.presentationState(now: now)
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -2114,15 +2114,21 @@ private struct SyncSettingsTab: View {
                     }
                 }
                 if let lastWrite = device.lastWrite {
-                    let relative = SettingsFormatting.relativeString(
-                        for: lastWrite,
-                        relativeTo: now,
-                        locale: settings.language.locale ?? locale
-                    )
-                    Text("Last synced \(relative)")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .monospacedDigit()
+                    Group {
+                        if now.timeIntervalSince(lastWrite) < 60 {
+                            Text("Last synced just now")
+                        } else {
+                            let relative = SettingsFormatting.relativeString(
+                                for: lastWrite,
+                                relativeTo: now,
+                                locale: settings.language.locale ?? locale
+                            )
+                            Text("Last synced \(relative)")
+                        }
+                    }
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .monospacedDigit()
                 }
             }
             Spacer(minLength: 12)
@@ -2130,7 +2136,7 @@ private struct SyncSettingsTab: View {
         }
         .padding(.vertical, 10)
         .frame(minHeight: 48)
-        .accessibilityElement(children: state == .partial ? .contain : .combine)
+        .accessibilityElement(children: state == .partial || state == .stale ? .contain : .combine)
     }
 
     @ViewBuilder
@@ -2253,38 +2259,39 @@ private struct RemoteStatusLabel: View {
     let state: RemoteDeviceStatus.State
     let reasons: Set<RemoteDeviceStatus.PartialReason>
 
-    private var title: LocalizedStringKey {
-        switch state {
-        case .ok: "Synced"
-        case .stale: "Stale"
-        case .partial: "Partial"
-        case .unavailable: "Unavailable"
-        }
-    }
-
-    private var symbol: String {
-        switch state {
-        case .ok: "checkmark.circle.fill"
-        case .stale: "clock.fill"
-        case .partial: "info.circle"
-        case .unavailable: "xmark.circle.fill"
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .ok: Palette.healthOK
-        case .stale: Palette.healthWarn
-        case .partial: Palette.ink3
-        case .unavailable: Palette.healthFailed
-        }
-    }
-
     var body: some View {
-        if state == .partial {
+        switch state {
+        case .ok:
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text("Synced")
+            }
+            .font(ThemeFont.make(11, weight: .semibold))
+            .foregroundStyle(Palette.healthOK)
+            .accessibilityElement(children: .combine)
+        case .stale:
+            DataHoverPopover(width: 280) {
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 10.5))
+                        .accessibilityHidden(true)
+                    Text("Synced")
+                }
+                .font(ThemeFont.make(11, weight: .regular))
+                .foregroundStyle(Palette.ink3)
+                .contentShape(Rectangle())
+            } content: {
+                DeviceSyncAgeHelp()
+            }
+            .accessibilityLabel(Text("Synced"))
+        case .partial:
+            let hasOnlyMinorGaps = !reasons.isEmpty && reasons.subtracting([.hourlyUnavailable, .sourceSkipped]).isEmpty
+            let labelKey: LocalizedStringKey = hasOnlyMinorGaps ? "Synced" : "Partially synced"
             DataHoverPopover(width: 280) {
                 HStack(spacing: 4) {
-                    Text("Partial")
+                    Text(labelKey)
                     Image(systemName: "info.circle")
                         .font(.system(size: 10.5))
                         .accessibilityHidden(true)
@@ -2295,16 +2302,16 @@ private struct RemoteStatusLabel: View {
             } content: {
                 PartialDataHelp(reasons: reasons)
             }
-            .accessibilityLabel(Text("Partial"))
-        } else {
+            .accessibilityLabel(Text(labelKey))
+        case .unavailable:
             HStack(spacing: 5) {
-                Image(systemName: symbol)
+                Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 10.5, weight: .semibold))
                     .accessibilityHidden(true)
-                Text(title)
+                Text("Unavailable")
             }
-            .font(ThemeFont.make(11, weight: state == .ok || state == .unavailable ? .semibold : .medium))
-            .foregroundStyle(color)
+            .font(ThemeFont.make(11, weight: .semibold))
+            .foregroundStyle(Palette.healthFailed)
             .accessibilityElement(children: .combine)
         }
     }

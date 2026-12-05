@@ -405,6 +405,22 @@
         }
       }
     },
+    "%lld Macs partially synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Macs partially synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台 Mac 未完全同步"
+          }
+        }
+      }
+    },
     "%lld Macs synced" : {
       "localizations" : {
         "en" : {
@@ -445,6 +461,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 台 Mac 数据不可用"
+          }
+        }
+      }
+    },
+    "%lld harnesses pending refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld harnesses pending refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个工具待刷新"
           }
         }
       }
@@ -597,6 +629,22 @@
         }
       }
     },
+    "1 Mac partially synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Mac partially synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 台 Mac 未完全同步"
+          }
+        }
+      }
+    },
     "1 Mac unavailable" : {
       "localizations" : {
         "en" : {
@@ -609,6 +657,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 台 Mac 数据不可用"
+          }
+        }
+      }
+    },
+    "1 harness pending refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 harness pending refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个工具待刷新"
           }
         }
       }
@@ -751,6 +815,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "账号工具"
+          }
+        }
+      }
+    },
+    "Account usage files are still syncing or couldn't be read, so that account's history isn't included yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account usage files are still syncing or couldn't be read, so that account's history isn't included yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号用量文件仍在同步或暂时无法读取，暂未计入该账号历史。"
           }
         }
       }
@@ -929,6 +1009,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部 · %@ 起"
+          }
+        }
+      }
+    },
+    "All usage up to the last sync is included." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All usage up to the last sync is included."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截至上次同步的用量均已计入。"
+          }
+        }
+      }
+    },
+    "All usage up to the last sync is included; newer activity syncs automatically when Token Taken next runs on that Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All usage up to the last sync is included; newer activity syncs automatically when Token Taken next runs on that Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截至上次同步的用量均已计入；该 Mac 下次运行 Token Taken 时会自动同步最新记录。"
           }
         }
       }
@@ -1483,6 +1595,22 @@
         }
       }
     },
+    "Collection details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采集说明"
+          }
+        }
+      }
+    },
     "Collection engine not found" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1969,6 +2097,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该 Mac 的按天历史分片尚未下载完成或暂时无法读取，当前仅显示最近的小时数据。"
+          }
+        }
+      }
+    },
+    "Daily history files for this Mac are still syncing or couldn't be read; recent hourly usage is shown." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily history files for this Mac are still syncing or couldn't be read; recent hourly usage is shown."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 Mac 的按天历史文件仍在同步或暂时无法读取，当前先显示最近的小时用量。"
           }
         }
       }
@@ -2902,6 +3046,22 @@
         }
       }
     },
+    "Last synced just now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last synced just now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚同步"
+          }
+        }
+      }
+    },
     "Last updated" : {
       "localizations" : {
         "en" : {
@@ -3298,6 +3458,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "换一句题记"
+          }
+        }
+      }
+    },
+    "Newer activity syncs automatically the next time Token Taken runs on that Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newer activity syncs automatically the next time Token Taken runs on that Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 Mac 下次运行 Token Taken 时会自动同步最新记录。"
           }
         }
       }
@@ -3968,6 +4144,22 @@
         }
       }
     },
+    "Partially synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partially synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未完全同步"
+          }
+        }
+      }
+    },
     "Paste Sync Key" : {
       "localizations" : {
         "en" : {
@@ -4044,6 +4236,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "峰值 · %@"
+          }
+        }
+      }
+    },
+    "Pending refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待刷新"
           }
         }
       }
@@ -5180,6 +5388,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已同步"
+          }
+        }
+      }
+    },
+    "Synced earlier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced earlier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此前已同步"
           }
         }
       }
@@ -6784,6 +7008,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不用看天吃饭，屏幕前也能长出一片好庄稼。"
+          }
+        }
+      }
+    },
+    "sync unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sync unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步不可用"
           }
         }
       }

@@ -383,12 +383,17 @@ public enum ICloudSync {
             else if !dailyAvailable || !hourlyAvailable || sourcePartial || pendingAccountFiles { state = .partial }
             else { state = .ok }
             var partialReasons: Set<RemoteDeviceStatus.PartialReason> = []
-            if state == .partial {
+            if state == .partial || state == .stale {
                 if !dailyAvailable { partialReasons.insert(.dailyUnavailable) }
                 if !hourlyAvailable { partialReasons.insert(.hourlyUnavailable) }
                 if pendingAccountFiles { partialReasons.insert(.accountPending) }
                 if hasSourceSkipped { partialReasons.insert(.sourceSkipped) }
-                if hasSourceStaleOrUnavailable { partialReasons.insert(.sourceStaleOrUnavailable) }
+                let staleSourceIssue = state == .stale
+                    ? installedSources.contains {
+                        $0.state != .ok || ($0.lastSuccess.map { metadata.lastWriteUTC.timeIntervalSince($0) > 86_400 } ?? true)
+                    }
+                    : hasSourceStaleOrUnavailable
+                if staleSourceIssue { partialReasons.insert(.sourceStaleOrUnavailable) }
             }
             return RemoteDeviceSnapshot(device: device, daily: daily, hourly: hourly,
                 status: RemoteDeviceStatus(
