@@ -6,12 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 
 - Added cumulative **Stable**, **Preview**, and **Beta** in-place update channels on the single `io.github.elijah7x.TokenTaken` bundle, with a local-only **Update channel** picker and inline no-downgrade guidance in **Settings › About**, SemVer prerelease ordering (`-beta.N < -preview.N < stable`) over the Stable-only `updates.json` feed and GitHub Releases (`per_page=50`), automatic cancellation of ineligible staged or in-progress updates on channel switches, and `TokenTakenReleaseVersion` build and release packaging support in `project.yml`, `TokenTaken/Info.plist`, and `scripts/release.sh` ([ADR-0026](docs/decisions/0026-update-channels.md)).
 
 ### Changed
 
+- Replaced amber **Stale** sync indicators with calm relative sync times across the macOS sidebar, **Settings › Sync**, and iOS coverage list, kept period-absent older Macs visible neutrally without raising status issues, preserved structured `partialReasons` on stale iCloud and S3 snapshots, softened minor partial-sync gaps into transport-neutral popovers, and renamed local stale harness labels to **Pending refresh** ([ADR-0025](docs/decisions/0025-calm-sync-age-presentation.md)).
 - Replaced the default application icon with the azure A1 coin (晴空同釉) from the `icon-v19` exploration, aligning it with the Tivano family glaze: the full 1024 px render feeds the 1024, 512, 256, and 128 px slots and a separately tuned small render feeds the 64, 32, and 16 px slots, while the runtime Dock icon selector, the bundled Field icon, the menu bar glyph, and the iOS icon are unchanged ([ADR-0023](docs/decisions/0023-azure-twin-default-icon.md)).
 
 ### Removed
