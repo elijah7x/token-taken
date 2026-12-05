@@ -43,13 +43,12 @@ struct SourceIcon: View {
 
     var body: some View {
         if let assetName {
-            let useTemplate = ThemeRuntime.isCosmos || usesAdaptiveTemplate
             Image(assetName)
-                .renderingMode(useTemplate ? .template : .original)
+                .renderingMode(usesAdaptiveTemplate ? .template : .original)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .foregroundStyle(useTemplate ? Palette.ink2 : Color.primary)
+                .foregroundStyle(usesAdaptiveTemplate ? Palette.ink2 : Color.primary)
                 .accessibilityHidden(true)
         } else {
             SourceMonogramBadge(sourceID: sourceID, name: name, size: size)

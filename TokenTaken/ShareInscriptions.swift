@@ -24,7 +24,7 @@ enum ShareInscriptions {
         switch theme {
         case .field:
             keys = fieldKeys
-        case .liquidGlass, .cosmos:
+        case .liquidGlass:
             return nil
         }
         let candidates = keys.map { key in

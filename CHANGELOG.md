@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Replaced the default application icon with the azure A1 coin (晴空同釉) from the `icon-v19` exploration, aligning it with the Tivano family glaze: the full 1024 px render feeds the 1024, 512, 256, and 128 px slots and a separately tuned small render feeds the 64, 32, and 16 px slots, while the runtime Dock icon selector, the bundled Field and Cosmos icons, the menu bar glyph, and the iOS icon are unchanged ([ADR-0023](docs/decisions/0023-azure-twin-default-icon.md)).
+- Replaced the default application icon with the azure A1 coin (晴空同釉) from the `icon-v19` exploration, aligning it with the Tivano family glaze: the full 1024 px render feeds the 1024, 512, 256, and 128 px slots and a separately tuned small render feeds the 64, 32, and 16 px slots, while the runtime Dock icon selector, the bundled Field icon, the menu bar glyph, and the iOS icon are unchanged ([ADR-0023](docs/decisions/0023-azure-twin-default-icon.md)).
+
+### Removed
+
+- Retired and removed the Cosmos (`cosmos` / 宇宙) black-hole theme, its Metal ray marcher, `CosmosAppIcon.icns`, menu bar glyph, share card presentation, and dark-only appearance exception; stored Cosmos theme and App Icon preferences automatically fall back and normalize to Liquid Glass with the user's saved appearance preference restored ([ADR-0024](docs/decisions/0024-retire-cosmos-theme.md)).
 
 ### Fixed
 

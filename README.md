@@ -10,7 +10,7 @@ Before building Token Taken, I tried several other usage trackers, only to run i
 
 ## What it does
 
-- **Native macOS dashboard & menu bar** — Day, week (Monday start), month, year, and all-time totals broken down by harness and model across Liquid Glass, Field, and Cosmos themes with selectable live App Icons (Liquid Glass, Field, Cosmos, or Match theme), plus a minimal menu bar extra for today's total.
+- **Native macOS dashboard & menu bar** — Day, week (Monday start), month, year, and all-time totals broken down by harness and model across Liquid Glass and Field themes with selectable live App Icons (Liquid Glass, Field, or Match theme), plus a minimal menu bar extra for today's total.
 - **Broad agent coverage** — Collects locally from Claude Code, Codex, Zcode, OpenCode, Kimi Code, Gemini CLI, pi, oh-my-pi, Factory Droid, Grok, Devin, Antigravity, MiniMax Code, DeepSeek Harness, DeepSeek CLI, and fx, with opt-in Cursor account collection.
 - **Built-in share cards** — Renders PNG cards (copy, save, or share) scoped to your overall usage, a single harness, or a single model, with optional composition, rank, and cost estimates.
 - **Multi-Mac & iPhone companion** — Opt-in sync merges usage across Macs via either iCloud Drive (same Apple ID) or S3-compatible object storage (Cloudflare R2, Aliyun OSS, Tencent COS, Backblaze B2, or custom S3—mutually exclusive with iCloud Drive) and feeds the display-only iOS 26 companion app (`TokenTakenMobile`, with its own shareable Liquid Glass card) via iCloud or `ttsync1:` Sync Key / QR code pairing across different Apple IDs.

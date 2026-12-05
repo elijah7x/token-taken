@@ -154,8 +154,6 @@ struct MainWindowView: View {
         switch settings.theme {
         case .field:
             FieldPalette.paper
-        case .cosmos:
-            CosmosPalette.background
         case .liquidGlass:
             Palette.solid
         }
@@ -234,7 +232,7 @@ struct MainWindowView: View {
 
     private func nonFieldHeroHeight(for viewportHeight: CGFloat) -> CGFloat {
         max(
-            settings.theme == .cosmos ? 280 : 220,
+            220,
             floor(
                 viewportHeight
                     - (switchRowHeight > 0 ? switchRowHeight : 52)
@@ -304,12 +302,7 @@ struct MainWindowView: View {
                         let currentExpanded = isBreakdownOverflowExpanded
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
-                                if settings.theme == .cosmos {
-                                    CosmosSceneView(summary: model.summary, dimension: dimension, highlight: $highlight)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: heroHeight)
-                                        .clipped()
-                                } else if settings.theme == .liquidGlass && settings.liquidView == .lens {
+                                if settings.liquidView == .lens {
                                     LensView(
                                         buckets: model.lensBuckets,
                                         dimension: dimension,
@@ -374,14 +367,6 @@ private struct DimensionSwitchRow: View {
         HStack(spacing: 12) {
             Group {
                 switch ThemeKind.current {
-                case .cosmos:
-                    let shape = RadiusRole.control.shape
-                    HStack(spacing: 0) {
-                        segment(.sources, label: "Harnesses")
-                        segment(.models, label: "Models")
-                    }
-                    .background { shape.fill(CosmosPalette.background) }
-                    .overlay { shape.strokeBorder(CosmosPalette.controlRule, lineWidth: ThemeChrome.ruleWidth) }
                 case .field:
                     HStack(spacing: 12) {
                         segment(.sources, label: "Harnesses")
@@ -505,12 +490,6 @@ private struct DimensionSegmentSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         switch ThemeKind.current {
-        case .cosmos:
-            let shape = RadiusRole.control.shape
-            content
-                .frame(minHeight: 28)
-                .background { shape.fill(isSelected ? CosmosPalette.selection : .clear) }
-                .contentShape(shape)
         case .field:
             content
                 .background { Capsule().fill(FieldPalette.panel.opacity(isHovered || isPressed ? (isPressed ? 0.95 : 0.7) : 0)) }
@@ -904,12 +883,6 @@ private struct RoundGlassControlSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         switch ThemeKind.current {
-        case .cosmos:
-            let shape = RadiusRole.control.shape
-            content
-                .background { shape.fill(CosmosPalette.background) }
-                .overlay { shape.strokeBorder(CosmosPalette.controlRule, lineWidth: ThemeChrome.ruleWidth) }
-                .contentShape(shape)
         case .field:
             let opacity = isHovered || isPressed ? (isPressed ? 0.95 : 0.7) : 0
             if isCapsule {
@@ -1012,20 +985,7 @@ private struct CollectingVesselGlyph: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if ThemeRuntime.isCosmos {
-            ZStack {
-                Rectangle().fill(CosmosPalette.background)
-                Circle()
-                    .stroke(CosmosPalette.ink2, lineWidth: 1)
-                    .frame(width: 20, height: 20)
-                Ellipse()
-                    .stroke(CosmosPalette.accent, lineWidth: 1)
-                    .frame(width: 40, height: 12)
-                    .rotationEffect(.degrees(-12))
-            }
-            .padding(4)
-            .overlay(Rectangle().strokeBorder(CosmosPalette.controlRule, lineWidth: 1))
-        } else if ThemeRuntime.isField {
+        if ThemeRuntime.isField {
             fieldBody
         } else {
             liquidBody
@@ -1196,8 +1156,8 @@ private struct DashboardEmptyStateCard: View {
             }
         }
         return (
-            ThemeKind.current == .cosmos ? "circle.circle" : (ThemeKind.current == .field ? "leaf" : "drop"),
-            ThemeKind.current == .cosmos ? Palette.roleAccent : (ThemeKind.current == .field ? FieldPalette.hedge : Palette.ink2),
+            ThemeKind.current == .field ? "leaf" : "drop",
+            ThemeKind.current == .field ? FieldPalette.hedge : Palette.ink2,
             "No usage collected yet",
             Text("Token Taken reads supported agent logs on this Mac. Use Scan now in Settings › Harnesses, or turn on iCloud sync to view usage from other Macs.")
         )

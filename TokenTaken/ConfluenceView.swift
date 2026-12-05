@@ -37,7 +37,7 @@ struct ConfluenceView: View {
 
     var body: some View {
         let isLiquidGlass = settings.map { $0.theme == .liquidGlass }
-            ?? (!ThemeRuntime.isField && !ThemeRuntime.isCosmos)
+            ?? !ThemeRuntime.isField
         let vesselBodyStyle: LiquidGlassVessel.BodyStyle = isLiquidGlass ? .prismatic : .solid
         let increasedContrast = contrast == .increased
 

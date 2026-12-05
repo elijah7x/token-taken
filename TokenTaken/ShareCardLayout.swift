@@ -139,8 +139,6 @@ struct ShareCardSkin<Visual: View> {
     let categoryColors: [TokenCategory: Color]
     let uncategorizedColor: Color
     let cornerRadius: CGFloat
-    let showsSeriesSwatches: Bool
-    let fullBleedVisual: Bool
     let usesLiquidAtmosphere: Bool
     let visual: @MainActor () -> Visual
 
@@ -158,8 +156,6 @@ struct ShareCardSkin<Visual: View> {
         categoryColors: [TokenCategory: Color],
         uncategorizedColor: Color,
         cornerRadius: CGFloat,
-        showsSeriesSwatches: Bool = true,
-        fullBleedVisual: Bool = false,
         usesLiquidAtmosphere: Bool = false,
         @ViewBuilder visual: @escaping @MainActor () -> Visual
     ) {
@@ -176,8 +172,6 @@ struct ShareCardSkin<Visual: View> {
         self.categoryColors = categoryColors
         self.uncategorizedColor = uncategorizedColor
         self.cornerRadius = cornerRadius
-        self.showsSeriesSwatches = showsSeriesSwatches
-        self.fullBleedVisual = fullBleedVisual
         self.usesLiquidAtmosphere = usesLiquidAtmosphere
         self.visual = visual
     }
@@ -237,7 +231,7 @@ struct ShareCardLayout<Visual: View>: View {
         return ShareInscriptions.automaticFootnote(
             period: data.summary.period,
             start: data.summary.start,
-            rankedItems: data.cosmosSceneSummary.bySource,
+            rankedItems: data.resolvedScopedSummary.bySource,
             locale: locale
         )
     }
@@ -341,7 +335,7 @@ struct ShareCardLayout<Visual: View>: View {
 
             Text(verbatim: "Token Taken")
                 .font(ThemeFont.make(type.headerBrand, weight: .medium))
-                .tracking(skin.theme == .cosmos ? 0 : -0.3)
+                .tracking(-0.3)
                 .foregroundStyle(skin.ink3)
                 .lineLimit(1)
                 .minimumScaleFactor(ShareCardMetrics.safeScaleFactor(for: type.headerBrand, preferred: 0.80))
@@ -361,7 +355,7 @@ struct ShareCardLayout<Visual: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(verbatim: TokenFormat.short(data.counts.total))
                 .font(ThemeFont.make(type.heroNumber, weight: .bold, numeric: true))
-                .tracking(skin.theme == .cosmos ? 0 : -3.5)
+                .tracking(-3.5)
                 .foregroundStyle(skin.ink1)
                 .lineLimit(1)
                 .minimumScaleFactor(ShareCardMetrics.safeScaleFactor(for: type.heroNumber, preferred: 0.60))
@@ -466,18 +460,18 @@ struct ShareCardLayout<Visual: View>: View {
             }
 
         case .source(_, let name):
-            scopedContextLine(name: name, isModel: false)
+            scopedContextLine(name: name)
 
         case .model(let id, let name):
-            scopedContextLine(name: name.isEmpty ? id : name, isModel: true)
+            scopedContextLine(name: name.isEmpty ? id : name)
         }
     }
 
-    private func scopedContextLine(name: String, isModel: Bool) -> some View {
+    private func scopedContextLine(name: String) -> some View {
         let shareText = data.scopedShareDescription(locale: locale)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(verbatim: name)
-                .font(ThemeFont.make(type.l2, weight: .semibold, numeric: isModel && skin.theme == .cosmos))
+                .font(ThemeFont.make(type.l2, weight: .semibold))
                 .foregroundStyle(skin.ink1)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -575,7 +569,7 @@ struct ShareCardLayout<Visual: View>: View {
                     .accessibilityHidden(true)
 
                 Text(verbatim: item.name)
-                    .font(ThemeFont.make(type.top3Name, weight: .medium, numeric: detailDimension == .models && skin.theme == .cosmos))
+                    .font(ThemeFont.make(type.top3Name, weight: .medium))
                     .foregroundStyle(skin.ink2)
                     .lineLimit(1)
                     .truncationMode(detailDimension == .models ? .middle : .tail)

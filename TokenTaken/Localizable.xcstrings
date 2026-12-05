@@ -129,22 +129,6 @@
         }
       }
     },
-    "%@ of this period · approximately %@ tokens per hour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of this period · approximately %@ tokens per hour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "占本期 %@ · 平均每小时 ≈ %@ Token"
-          }
-        }
-      }
-    },
     "%@ of this week" : {
       "localizations" : {
         "en" : {
@@ -231,22 +215,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ Token，占总量 %@"
-          }
-        }
-      }
-    },
-    "%@ tokens, %@ of total, approximately %@ tokens per hour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ tokens, %@ of total, approximately %@ tokens per hour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Token，占 %@，平均每小时约 %@ Token"
           }
         }
       }
@@ -569,22 +537,6 @@
         }
       }
     },
-    "%lld more · %@ tokens" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld more · %@ tokens"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其余 %lld 个 · %@ Token"
-          }
-        }
-      }
-    },
     "%lld tools" : {
       "localizations" : {
         "en" : {
@@ -693,32 +645,6 @@
         }
       }
     },
-    "A black hole bends starlight and particle flow; five token categories form the disk and up to six bodies share the same occluded light paths." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A black hole bends starlight and particle flow; five token categories form the disk and up to six bodies share the same occluded light paths."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "黑洞弯折星光与粒子流；五类 Token 组成吸积盘，至多六颗天体在同一弯曲光路中受遮挡。"
-          }
-        }
-      }
-    },
-    "A black hole bends starlight and particle flow; six token categories form the disk and up to six bodies share the same occluded light paths." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "黑洞弯折星光与粒子流；六类 Token 组成吸积盘，至多六颗天体在同一弯曲光路中受遮挡。"
-          }
-        }
-      }
-    },
     "A file named token-taken already exists in the chosen folder." : {
       "localizations" : {
         "zh-Hans" : {
@@ -761,22 +687,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关于"
-          }
-        }
-      }
-    },
-    "About %@ per hour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About %@ per hour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平均每小时 ≈ %@"
           }
         }
       }
@@ -1817,38 +1727,6 @@
         }
       }
     },
-    "Cosmos" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cosmos"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宇宙"
-          }
-        }
-      }
-    },
-    "Cosmos is dark only." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cosmos is dark only."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宇宙主题仅有深色外观。"
-          }
-        }
-      }
-    },
     "Cost estimate" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2217,22 +2095,6 @@
         }
       }
     },
-    "Disk flow ∝ tokens per hour (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disk flow ∝ tokens per hour (%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "盘面流速 ∝ 本期每小时 Token（%@）"
-          }
-        }
-      }
-    },
     "Dismiss" : {
       "localizations" : {
         "en" : {
@@ -2434,22 +2296,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请填写所有必填的 S3 字段。"
-          }
-        }
-      }
-    },
-    "Five token categories" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Five token categories"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "五类 Token 图例"
           }
         }
       }
@@ -5422,22 +5268,6 @@
         }
       }
     },
-    "The cosmos scene cannot be drawn on this Mac." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The cosmos scene cannot be drawn on this Mac."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 无法绘制宇宙场景。"
-          }
-        }
-      }
-    },
     "The custom collection engine path is invalid or not executable. Fix or clear the override, or turn on iCloud sync to view usage from other Macs." : {
       "localizations" : {
         "zh-Hans" : {
@@ -5872,16 +5702,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token Taken 会读取此 Mac 上支持的代理日志。在“设置 › 工具”中使用“立即扫描”，或开启 iCloud 同步以查看其他 Mac 的用量。"
-          }
-        }
-      }
-    },
-    "Token categories" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Token 分类"
           }
         }
       }

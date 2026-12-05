@@ -7,7 +7,7 @@ import TokenTakenKit
 struct SyntheticLaunchOptions {
     static let current: SyntheticLaunchOptions? = {
         let arguments = Set(CommandLine.arguments)
-        let flags = ["-synthetic", "-synthetic-partial", "-synthetic-lens", "-synthetic-dark", "-synthetic-zh", "-synthetic-field", "-synthetic-cosmos", "-synthetic-settings"]
+        let flags = ["-synthetic", "-synthetic-partial", "-synthetic-lens", "-synthetic-dark", "-synthetic-zh", "-synthetic-field", "-synthetic-settings"]
         guard flags.contains(where: arguments.contains) else { return nil }
         return SyntheticLaunchOptions(
             partial: arguments.contains("-synthetic-partial"),
@@ -15,7 +15,6 @@ struct SyntheticLaunchOptions {
             dark: arguments.contains("-synthetic-dark"),
             simplifiedChinese: arguments.contains("-synthetic-zh"),
             field: arguments.contains("-synthetic-field"),
-            cosmos: arguments.contains("-synthetic-cosmos"),
             settings: arguments.contains("-synthetic-settings")
         )
     }()
@@ -25,7 +24,6 @@ struct SyntheticLaunchOptions {
     let dark: Bool
     let simplifiedChinese: Bool
     let field: Bool
-    let cosmos: Bool
     let settings: Bool
 
     var remoteDevices: [RemoteDeviceStatus] {
@@ -59,7 +57,7 @@ struct SyntheticLaunchOptions {
         }
         defaults.removePersistentDomain(forName: suiteName)
         defaults.setPersistentDomain([
-            "theme": cosmos ? AppTheme.cosmos.rawValue : (field ? AppTheme.field.rawValue : AppTheme.liquidGlass.rawValue),
+            "theme": field ? AppTheme.field.rawValue : AppTheme.liquidGlass.rawValue,
             "appIconChoice": AppIconChoice.liquidGlass.rawValue,
             "liquidView": lens ? LiquidView.lens.rawValue : LiquidView.confluence.rawValue,
             "appearance": dark ? AppAppearance.dark.rawValue : AppAppearance.light.rawValue,
@@ -165,13 +163,8 @@ struct TokenTakenApp: App {
                 Text(TokenFormat.short(model.todaySummary.total.total))
                     .font(ThemeFont.make(12, weight: .medium, numeric: true))
             } icon: {
-                if settings.theme == .cosmos {
-                    Image(nsImage: CosmosMenuBarGlyph.templateImage)
-                        .accessibilityHidden(true)
-                } else {
-                    Image("MenuBarGlyph")
-                        .accessibilityHidden(true)
-                }
+                Image("MenuBarGlyph")
+                    .accessibilityHidden(true)
             }
             .id(settings.formatRevision)
             .labelStyle(.titleAndIcon)
@@ -191,7 +184,6 @@ struct TokenTakenApp: App {
                 .environment(router)
                 .environment(\.locale, locale)
                 .fontDesign(settings.theme == .field ? .serif : nil)
-                .preferredColorScheme(settings.theme == .cosmos ? .dark : nil)
         } else {
             content
                 .environment(settings)
@@ -199,36 +191,7 @@ struct TokenTakenApp: App {
                 .environment(router)
                 .environment(\.locale, locale)
                 .fontDesign(settings.theme == .field ? .serif : nil)
-                .preferredColorScheme(settings.theme == .cosmos ? .dark : nil)
         }
-    }
-}
-
-private struct CosmosMenuBarGlyph: View {
-    @MainActor
-    static let templateImage: NSImage = {
-        let renderer = ImageRenderer(
-            content: CosmosMenuBarGlyph()
-                .environment(\.colorScheme, .light)
-        )
-        renderer.scale = 2
-        let image = renderer.nsImage ?? NSImage(size: NSSize(width: 18, height: 18))
-        image.isTemplate = true
-        return image
-    }()
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(.primary, lineWidth: 1)
-                .frame(width: 7, height: 7)
-            Ellipse()
-                .stroke(.primary, lineWidth: 1)
-                .frame(width: 17, height: 6)
-                .rotationEffect(.degrees(-12))
-        }
-        .frame(width: 18, height: 18)
-        .accessibilityHidden(true)
     }
 }
 

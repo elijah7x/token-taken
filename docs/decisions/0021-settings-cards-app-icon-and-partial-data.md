@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-02)
+Accepted (2026-12-02); superseded in part by [ADR-0024](0024-retire-cosmos-theme.md) (Cosmos removed from the App Icon selector and theme appearances)
 
 ## Context
 

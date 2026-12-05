@@ -144,7 +144,7 @@ private struct DataHoverPopoverSurface: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         switch ThemeKind.current {
-        case .field, .cosmos:
+        case .field:
             content.presentationBackground(Palette.cardSurface)
         case .liquidGlass:
             content

@@ -49,14 +49,6 @@ struct SummaryRail: View {
                 }
                 .padding(.top, 6)
 
-                if ThemeChrome.separatesSectionsWithRules {
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(.vertical, 12)
-                        .accessibilityHidden(true)
-                }
-
                 DataHoverPopover(width: 280) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Group {
@@ -83,7 +75,7 @@ struct SummaryRail: View {
                 } content: {
                     costHelp
                 }
-                .padding(.top, ThemeChrome.separatesSectionsWithRules ? 0 : 10)
+                .padding(.top, 10)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,20 +141,11 @@ struct TrayDevices: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, ThemeChrome.separatesSectionsWithRules ? 8 : 0)
-                .overlay(alignment: .top) {
-                    if ThemeChrome.separatesSectionsWithRules {
-                        Rectangle()
-                            .fill(Palette.hairline)
-                            .frame(height: 1)
-                            .accessibilityHidden(true)
-                    }
-                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: Host.current().localizedName ?? "Mac") + Text(verbatim: ", ") + Text("This Mac"))
                 .accessibilityValue(Text("Summarising…"))
             } else {
-                VStack(alignment: .leading, spacing: ThemeChrome.separatesSectionsWithRules ? 0 : 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(summary.byDevice) { device in
                         deviceBlock(device, now: context.date)
                     }
@@ -208,15 +191,6 @@ struct TrayDevices: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, ThemeChrome.separatesSectionsWithRules ? 8 : 0)
-        .overlay(alignment: .top) {
-            if ThemeChrome.separatesSectionsWithRules {
-                Rectangle()
-                    .fill(Palette.hairline)
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
         .accessibilityElement(children: isPartial ? .contain : .combine)
     }
 
@@ -272,15 +246,6 @@ struct TrayDevices: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, ThemeChrome.separatesSectionsWithRules ? 8 : 0)
-        .overlay(alignment: .top) {
-            if ThemeChrome.separatesSectionsWithRules {
-                Rectangle()
-                    .fill(Palette.hairline)
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
 
         return Group {
             if isRemotePartial {
@@ -460,13 +425,11 @@ private struct CategoryRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if ThemeChrome.showsSeriesSwatches {
-                Circle()
-                    .fill(Palette.color(for: category).opacity(isCollecting ? 0.45 : 1))
-                    .frame(width: 8, height: 8)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                    .accessibilityHidden(true)
-            }
+            Circle()
+                .fill(Palette.color(for: category).opacity(isCollecting ? 0.45 : 1))
+                .frame(width: 8, height: 8)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -486,13 +449,11 @@ private struct CategoryRow: View {
                     }
                 }
 
-                if ThemeChrome.showsSeriesSwatches {
-                    FullWidthProportionBar(
-                        ratio: isCollecting ? 0 : Share.ratio(value, of: total),
-                        color: Palette.color(for: category),
-                        height: 3
-                    )
-                }
+                FullWidthProportionBar(
+                    ratio: isCollecting ? 0 : Share.ratio(value, of: total),
+                    color: Palette.color(for: category),
+                    height: 3
+                )
 
                 if !isCollecting {
                     Text("\(TokenFormat.short(value)) tokens")
@@ -720,18 +681,16 @@ struct BreakdownCard: View {
             if let detailText {
                 VStack(spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if ThemeChrome.showsSeriesSwatches {
-                            if isModel || ThemeKind.current == .field {
-                                Circle()
-                                    .fill(color)
-                                    .frame(width: 8, height: 8)
-                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                    .accessibilityHidden(true)
-                            } else {
-                                SourceIcon(sourceID: item.id, name: item.name, size: 16)
-                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                    .accessibilityHidden(true)
-                            }
+                        if isModel || ThemeKind.current == .field {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 8, height: 8)
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                                .accessibilityHidden(true)
+                        } else {
+                            SourceIcon(sourceID: item.id, name: item.name, size: 16)
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                                .accessibilityHidden(true)
                         }
 
                         Text(verbatim: item.name)
@@ -765,25 +724,23 @@ struct BreakdownCard: View {
                             .fixedSize()
                             .frame(minWidth: 46, alignment: .trailing)
                     }
-                    .padding(.leading, ThemeChrome.showsSeriesSwatches ? (isModel || ThemeKind.current == .field ? 16 : 24) : 0)
+                    .padding(.leading, isModel || ThemeKind.current == .field ? 16 : 24)
                 }
                 .padding(.vertical, 6)
                 .frame(minHeight: 44)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if ThemeChrome.showsSeriesSwatches {
-                            if isModel || ThemeKind.current == .field {
-                                Circle()
-                                    .fill(color)
-                                    .frame(width: 8, height: 8)
-                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                    .accessibilityHidden(true)
-                            } else {
-                                SourceIcon(sourceID: item.id, name: item.name, size: 16)
-                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                    .accessibilityHidden(true)
-                            }
+                        if isModel || ThemeKind.current == .field {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 8, height: 8)
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                                .accessibilityHidden(true)
+                        } else {
+                            SourceIcon(sourceID: item.id, name: item.name, size: 16)
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                                .accessibilityHidden(true)
                         }
 
                         Text(verbatim: item.name)
@@ -927,7 +884,7 @@ struct BreakdownCard: View {
                     .frame(minHeight: 24)
                     .contentShape(Rectangle())
                 }
-                .themedPlainButton()
+                .buttonStyle(.plain)
                 .fixedSize()
             }
             .padding(.top, 4)
@@ -1072,12 +1029,6 @@ struct ModelCacheDetail: View {
         }
         .padding(Self.popoverPadding)
         .frame(width: Self.popoverWidth, alignment: .leading)
-        .overlay {
-            if ThemeChrome.separatesSectionsWithRules {
-                RadiusRole.inner.shape
-                    .strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
-            }
-        }
         .modifier(ThemedPopoverBackground())
     }
 
@@ -1114,7 +1065,7 @@ struct ModelCacheDetail: View {
 private struct ThemedPopoverBackground: ViewModifier {
     func body(content: Content) -> some View {
         switch ThemeKind.current {
-        case .field, .cosmos:
+        case .field:
             content.presentationBackground(Palette.cardSurface)
         case .liquidGlass:
             content

@@ -222,7 +222,6 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
     case automatic = "automatic"
     case liquidGlass = "liquid-glass"
     case field = "field"
-    case cosmos = "cosmos"
 
     var id: String { rawValue }
 
@@ -231,7 +230,6 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
         case .automatic: "Match theme"
         case .liquidGlass: "Liquid Glass"
         case .field: "Field"
-        case .cosmos: "Cosmos"
         }
     }
 
@@ -240,12 +238,11 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
         case .automatic: current
         case .liquidGlass: .liquidGlass
         case .field: .field
-        case .cosmos: .cosmos
         }
     }
 }
 
-/// Manages the runtime Dock/application icon choice while keeping bundled Field and Cosmos artwork
+/// Manages the runtime Dock/application icon choice while keeping bundled Field artwork
 /// available for previews and share cards. Never writes a custom icon onto the app bundle in Finder;
 /// removes legacy custom Finder icons once.
 @MainActor
@@ -255,7 +252,6 @@ enum ThemeAppIcon {
         ?? NSImage(named: NSImage.applicationIconName)
         ?? NSApplication.shared.applicationIconImage
     private static let fieldImage = bundledIcon("FieldAppIcon")
-    private static let cosmosImage = bundledIcon("CosmosAppIcon")
     private static let legacyIconCleanupKey = "legacyThemeAppIconCleanupComplete"
     private static var cleanupAttempted = false
     private static var lastAppliedTheme: AppTheme?
@@ -267,7 +263,6 @@ enum ThemeAppIcon {
     static func image(for theme: AppTheme) -> NSImage? {
         switch theme {
         case .field: fieldImage
-        case .cosmos: cosmosImage
         case .liquidGlass: nil
         }
     }
@@ -275,7 +270,6 @@ enum ThemeAppIcon {
     static func previewImage(for choice: AppIconChoice, theme: AppTheme) -> NSImage {
         switch choice.resolvedTheme(for: theme) {
         case .field: fieldImage ?? defaultImage
-        case .cosmos: cosmosImage ?? defaultImage
         case .liquidGlass: defaultImage
         }
     }
@@ -303,7 +297,7 @@ enum ThemeAppIcon {
         apply(choice: .liquidGlass, theme: theme, defaults: defaults)
     }
 
-    /// Removes only a recognized legacy Field or Cosmos icon. Other custom icons belong to the user and stay intact.
+    /// Removes only a recognized legacy Field icon. Other custom icons belong to the user and stay intact.
     private static func removeLegacyFinderIconIfNeeded(defaults: UserDefaults) {
         guard !cleanupAttempted, !defaults.bool(forKey: legacyIconCleanupKey) else { return }
         cleanupAttempted = true
@@ -322,7 +316,7 @@ enum ThemeAppIcon {
     private static func legacyThemeIconStatus(at path: String) -> Bool? {
         let currentData = normalizedIconData(NSWorkspace.shared.icon(forFile: path))
         guard let currentData else { return nil }
-        for image in [fieldImage, cosmosImage] {
+        for image in [fieldImage] {
             guard let legacyData = normalizedIconData(image) else { return nil }
             if legacyData == currentData { return true }
         }

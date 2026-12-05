@@ -6,7 +6,6 @@ import TokenTakenKit
 /// `AppSettings` keeps it in step with `theme` and bumps `formatRevision` so every scene rebuilds on a change.
 enum ThemeRuntime {
     nonisolated(unsafe) static var isField = false
-    nonisolated(unsafe) static var isCosmos = false
 }
 
 /// Bare text control with a paper wash only while hovered or pressed.
@@ -60,42 +59,6 @@ struct FieldPlainButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .environment(\.fieldControlPressed, configuration.isPressed)
-    }
-}
-
-struct CosmosButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            let shape = RadiusRole.control.shape
-            configuration.label
-                .foregroundStyle(CosmosPalette.ink2)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background {
-                    shape.fill(configuration.isPressed && isEnabled ? CosmosPalette.selection : CosmosPalette.background)
-                }
-                .overlay { shape.stroke(CosmosPalette.controlRule, lineWidth: ThemeChrome.ruleWidth) }
-                .contentShape(shape)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.92 : 1) : 0.45)
-        }
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func themedPlainButton() -> some View {
-        if ThemeRuntime.isCosmos {
-            buttonStyle(CosmosButtonStyle())
-        } else {
-            buttonStyle(.plain)
-        }
     }
 }
 
@@ -154,62 +117,35 @@ extension FieldCrop {
     }
 }
 
-enum PeriodSelectionIndicator {
-    case furrow
-    case bar
-}
-
-extension ThemeChrome {
-    /// Active indicator drawn beneath the selected segment in `ThemedPeriodPicker`.
-    static var periodIndicator: PeriodSelectionIndicator {
-        switch ThemeKind.current {
-        case .field: .furrow
-        case .cosmos, .liquidGlass: .bar
-        }
-    }
-
-    /// Whether the period picker sits in a bordered container with a filled selected segment.
-    /// Field answers no: bare serif titles with only the furrow under the selection.
-    static var framesPeriodPicker: Bool { ThemeKind.current != .field }
-}
-
-/// Shared period picker for non-Liquid Glass themes, driven by `ThemeFont.role(.control)`, `RadiusRole.control`,
-/// and `ThemeChrome.periodIndicator`.
+/// Unframed period picker for Field: bare serif titles with a drawn furrow under the active selection.
 struct ThemedPeriodPicker: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focusedPeriod: Period?
 
-    private var framed: Bool { ThemeChrome.framesPeriodPicker }
-
     var body: some View {
-        let shape = RadiusRole.control.shape
         HStack(spacing: 0) {
-            ForEach(Array(Period.allCases.enumerated()), id: \.element.id) { index, period in
+            ForEach(Period.allCases, id: \.id) { period in
                 let selected = model.period == period
                 Button {
                     model.period = period
                 } label: {
                     Text(period.title)
-                        .font(framed ? ThemeFont.role(.control) : ThemeFont.make(15))
+                        .font(ThemeFont.make(15))
                         // English titles ("Month") must not wrap inside the narrow tray.
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .foregroundStyle(selected ? Palette.ink1 : Palette.ink3)
                         .padding(.horizontal, 2)
-                        .padding(.top, framed ? 0 : 4)
-                        .padding(.bottom, framed ? 0 : 9)
+                        .padding(.top, 4)
+                        .padding(.bottom, 9)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(selected && framed ? Palette.barTrack : .clear)
                         .overlay(alignment: .bottom) {
-                            selectionIndicator
+                            FieldFurrow()
+                                .stroke(Palette.roleAccent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                                .frame(height: 5)
+                                .padding(.horizontal, 6)
+                                .padding(.bottom, 1)
                                 .opacity(selected ? 1 : 0)
-                        }
-                        .overlay(alignment: .leading) {
-                            if ThemeChrome.separatesSectionsWithRules, index > 0 {
-                                Rectangle()
-                                    .fill(Palette.hairline)
-                                    .frame(width: ThemeChrome.ruleWidth)
-                            }
                         }
                         .contentShape(Rectangle())
                 }
@@ -227,28 +163,9 @@ struct ThemedPeriodPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .background { if framed { shape.fill(Palette.traySurface) } }
-        .clipShape(framed ? AnyShape(shape) : AnyShape(Rectangle()))
-        .overlay { if framed { shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth) } }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Usage period"))
-    }
-
-    @ViewBuilder
-    private var selectionIndicator: some View {
-        switch ThemeChrome.periodIndicator {
-        case .furrow:
-            FieldFurrow()
-                .stroke(Palette.roleAccent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                .frame(height: 5)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 1)
-        case .bar:
-            Rectangle()
-                .fill(Palette.roleAccent)
-                .frame(height: 2)
-        }
     }
 
     private func moveSelection(by offset: Int) {

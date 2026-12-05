@@ -39,12 +39,6 @@ struct MenuBarContent: View {
             if settings.theme == .field, !activeSources.isEmpty {
                 // Today's farm, the menu bar's small version of the dashboard field.
                 FieldLandscapeView(items: activeSources, highlight: .constant(nil), interactive: false, compact: true)
-            } else if settings.theme == .cosmos, !activeSources.isEmpty {
-                CosmosSceneView(summary: today, dimension: .sources, highlight: .constant(nil), style: .menuBar)
-                    .aspectRatio(FieldSceneModel.size.width / FieldSceneModel.size.height, contentMode: .fit)
-                    .overlay {
-                        Rectangle().strokeBorder(CosmosPalette.controlRule, lineWidth: 1)
-                    }
             }
 
             topSourcesSection
@@ -189,25 +183,23 @@ struct MenuBarContent: View {
                     .padding(.vertical, 4)
             } else {
                 let topSources = Array(activeSources.prefix(4))
-                VStack(spacing: ThemeChrome.showsSeriesSwatches ? 9 : 0) {
-                    ForEach(Array(topSources.enumerated()), id: \.element.id) { index, source in
-                        sourceRow(source, showBottomRule: index < topSources.count - 1)
+                VStack(spacing: 9) {
+                    ForEach(topSources) { source in
+                        sourceRow(source)
                     }
                 }
             }
         }
     }
 
-    private func sourceRow(_ source: Breakdown, showBottomRule: Bool) -> some View {
+    private func sourceRow(_ source: Breakdown) -> some View {
         let color = Palette.color(forSource: source.id)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if ThemeChrome.showsSeriesSwatches {
-                Circle()
-                    .fill(color)
-                    .frame(width: 7, height: 7)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.0 }
-                    .accessibilityHidden(true)
-            }
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.0 }
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -228,23 +220,13 @@ struct MenuBarContent: View {
                         .frame(minWidth: 42, alignment: .trailing)
                 }
 
-                if ThemeChrome.showsSeriesSwatches {
-                    FullWidthProportionBar(
-                        ratio: Share.ratio(source.counts.total, of: today.total.total),
-                        color: color,
-                        height: 3
-                    )
-                }
+                FullWidthProportionBar(
+                    ratio: Share.ratio(source.counts.total, of: today.total.total),
+                    color: color,
+                    height: 3
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, ThemeChrome.showsSeriesSwatches ? 0 : 4)
-        .overlay(alignment: .bottom) {
-            if !ThemeChrome.showsSeriesSwatches, showBottomRule {
-                Rectangle()
-                    .fill(Palette.hairline)
-                    .frame(height: ThemeChrome.ruleWidth)
-            }
         }
         .monospacedDigit()
         .accessibilityElement(children: .combine)

@@ -6,19 +6,16 @@ import SwiftUI
 // Feature views never branch on the theme. They ask for a *role*: a type role for text, a
 // surface role for a container, a radius role for a shape. Each theme answers every role once,
 // here. A new feature that only uses roles adapts to every theme with no per-theme code.
-// The only theme-owned views are the signature visuals (Confluence/Lens, the Field farm,
-// the Cosmos scene); they sit in a slot that the shared layout reserves.
+// The only theme-owned views are the signature visuals (Confluence/Lens and the Field farm);
+// they sit in a slot that the shared layout reserves.
 
 enum ThemeKind {
     case liquidGlass
     case field
-    case cosmos
 
     /// Mirrors `ThemeRuntime`, which `AppSettings` keeps in step and which forces a full rebuild on change.
     static var current: ThemeKind {
-        if ThemeRuntime.isCosmos { return .cosmos }
-        if ThemeRuntime.isField { return .field }
-        return .liquidGlass
+        ThemeRuntime.isField ? .field : .liquidGlass
     }
 }
 
@@ -76,15 +73,10 @@ enum ThemeFont {
         return make(size ?? spec.size, weight: spec.weight, numeric: spec.numeric)
     }
 
-    /// The theme's face at an explicit size. `numeric` marks figures: tabular digits in Liquid Glass
-    /// and Field, the monospaced face in Cosmos. Prefer `role(_:)`; use this only for scaled layouts.
+    /// The theme's face at an explicit size. `numeric` marks figures with tabular digits.
+    /// Prefer `role(_:)`; use this only for scaled layouts.
     static func make(_ size: CGFloat, weight: Font.Weight = .regular, numeric: Bool = false) -> Font {
         switch ThemeKind.current {
-        case .cosmos:
-            if numeric {
-                return .system(size: size, weight: weight, design: .monospaced)
-            }
-            return .system(size: size, weight: weight)
         case .field:
             // Serif semibold reads heavy; a step lighter keeps headings quiet.
             return FieldFont.serif(size, weight: nsWeight(weight == .semibold ? .medium : weight))
@@ -112,12 +104,11 @@ enum ThemeFont {
 
 // MARK: - Shape and chrome
 
-/// Corner roles. Cosmos is square everywhere; the other themes share one radius ladder.
+/// Corner roles shared across themes.
 enum RadiusRole {
     case tray, card, inner, control, badge
 
     var value: CGFloat {
-        if ThemeKind.current == .cosmos { return 0 }
         switch self {
         case .tray: return Radius.tray
         case .card: return Radius.card
@@ -133,12 +124,8 @@ enum RadiusRole {
 }
 
 enum ThemeChrome {
-    /// Gap between the window edge and the floating tray. Cosmos docks the tray flush.
-    static var trayInset: CGFloat { ThemeKind.current == .cosmos ? 0 : 8 }
-    /// Source and model presentations can show identity swatches; Cosmos uses monochrome ruled rows.
-    static var showsSeriesSwatches: Bool { ThemeKind.current != .cosmos }
+    /// Gap between the window edge and the floating tray.
+    static let trayInset: CGFloat = 8
     /// Hairline width for ruled containers.
     static var ruleWidth: CGFloat { ThemeKind.current == .liquidGlass ? 0.5 : 1 }
-    /// Cosmos separates rail sections with full-width rules; other themes use space alone.
-    static var separatesSectionsWithRules: Bool { ThemeKind.current == .cosmos }
 }

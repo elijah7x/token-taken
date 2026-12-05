@@ -267,9 +267,6 @@ private struct SettingsNavigationButton: View {
 
     private var backgroundFill: Color {
         if isSelected {
-            if ThemeKind.current == .cosmos {
-                return CosmosPalette.selection
-            }
             return Palette.ink1.opacity(contrast == .increased ? 0.18 : 0.12)
         }
         if isHovered {
@@ -306,7 +303,7 @@ private struct SettingsNavigationButton: View {
                 shape.fill(backgroundFill)
             }
             .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: ThemeKind.current == .cosmos ? 0 : 1, style: .continuous)
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
                     .fill(Palette.ink1.opacity(tickOpacity))
                     .frame(width: 8, height: 2)
                     .scaleEffect(x: tickScale, y: 1, anchor: .leading)
@@ -700,28 +697,21 @@ private struct GeneralSettingsTab: View {
                                 Text("Liquid Glass")
                             case .field:
                                 Text("Field")
-                            case .cosmos:
-                                Text("Cosmos")
                             }
                         } options: {
                             Text("Liquid Glass").tag(AppTheme.liquidGlass)
                             Text("Field").tag(AppTheme.field)
-                            Text("Cosmos").tag(AppTheme.cosmos)
                         }
                     }
 
-                    SettingsControlRow(
-                        title: "Light or dark",
-                        help: settings.theme == .cosmos ? LocalizedStringKey("Cosmos is dark only.") : nil
-                    ) {
+                    SettingsControlRow(title: "Light or dark") {
                         GlassMenuPicker("Light or dark", selection: $settings.appearance) {
-                            Text(settings.theme == .cosmos ? AppAppearance.dark.title : settings.appearance.title)
+                            Text(settings.appearance.title)
                         } options: {
                             ForEach(AppAppearance.allCases) { appearance in
                                 Text(appearance.title).tag(appearance)
                             }
                         }
-                        .disabled(settings.theme == .cosmos)
                     }
 
                     SettingsControlRow(title: "App icon") {

@@ -8,7 +8,6 @@ import TokenTakenKit
 enum AppTheme: String, CaseIterable {
     case liquidGlass = "liquid-glass"
     case field = "sketchbook"
-    case cosmos = "cosmos"
 }
 
 enum LiquidView: String, CaseIterable, Identifiable {
@@ -105,7 +104,6 @@ final class AppSettings {
             guard theme != oldValue else { return }
             defaults.set(theme.rawValue, forKey: Keys.theme)
             ThemeRuntime.isField = theme == .field
-            ThemeRuntime.isCosmos = theme == .cosmos
             applyAppearance()
             if appIconChoice == .automatic {
                 ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
@@ -144,10 +142,9 @@ final class AppSettings {
         }
     }
 
-    /// Applies the effective appearance to every window and the menu bar panel.
-    /// Cosmos forces dark without changing the preference that other themes use.
+    /// Applies the chosen appearance to every window and the menu bar panel.
     func applyAppearance() {
-        NSApp?.appearance = theme == .cosmos ? NSAppearance(named: .darkAqua) : appearance.nsAppearance
+        NSApp?.appearance = appearance.nsAppearance
     }
 
     var language: AppLanguage {
@@ -322,12 +319,31 @@ final class AppSettings {
         ])
 
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
-        let storedTheme = AppTheme(rawValue: defaults.string(forKey: Keys.theme) ?? "") ?? .liquidGlass
+        let rawTheme = defaults.string(forKey: Keys.theme)
+        let storedTheme: AppTheme
+        if let rawTheme, let parsedTheme = AppTheme(rawValue: rawTheme) {
+            storedTheme = parsedTheme
+        } else {
+            storedTheme = .liquidGlass
+            if let rawTheme, !rawTheme.isEmpty {
+                defaults.set(storedTheme.rawValue, forKey: Keys.theme)
+            }
+        }
         theme = storedTheme
-        appIconChoice = AppIconChoice(rawValue: defaults.string(forKey: Keys.appIconChoice) ?? "") ?? .liquidGlass
+
+        let rawIconChoice = defaults.string(forKey: Keys.appIconChoice)
+        let storedIconChoice: AppIconChoice
+        if let rawIconChoice, let parsedIconChoice = AppIconChoice(rawValue: rawIconChoice) {
+            storedIconChoice = parsedIconChoice
+        } else {
+            storedIconChoice = .liquidGlass
+            if let rawIconChoice, !rawIconChoice.isEmpty {
+                defaults.set(storedIconChoice.rawValue, forKey: Keys.appIconChoice)
+            }
+        }
+        appIconChoice = storedIconChoice
         liquidView = LiquidView(rawValue: defaults.string(forKey: Keys.liquidView) ?? "") ?? .confluence
         ThemeRuntime.isField = storedTheme == .field
-        ThemeRuntime.isCosmos = storedTheme == .cosmos
         interfaceTransparency = defaults.object(forKey: Keys.interfaceTransparency) as? Double ?? Self.defaultInterfaceTransparency
         language = AppLanguage(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
         numberUnits = NumberUnits(rawValue: defaults.string(forKey: Keys.numberUnits) ?? "") ?? .automatic

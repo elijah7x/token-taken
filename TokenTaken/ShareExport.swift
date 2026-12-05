@@ -30,32 +30,6 @@ enum ShareAspect: String, CaseIterable, Identifiable {
     }
 }
 
-private struct CosmosShareSnapshotKey: Hashable, Sendable {
-    let scope: ShareScope
-    let period: Period
-    let start: Date
-    let end: Date
-    let aspect: ShareAspect
-    let dimension: BreakdownDimension
-    let total: TokenCounts
-    let sourcesDigest: Int
-    let modelsDigest: Int
-
-    static func breakdownDigest(_ breakdowns: [Breakdown]) -> Int {
-        var hasher = Hasher()
-        hasher.combine(breakdowns.count)
-        for item in breakdowns {
-            hasher.combine(item.id)
-            hasher.combine(item.counts.total)
-        }
-        return hasher.finalize()
-    }
-}
-
-private func cosmosShareSceneSize(for aspect: ShareAspect) -> CGSize {
-    ShareCardMetrics.visualSize(for: aspect)
-}
-
 // MARK: - Share & Export Sheet
 
 @MainActor
@@ -92,11 +66,6 @@ struct ShareExportSheet: View {
     @State private var snapshotLoadTask: Task<ResolvedShareSnapshot?, Never>?
     @State private var snapshotLoadKey: SnapshotQueryKey?
     @State private var snapshotGeneration: UInt64 = 0
-    @State private var cosmosSnapshot: NSImage?
-    @State private var renderedCosmosSnapshotKey: CosmosShareSnapshotKey?
-    @State private var cosmosSnapshotTask: Task<NSImage?, Never>?
-    @State private var cosmosSnapshotTaskKey: CosmosShareSnapshotKey?
-    @State private var cosmosSnapshotGeneration: UInt64 = 0
     @State private var didCopy = false
     @State private var copyResetTask: Task<Void, Never>?
     @State private var exportTask: Task<Void, Never>?
@@ -134,7 +103,6 @@ struct ShareExportSheet: View {
 
     private var activePeriod: Period { previewPeriod ?? model.period }
     private var summary: UsageSummary { previewSummary ?? model.summary }
-    private var isCosmos: Bool { settings.theme == .cosmos }
     private var isField: Bool { settings.theme == .field }
     private var isLiquidLens: Bool { settings.theme == .liquidGlass && settings.liquidView == .lens }
 
@@ -194,46 +162,6 @@ struct ShareExportSheet: View {
 
     private var cardCanvasSize: CGSize { effectiveAspect.canvasSize }
 
-    private func cosmosDimension(for scope: ShareScope) -> BreakdownDimension {
-        switch scope {
-        case .overall: dimension
-        case .source: .models
-        case .model: .sources
-        }
-    }
-
-    private func makeCosmosSnapshotKey(
-        scope: ShareScope,
-        sceneSummary: UsageSummary,
-        aspect: ShareAspect
-    ) -> CosmosShareSnapshotKey {
-        CosmosShareSnapshotKey(
-            scope: scope,
-            period: sceneSummary.period,
-            start: sceneSummary.start,
-            end: sceneSummary.end,
-            aspect: aspect,
-            dimension: cosmosDimension(for: scope),
-            total: sceneSummary.total,
-            sourcesDigest: CosmosShareSnapshotKey.breakdownDigest(sceneSummary.bySource),
-            modelsDigest: CosmosShareSnapshotKey.breakdownDigest(sceneSummary.byModel)
-        )
-    }
-
-    private var currentCosmosSnapshotKey: CosmosShareSnapshotKey {
-        makeCosmosSnapshotKey(
-            scope: effectiveScope,
-            sceneSummary: cardData.cosmosSceneSummary,
-            aspect: effectiveAspect
-        )
-    }
-
-    private var currentCosmosSnapshot: NSImage? {
-        guard isCosmos, loadedScopeKey == snapshotQueryKey,
-              renderedCosmosSnapshotKey == currentCosmosSnapshotKey else { return nil }
-        return cosmosSnapshot
-    }
-
     private var currentSnapshotUnavailable: Bool {
         loadedScopeKey == snapshotQueryKey && snapshotUnavailable
     }
@@ -265,7 +193,6 @@ struct ShareExportSheet: View {
             controlColumn
                 .frame(width: 308)
                 .padding(20)
-                .background(isCosmos ? CosmosPalette.background : Color.clear)
         }
         .frame(width: 980, height: 656)
         .background {
@@ -274,7 +201,6 @@ struct ShareExportSheet: View {
                 transparency: settings.interfaceTransparency
             )
         }
-        .environment(\.colorScheme, isCosmos ? .dark : scheme)
         .onAppear {
             if previewPeriod == nil {
                 previewPeriod = model.period
@@ -287,13 +213,9 @@ struct ShareExportSheet: View {
         .onChange(of: settings.theme) { _, _ in
             focusedTextField = nil
             startShareSnapshotLoad(for: snapshotQueryKey, restarting: true)
-            renderCosmosSnapshot(for: currentCosmosSnapshotKey)
         }
         .onChange(of: snapshotQueryKey, initial: true) { _, key in
             startShareSnapshotLoad(for: key)
-        }
-        .onChange(of: currentCosmosSnapshotKey, initial: true) { _, key in
-            renderCosmosSnapshot(for: key)
         }
         .alert(
             "Export Failed",
@@ -314,62 +236,12 @@ struct ShareExportSheet: View {
         }
         .onDisappear {
             snapshotGeneration &+= 1
-            cosmosSnapshotGeneration &+= 1
             snapshotLoadTask?.cancel()
-            cosmosSnapshotTask?.cancel()
             exportTask?.cancel()
             copyResetTask?.cancel()
             snapshotLoadTask = nil
             snapshotLoadKey = nil
-            cosmosSnapshotTask = nil
-            cosmosSnapshotTaskKey = nil
             exportTask = nil
-        }
-    }
-
-    private func renderCosmosSnapshot(for key: CosmosShareSnapshotKey) {
-        guard isCosmos, loadedScopeKey == snapshotQueryKey else {
-            cosmosSnapshotGeneration &+= 1
-            cosmosSnapshotTask?.cancel()
-            cosmosSnapshotTask = nil
-            cosmosSnapshotTaskKey = nil
-            if !isCosmos {
-                cosmosSnapshot = nil
-                renderedCosmosSnapshotKey = nil
-            }
-            return
-        }
-        guard renderedCosmosSnapshotKey != key else { return }
-        if cosmosSnapshotTaskKey == key, cosmosSnapshotTask != nil { return }
-
-        cosmosSnapshotGeneration &+= 1
-        let generation = cosmosSnapshotGeneration
-        let queryKey = snapshotQueryKey
-        let dataGeneration = snapshotGeneration
-        let sceneSummary = cardData.cosmosSceneSummary
-        cosmosSnapshotTask?.cancel()
-        cosmosSnapshotTaskKey = key
-        cosmosSnapshotTask = Task { @MainActor in
-            let image = await CosmosSnapshot.image(
-                summary: sceneSummary,
-                dimension: key.dimension,
-                size: cosmosShareSceneSize(for: key.aspect),
-                scale: 2
-            )
-            defer {
-                if cosmosSnapshotGeneration == generation {
-                    cosmosSnapshotTask = nil
-                    cosmosSnapshotTaskKey = nil
-                }
-            }
-            guard !Task.isCancelled, isCosmos,
-                  cosmosSnapshotGeneration == generation,
-                  snapshotGeneration == dataGeneration,
-                  loadedScopeKey == queryKey, snapshotQueryKey == queryKey,
-                  currentCosmosSnapshotKey == key else { return nil }
-            cosmosSnapshot = image
-            renderedCosmosSnapshotKey = key
-            return image
         }
     }
 
@@ -383,7 +255,7 @@ struct ShareExportSheet: View {
             let scale = min(availableWidth / canvasSize.width, availableHeight / canvasSize.height)
             let scaledWidth = canvasSize.width * scale
             let scaledHeight = canvasSize.height * scale
-            let cornerRadius = isCosmos ? 0 : max(12, 36 * scale)
+            let cornerRadius = max(12, 36 * scale)
 
             ShareCardView(
                 data: cardData,
@@ -394,7 +266,6 @@ struct ShareExportSheet: View {
                 dimension: dimension,
                 liquidView: settings.liquidView,
                 lensBuckets: currentLensBuckets,
-                cosmosSnapshot: currentCosmosSnapshot,
                 rank: displayedRank,
                 inscription: activeInscription,
                 signature: activeSignature,
@@ -406,10 +277,10 @@ struct ShareExportSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(isCosmos ? CosmosPalette.controlRule : Palette.hairline, lineWidth: 1)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
             }
             .shadow(
-                color: isCosmos ? .clear : .black.opacity(reduceTransparency ? 0 : (scheme == .dark ? 0.34 : 0.10)),
+                color: .black.opacity(reduceTransparency ? 0 : (scheme == .dark ? 0.34 : 0.10)),
                 radius: 18,
                 x: 0,
                 y: 6
@@ -438,12 +309,11 @@ struct ShareExportSheet: View {
                         .frame(width: 24, height: 24)
                         .modifier(ShareRoundButtonSurface(
                             reduceTransparency: reduceTransparency,
-                            isCosmos: isCosmos,
                             isField: isField
                         ))
-                        .contentShape(isCosmos
-                            ? AnyShape(Rectangle())
-                            : (isField ? AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) : AnyShape(Circle())))
+                        .contentShape(isField
+                            ? AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            : AnyShape(Circle()))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -619,9 +489,9 @@ struct ShareExportSheet: View {
 
     private var periodSegmentedControl: some View {
         segmentedContainer {
-            HStack(spacing: isCosmos ? 0 : 2) {
-                ForEach(Array(Period.allCases.enumerated()), id: \.element.id) { index, option in
-                    periodSegment(option, index: index)
+            HStack(spacing: 2) {
+                ForEach(Period.allCases) { option in
+                    periodSegment(option)
                 }
             }
         }
@@ -629,7 +499,7 @@ struct ShareExportSheet: View {
         .accessibilityLabel(Text("Usage period"))
     }
 
-    private func periodSegment(_ option: Period, index: Int) -> some View {
+    private func periodSegment(_ option: Period) -> some View {
         let isSelected = activePeriod == option
         return Button {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) {
@@ -643,17 +513,15 @@ struct ShareExportSheet: View {
                 .minimumScaleFactor(0.68)
                 .padding(.horizontal, 3)
                 .frame(maxWidth: .infinity, minHeight: 28)
-                .contentShape(isCosmos
-                    ? AnyShape(Rectangle())
-                    : (isField ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) : AnyShape(Capsule())))
+                .contentShape(isField
+                    ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    : AnyShape(Capsule()))
                 .modifier(ShareSegmentSurface(
                     isSelected: isSelected,
                     reduceTransparency: reduceTransparency,
                     namespace: periodNamespace,
                     effectID: "sharePeriod",
-                    isCosmos: isCosmos,
-                    isField: isField,
-                    showLeadingDivider: index > 0
+                    isField: isField
                 ))
         }
         .buttonStyle(.plain)
@@ -742,17 +610,13 @@ struct ShareExportSheet: View {
             .modifier(SharePillSurface(
                 isSelected: isSelected,
                 reduceTransparency: reduceTransparency,
-                isCosmos: isCosmos,
                 isField: isField
             ))
-            .contentShape(isCosmos
-                ? AnyShape(Rectangle())
-                : AnyShape(RoundedRectangle(cornerRadius: isField ? 8 : Radius.inner, style: .continuous)))
+            .contentShape(RoundedRectangle(cornerRadius: isField ? 8 : Radius.inner, style: .continuous))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .tint(Palette.roleAccent)
-        .environment(\.colorScheme, isCosmos ? .dark : scheme)
         .disabled(summary.bySource.isEmpty)
         .opacity(summary.bySource.isEmpty ? 0.45 : 1)
         .accessibilityLabel(Text("Harness scope"))
@@ -814,17 +678,13 @@ struct ShareExportSheet: View {
             .modifier(SharePillSurface(
                 isSelected: isSelected,
                 reduceTransparency: reduceTransparency,
-                isCosmos: isCosmos,
                 isField: isField
             ))
-            .contentShape(isCosmos
-                ? AnyShape(Rectangle())
-                : AnyShape(RoundedRectangle(cornerRadius: isField ? 8 : Radius.inner, style: .continuous)))
+            .contentShape(RoundedRectangle(cornerRadius: isField ? 8 : Radius.inner, style: .continuous))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .tint(Palette.roleAccent)
-        .environment(\.colorScheme, isCosmos ? .dark : scheme)
         .disabled(summary.byModel.isEmpty)
         .opacity(summary.byModel.isEmpty ? 0.45 : 1)
         .accessibilityLabel(Text("Model scope"))
@@ -835,12 +695,7 @@ struct ShareExportSheet: View {
 
     @ViewBuilder
     private func segmentedContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        if isCosmos {
-            content()
-                .frame(maxWidth: .infinity)
-                .background(CosmosPalette.background)
-                .overlay(Rectangle().strokeBorder(CosmosPalette.controlRule, lineWidth: 1))
-        } else if isField {
+        if isField {
             content()
                 .padding(2)
                 .frame(maxWidth: .infinity)
@@ -860,9 +715,9 @@ struct ShareExportSheet: View {
     @ViewBuilder private var aspectSegmentedControl: some View {
         let options = availableAspects
         segmentedContainer {
-            HStack(spacing: isCosmos ? 0 : 2) {
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                    aspectSegment(option, index: index)
+            HStack(spacing: 2) {
+                ForEach(options) { option in
+                    aspectSegment(option)
                 }
             }
         }
@@ -870,7 +725,7 @@ struct ShareExportSheet: View {
         .accessibilityLabel(Text("Aspect ratio"))
     }
 
-    private func aspectSegment(_ option: ShareAspect, index: Int) -> some View {
+    private func aspectSegment(_ option: ShareAspect) -> some View {
         let isSelected = effectiveAspect == option
         return Button {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) {
@@ -883,17 +738,15 @@ struct ShareExportSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 30)
-                .contentShape(isCosmos
-                    ? AnyShape(Rectangle())
-                    : (isField ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) : AnyShape(Capsule())))
+                .contentShape(isField
+                    ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    : AnyShape(Capsule()))
                 .modifier(ShareSegmentSurface(
                     isSelected: isSelected,
                     reduceTransparency: reduceTransparency,
                     namespace: aspectNamespace,
                     effectID: "shareAspect",
-                    isCosmos: isCosmos,
-                    isField: isField,
-                    showLeadingDivider: index > 0
+                    isField: isField
                 ))
         }
         .buttonStyle(.plain)
@@ -923,9 +776,9 @@ struct ShareExportSheet: View {
     private var detailSegmentedControl: some View {
         let options = ShareCardDetail.allCases
         return segmentedContainer {
-            HStack(spacing: isCosmos ? 0 : 2) {
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                    detailSegment(option, index: index)
+            HStack(spacing: 2) {
+                ForEach(options) { option in
+                    detailSegment(option)
                 }
             }
         }
@@ -933,7 +786,7 @@ struct ShareExportSheet: View {
         .accessibilityLabel(Text("Detail"))
     }
 
-    private func detailSegment(_ option: ShareCardDetail, index: Int) -> some View {
+    private func detailSegment(_ option: ShareCardDetail) -> some View {
         let isSelected = detail == option
         return Button {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) {
@@ -946,17 +799,15 @@ struct ShareExportSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 30)
-                .contentShape(isCosmos
-                    ? AnyShape(Rectangle())
-                    : (isField ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) : AnyShape(Capsule())))
+                .contentShape(isField
+                    ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    : AnyShape(Capsule()))
                 .modifier(ShareSegmentSurface(
                     isSelected: isSelected,
                     reduceTransparency: reduceTransparency,
                     namespace: detailNamespace,
                     effectID: "shareDetail",
-                    isCosmos: isCosmos,
-                    isField: isField,
-                    showLeadingDivider: index > 0
+                    isField: isField
                 ))
         }
         .buttonStyle(.plain)
@@ -1002,15 +853,7 @@ struct ShareExportSheet: View {
         accessibilityLabel: LocalizedStringKey,
         action: @escaping () -> Void
     ) -> some View {
-        if isCosmos {
-            Button(action: action) {
-                actionButtonLabel(title: title, symbol: symbol)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 24)
-            }
-            .buttonStyle(CosmosButtonStyle())
-            .accessibilityLabel(Text(accessibilityLabel))
-        } else if isField {
+        if isField {
             Button(action: action) {
                 actionButtonLabel(title: title, symbol: symbol)
                     .frame(maxWidth: .infinity)
@@ -1046,15 +889,7 @@ struct ShareExportSheet: View {
 
     @ViewBuilder private var sharePickerButton: some View {
         Group {
-            if isCosmos {
-                Button(action: presentSharePicker) {
-                    shareButtonLabel
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 26)
-                }
-                .buttonStyle(CosmosButtonStyle())
-                .overlay(Rectangle().stroke(CosmosPalette.accent, lineWidth: 1))
-            } else if isField {
+            if isField {
                 Button(action: presentSharePicker) {
                     shareButtonLabel
                         .frame(maxWidth: .infinity)
@@ -1104,7 +939,6 @@ struct ShareExportSheet: View {
         switch settings.theme {
         case .liquidGlass: "liquid-glass"
         case .field: "field"
-        case .cosmos: "cosmos"
         }
     }
 
@@ -1161,7 +995,6 @@ struct ShareExportSheet: View {
         rankTopPercent = resolved.rank
         snapshotUnavailable = resolved.dataUnavailable
         loadedScopeKey = key
-        renderCosmosSnapshot(for: currentCosmosSnapshotKey)
     }
 
     private func resolvedShareSnapshot(for key: SnapshotQueryKey) async -> ResolvedShareSnapshot? {
@@ -1363,25 +1196,6 @@ struct ShareExportSheet: View {
                 scopedSummary: resolved.scopedSummary
             )
             let canvasSize = request.aspect.canvasSize
-            let exportSceneSummary = exportData.cosmosSceneSummary
-            let exportSnapshotKey = makeCosmosSnapshotKey(
-                scope: resolvedScope,
-                sceneSummary: exportSceneSummary,
-                aspect: request.aspect
-            )
-            var exportCosmosSnapshot: NSImage?
-            if request.theme == .cosmos {
-                if renderedCosmosSnapshotKey == exportSnapshotKey {
-                    exportCosmosSnapshot = cosmosSnapshot
-                } else {
-                    renderCosmosSnapshot(for: exportSnapshotKey)
-                    guard let task = cosmosSnapshotTask else { continue }
-                    exportCosmosSnapshot = await task.value
-                    guard !Task.isCancelled, request == exportRequest,
-                          renderedCosmosSnapshotKey == exportSnapshotKey else { continue }
-                }
-            }
-            guard request == exportRequest else { continue }
             let exportLensBuckets = request.queryKey.isLiquidLens ? resolved.lensBuckets : []
             let view = ShareCardView(
                 data: exportData,
@@ -1392,7 +1206,6 @@ struct ShareExportSheet: View {
                 dimension: request.dimension,
                 liquidView: request.liquidView,
                 lensBuckets: exportLensBuckets,
-                cosmosSnapshot: exportCosmosSnapshot,
                 rank: resolvedRank,
                 inscription: request.inscription,
                 signature: request.signature,
@@ -1401,7 +1214,7 @@ struct ShareExportSheet: View {
                 colorSchemeContrastOverride: request.colorSchemeContrast
             )
             .frame(width: canvasSize.width, height: canvasSize.height)
-            .environment(\.colorScheme, request.theme == .cosmos ? .dark : request.scheme)
+            .environment(\.colorScheme, request.scheme)
             .environment(\.locale, request.locale)
             .fontDesign(request.theme == .field ? .serif : nil)
 
@@ -1409,7 +1222,7 @@ struct ShareExportSheet: View {
             renderer.scale = 2.0
             renderer.proposedSize = ProposedViewSize(canvasSize)
 
-            let isDarkExport = request.theme == .cosmos || request.scheme == .dark
+            let isDarkExport = request.scheme == .dark
             let appearanceName: NSAppearance.Name = if request.colorSchemeContrast == .increased {
                 isDarkExport ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
             } else {
@@ -1667,8 +1480,8 @@ struct ShareCardData {
         }
     }
 
-    /// Scoped summary for Cosmos scene/ranking; avoids leaking global summary when `scopedSummary` is nil.
-    var cosmosSceneSummary: UsageSummary {
+    /// Scoped summary for share card ranking and footnotes; avoids leaking global summary when `scopedSummary` is nil.
+    var resolvedScopedSummary: UsageSummary {
         if let scopedSummary {
             return scopedSummary
         }
@@ -1877,9 +1690,9 @@ struct ShareCardData {
     }
 
     func rankedItems(dimension mainDimension: BreakdownDimension) -> [Breakdown] {
-        let sceneSummary = cosmosSceneSummary
+        let scoped = resolvedScopedSummary
         let resolved = detailDimension(for: mainDimension)
-        let raw = resolved == .sources ? sceneSummary.bySource : sceneSummary.byModel
+        let raw = resolved == .sources ? scoped.bySource : scoped.byModel
         return raw
             .filter { $0.counts.total > 0 }
             .sorted { $0.counts.total > $1.counts.total }
@@ -2029,7 +1842,6 @@ struct ShareCardView: View {
     var dimension: BreakdownDimension = .sources
     var liquidView: LiquidView = .confluence
     var lensBuckets: [LensBucket] = []
-    var cosmosSnapshot: NSImage?
     var rank: Double? = nil
     var inscription = ""
     var signature = ""
@@ -2046,14 +1858,6 @@ struct ShareCardView: View {
     private var effectiveReduceTransparency: Bool { reduceTransparencyOverride ?? reduceTransparency }
     private var effectiveContrast: ColorSchemeContrast { colorSchemeContrastOverride ?? contrast }
 
-    private static let cosmosCategoryColors: [TokenCategory: Color] = [
-        .cacheRead: Color(hex: "#EAF2FF"),
-        .input: Color(hex: "#FFF0D2"),
-        .cacheWrite: Color(hex: "#E8C48E"),
-        .output: Color(hex: "#D99A56"),
-        .reasoning: Color(hex: "#B65A35"),
-    ]
-
     private static let fieldInk2 = Color(
         light: "#55524A",
         dark: "#C4BDAB",
@@ -2067,47 +1871,6 @@ struct ShareCardView: View {
 
     var body: some View {
         switch theme {
-        case .cosmos:
-            ShareCardLayout(
-                data: data,
-                aspect: aspect,
-                dimension: dimension,
-                detail: detail,
-                showCost: showCost,
-                rank: rank,
-                inscription: inscription,
-                signature: signature,
-                dataUnavailable: dataUnavailable,
-                reduceTransparency: effectiveReduceTransparency,
-                skin: ShareCardSkin(
-                    theme: .cosmos,
-                    pageColor: CosmosPalette.page,
-                    panelColor: CosmosPalette.background,
-                    ink1: CosmosPalette.ink,
-                    ink2: CosmosPalette.ink2,
-                    ink3: CosmosPalette.ink3,
-                    accent: CosmosPalette.accent,
-                    rule: CosmosPalette.controlRule,
-                    barTrack: CosmosPalette.track,
-                    categoryOrder: CosmosScene.categoryOrder,
-                    categoryColors: Self.cosmosCategoryColors,
-                    uncategorizedColor: Color(hex: "#8A93A3"),
-                    cornerRadius: 0,
-                    showsSeriesSwatches: false,
-                    fullBleedVisual: true,
-                    usesLiquidAtmosphere: false
-                ) {
-                    CosmosPalette.page
-                        .overlay {
-                            if let cosmosSnapshot {
-                                Image(nsImage: cosmosSnapshot)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            }
-                        }
-                }
-            )
-
         case .field:
             let fieldCategoryColors = Dictionary(uniqueKeysWithValues: TokenCategory.allCases.map {
                 ($0, FieldCrop.color(for: $0))
@@ -2140,8 +1903,6 @@ struct ShareCardView: View {
                     categoryColors: fieldCategoryColors,
                     uncategorizedColor: FieldPalette.muted.opacity(0.55),
                     cornerRadius: fieldCornerRadius,
-                    showsSeriesSwatches: true,
-                    fullBleedVisual: false,
                     usesLiquidAtmosphere: false
                 ) {
                     if dataUnavailable || (fieldItems.isEmpty && data.isPartialScope && data.counts.total > 0) {
@@ -2236,8 +1997,6 @@ struct ShareCardView: View {
                     categoryColors: liquidCategoryColors,
                     uncategorizedColor: uncategorized,
                     cornerRadius: RadiusRole.card.value,
-                    showsSeriesSwatches: true,
-                    fullBleedVisual: false,
                     usesLiquidAtmosphere: true
                 ) {
                     if liquidView == .lens {
@@ -2339,9 +2098,7 @@ private struct ShareSheetBackdrop: View {
     }
 
     var body: some View {
-        if theme == .cosmos {
-            CosmosPalette.background
-        } else if theme == .field {
+        if theme == .field {
             FieldPalette.paper
         } else if reduceTransparency {
             Palette.solid
@@ -2382,15 +2139,10 @@ private struct ShareSheetBackdrop: View {
 
 private struct ShareRoundButtonSurface: ViewModifier {
     let reduceTransparency: Bool
-    let isCosmos: Bool
     let isField: Bool
 
     func body(content: Content) -> some View {
-        if isCosmos {
-            content
-                .background(Rectangle().fill(CosmosPalette.panel))
-                .overlay(Rectangle().strokeBorder(CosmosPalette.controlRule, lineWidth: 1))
-        } else if isField {
+        if isField {
             content
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(FieldPalette.panel))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(FieldPalette.rule, lineWidth: 1))
@@ -2408,21 +2160,11 @@ private struct ShareRoundButtonSurface: ViewModifier {
 private struct SharePillSurface: ViewModifier {
     let isSelected: Bool
     let reduceTransparency: Bool
-    let isCosmos: Bool
     let isField: Bool
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: isField ? 8 : Radius.inner, style: .continuous)
-        if isCosmos {
-            content
-                .background(Rectangle().fill(isSelected ? CosmosPalette.selection : CosmosPalette.panel))
-                .overlay(Rectangle().strokeBorder(CosmosPalette.controlRule, lineWidth: 1))
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(isSelected ? CosmosPalette.accent : Color.clear)
-                        .frame(height: 2)
-                }
-        } else if isField {
+        if isField {
             content
                 .background { shape.fill(FieldPalette.panel) }
                 .overlay {
@@ -2457,27 +2199,10 @@ private struct ShareSegmentSurface: ViewModifier {
     let reduceTransparency: Bool
     let namespace: Namespace.ID
     let effectID: String
-    let isCosmos: Bool
     let isField: Bool
-    let showLeadingDivider: Bool
 
     func body(content: Content) -> some View {
-        if isCosmos {
-            content
-                .background(Rectangle().fill(isSelected ? CosmosPalette.selection : Color.clear))
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(isSelected ? CosmosPalette.accent : Color.clear)
-                        .frame(height: 2)
-                }
-                .overlay(alignment: .leading) {
-                    if showLeadingDivider {
-                        Rectangle()
-                            .fill(CosmosPalette.rule)
-                            .frame(width: 1)
-                    }
-                }
-        } else if isField {
+        if isField {
             if isSelected {
                 content
                     .background {

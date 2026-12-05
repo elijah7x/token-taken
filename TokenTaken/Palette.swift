@@ -37,9 +37,7 @@ extension Color {
         fieldLight: String? = nil,
         fieldDark: String? = nil,
         fieldContrastLight: String? = nil,
-        fieldContrastDark: String? = nil,
-        cosmos: String? = nil,
-        cosmosContrast: String? = nil
+        fieldContrastDark: String? = nil
     ) {
         self.init(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -53,10 +51,6 @@ extension Color {
                 }
                 return NSColor(Color(hex: hex))
             }
-            if ThemeRuntime.isCosmos, let cosmos {
-                let hex = increased ? (cosmosContrast ?? cosmos) : cosmos
-                return NSColor(Color(hex: hex))
-            }
             let hex = switch (isDark, increased) {
             case (false, false): light
             case (true, false): dark
@@ -66,27 +60,6 @@ extension Color {
             return NSColor(Color(hex: hex))
         })
     }
-}
-
-enum CosmosPalette {
-    private static func contrastAware(_ normal: String, contrast: String) -> Color {
-        Color(nsColor: NSColor(name: nil) { _ in
-            let hex = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? contrast : normal
-            return NSColor(Color(hex: hex))
-        })
-    }
-
-    static let page = Color(hex: "#030507")
-    static let background = Color(hex: "#07090D")
-    static let panel = Color(hex: "#0C1016")
-    static let ink = contrastAware("#F0F2F4", contrast: "#FFFFFF")
-    static let ink2 = contrastAware("#B5BCC7", contrast: "#D8DFE9")
-    static let ink3 = contrastAware("#8993A2", contrast: "#B6C0CE")
-    static let rule = contrastAware("#1A2029", contrast: "#3A4556")
-    static let controlRule = contrastAware("#303845", contrast: "#4D596C")
-    static let accent = contrastAware("#E8C48E", contrast: "#F3D7AC")
-    static let track = contrastAware("#171E28", contrast: "#242E3D")
-    static let selection = Color(hex: "#202630")
 }
 
 enum Palette {
@@ -100,9 +73,7 @@ enum Palette {
         fieldLight: "#2B2A24",
         fieldDark: "#ECE6D6",
         fieldContrastLight: "#161511",
-        fieldContrastDark: "#FBF7EC",
-        cosmos: "#F0F2F4",
-        cosmosContrast: "#FFFFFF"
+        fieldContrastDark: "#FBF7EC"
     )
     static let ink2 = Color(
         light: "#465264",
@@ -112,9 +83,7 @@ enum Palette {
         fieldLight: "#55524A",
         fieldDark: "#C4BDAB",
         fieldContrastLight: "#33312B",
-        fieldContrastDark: "#E4DEC9",
-        cosmos: "#B5BCC7",
-        cosmosContrast: "#D8DFE9"
+        fieldContrastDark: "#E4DEC9"
     )
     static let ink3 = Color(
         light: "#5D6879",
@@ -124,16 +93,13 @@ enum Palette {
         fieldLight: "#6B675B",
         fieldDark: "#A9A392",
         fieldContrastLight: "#454239",
-        fieldContrastDark: "#CFC9B8",
-        cosmos: "#8993A2",
-        cosmosContrast: "#B6C0CE"
+        fieldContrastDark: "#CFC9B8"
     )
 
     // MARK: Surfaces & borders
 
     static let cardSurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isCosmos { return NSColor(CosmosPalette.panel) }
         if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FBF8F0")) }
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if reduceTransparency {
@@ -148,7 +114,6 @@ enum Palette {
 
     static let sidebarSurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isCosmos { return NSColor(CosmosPalette.background) }
         if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#22261F" : "#EFE9DA")) }
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if reduceTransparency {
@@ -164,7 +129,6 @@ enum Palette {
     /// The floating tray: a lighter, nearly opaque pane lifted off the frosted base.
     static let traySurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isCosmos { return NSColor(CosmosPalette.background) }
         if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FBF8F0")) }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
             return isDark
@@ -179,9 +143,6 @@ enum Palette {
     static let trayRim = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        if ThemeRuntime.isCosmos {
-            return NSColor(Color(hex: increased ? "#3A4556" : "#1A2029"))
-        }
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
             case (false, false): "#D9D2C0"
@@ -199,9 +160,6 @@ enum Palette {
     static let barTrack = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        if ThemeRuntime.isCosmos {
-            return NSColor(Color(hex: increased ? "#242E3D" : "#171E28"))
-        }
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
             case (false, false): "#E6DFCD"
@@ -220,10 +178,6 @@ enum Palette {
     static let hairline = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        if ThemeRuntime.isCosmos {
-            let hex = increased ? "#4D596C" : "#1A2029"
-            return NSColor(Color(hex: hex))
-        }
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
             case (false, false): "#D9D2C0"
@@ -240,7 +194,7 @@ enum Palette {
     })
 
     /// Opaque base window surface (`--win-bg`), also used under Reduce Transparency.
-    static let solid = Color(light: "#F4F6FA", dark: "#0D121A", fieldLight: "#F5F1E6", fieldDark: "#1E211C", cosmos: "#07090D")
+    static let solid = Color(light: "#F4F6FA", dark: "#0D121A", fieldLight: "#F5F1E6", fieldDark: "#1E211C")
 
     // MARK: Semantic roles & health
 
@@ -252,9 +206,7 @@ enum Palette {
         fieldLight: "#A94E2A",
         fieldDark: "#E28A62",
         fieldContrastLight: "#873818",
-        fieldContrastDark: "#F0A27D",
-        cosmos: "#E8C48E",
-        cosmosContrast: "#F3D7AC"
+        fieldContrastDark: "#F0A27D"
     )
     /// Ink color on `roleAccent` fills, meeting WCAG AA across every theme and appearance.
     static let onAccent = Color(
@@ -265,8 +217,7 @@ enum Palette {
         fieldLight: "#FFFFFF",
         fieldDark: "#161813",
         fieldContrastLight: "#FFFFFF",
-        fieldContrastDark: "#0E100C",
-        cosmos: "#07090D"
+        fieldContrastDark: "#0E100C"
     )
     static let healthOK = Color(
         light: "#178750",
@@ -276,9 +227,7 @@ enum Palette {
         fieldLight: "#3F6B36",
         fieldDark: "#8FBE79",
         fieldContrastLight: "#2D5126",
-        fieldContrastDark: "#AED49B",
-        cosmos: "#9FC2B0",
-        cosmosContrast: "#B8D9C8"
+        fieldContrastDark: "#AED49B"
     )
     static let healthWarn = Color(
         light: "#B56100",
@@ -288,9 +237,7 @@ enum Palette {
         fieldLight: "#8F5A12",
         fieldDark: "#DFB35C",
         fieldContrastLight: "#6E4309",
-        fieldContrastDark: "#EECA80",
-        cosmos: "#E8C48E",
-        cosmosContrast: "#F3D7AC"
+        fieldContrastDark: "#EECA80"
     )
     static let healthFailed = Color(
         light: "#C43E3E",
@@ -300,9 +247,7 @@ enum Palette {
         fieldLight: "#A4382B",
         fieldDark: "#E5806E",
         fieldContrastLight: "#7E251B",
-        fieldContrastDark: "#F2A091",
-        cosmos: "#D97A4A",
-        cosmosContrast: "#EB9568"
+        fieldContrastDark: "#F2A091"
     )
     static let healthScan = Color(
         light: "#0D7490",
@@ -312,9 +257,7 @@ enum Palette {
         fieldLight: "#3F6D6E",
         fieldDark: "#7EB2B2",
         fieldContrastLight: "#2A5051",
-        fieldContrastDark: "#A2CECE",
-        cosmos: "#B5BCC7",
-        cosmosContrast: "#D8DFE9"
+        fieldContrastDark: "#A2CECE"
     )
 
     static let muted = ink2
@@ -333,18 +276,9 @@ enum Palette {
         .reasoning: Color(light: "#8772C5", dark: "#A18CE0"),
     ]
 
-    private static let cosmosCategoryColors: [TokenCategory: Color] = [
-        .cacheRead: Color(hex: "#EAF2FF"),
-        .input: Color(hex: "#FFF0D2"),
-        .cacheWrite: Color(hex: "#E8C48E"),
-        .output: Color(hex: "#D99A56"),
-        .reasoning: Color(hex: "#B65A35"),
-    ]
-
     /// Category order matches `TokenCategory.allCases`: input, cacheRead, cacheWrite, output, reasoning.
     static func color(for category: TokenCategory) -> Color {
         if ThemeRuntime.isField { return FieldCrop.color(for: category) }
-        if ThemeRuntime.isCosmos { return cosmosCategoryColors[category] ?? CosmosPalette.accent }
         return categoryColors[category] ?? .gray
     }
 
@@ -378,7 +312,6 @@ enum Palette {
     ]
 
     static func color(forSource id: String) -> Color {
-        if ThemeRuntime.isCosmos { return CosmosPalette.accent }
         if ThemeRuntime.isField { return FieldCrop.color(forSource: id) }
         let key = id.lowercased()
         if let known = liquidSourceColors[key] { return known }
@@ -415,9 +348,8 @@ enum Palette {
         return out
     }()
 
-    /// Field and Liquid Glass assign distinct stable hues; Cosmos uses the warm accent for every model.
+    /// Field and Liquid Glass assign distinct stable hues.
     static func modelColors(for ids: [String]) -> [String: Color] {
-        if ThemeRuntime.isCosmos { return Dictionary(uniqueKeysWithValues: Set(ids).map { ($0, CosmosPalette.accent) }) }
         if ThemeRuntime.isField { return FieldCrop.colors(forModels: ids) }
         let count = modelPalette.count
         guard count > 0, !ids.isEmpty else { return [:] }
@@ -476,14 +408,12 @@ struct SourceMonogramBadge: View {
             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
             .minimumScaleFactor(0.75)
             .foregroundStyle(
-                ThemeChrome.showsSeriesSwatches
-                    ? (scheme == .dark ? color.mix(with: .white, by: 0.20) : color.mix(with: .black, by: 0.28))
-                    : Palette.ink2
+                scheme == .dark ? color.mix(with: .white, by: 0.20) : color.mix(with: .black, by: 0.28)
             )
             .frame(width: size, height: size)
             .background {
                 RadiusRole.badge.shape
-                    .fill(ThemeChrome.showsSeriesSwatches ? color.opacity(0.14) : Palette.barTrack)
+                    .fill(color.opacity(0.14))
             }
             .accessibilityHidden(true)
     }
@@ -547,11 +477,9 @@ struct WindowBackdrop: View {
 
     var body: some View {
         Group {
-            if theme == .cosmos {
-                CosmosPalette.background
-            } else if theme == .field {
+            if theme == .field {
                 FieldPalette.paper
-            } else if reduceTransparency || theme != .liquidGlass {
+            } else if reduceTransparency {
                 Palette.solid
             } else if opacity >= 0.98 {
                 ZStack {
@@ -572,7 +500,7 @@ struct WindowBackdrop: View {
             }
         }
         .ignoresSafeArea()
-        .background { BackdropWindowConfigurator(isTransparent: isTransparent && opacity < 0.98, theme: theme) }
+        .background { BackdropWindowConfigurator(isTransparent: isTransparent && opacity < 0.98) }
     }
 
     @ViewBuilder
@@ -607,14 +535,10 @@ struct WindowBackdrop: View {
 }
 
 extension View {
-    /// Native glass, or an opaque panel with a ruled edge under Field and Cosmos.
+    /// Native glass, or an opaque panel with a ruled edge under Field.
     @ViewBuilder
     func themedGlass<S: Shape>(_ glass: Glass = .regular, in shape: S) -> some View {
         switch ThemeKind.current {
-        case .cosmos:
-            let controlShape = RadiusRole.control.shape
-            background { controlShape.fill(CosmosPalette.panel) }
-                .overlay { controlShape.strokeBorder(CosmosPalette.controlRule, lineWidth: ThemeChrome.ruleWidth) }
         case .field:
             background { shape.fill(FieldPalette.panel) }
                 .overlay { shape.stroke(FieldPalette.rule, lineWidth: ThemeChrome.ruleWidth) }
@@ -626,8 +550,6 @@ extension View {
     @ViewBuilder
     func themedGlassButton() -> some View {
         switch ThemeKind.current {
-        case .cosmos:
-            buttonStyle(CosmosButtonStyle())
         case .field:
             buttonStyle(FieldButtonStyle())
         case .liquidGlass:
@@ -635,16 +557,13 @@ extension View {
         }
     }
 
-    /// Floating tooltip: Liquid Glass normally, an opaque surface under Field, Cosmos, or Reduce Transparency.
+    /// Floating tooltip: Liquid Glass normally, an opaque surface under Field or Reduce Transparency.
     @ViewBuilder
     func tooltipSurface(reduceTransparency: Bool, cornerRadius: CGFloat = Radius.inner) -> some View {
         let shape = cornerRadius == Radius.inner
             ? RadiusRole.inner.shape
-            : RoundedRectangle(cornerRadius: ThemeKind.current == .cosmos ? 0 : cornerRadius, style: .continuous)
-        if ThemeKind.current == .cosmos {
-            background { shape.fill(CosmosPalette.background) }
-                .overlay { shape.strokeBorder(CosmosPalette.controlRule, lineWidth: ThemeChrome.ruleWidth) }
-        } else if reduceTransparency {
+            : RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if reduceTransparency {
             background {
                 shape
                     .fill(Palette.cardSurface)
@@ -657,26 +576,22 @@ extension View {
         }
     }
 
-    /// Rounded Atmosphere card, or a square opaque panel with a control-rule border under Cosmos.
+    /// Rounded Atmosphere card.
     func atmosphereCard(reduceTransparency: Bool, isDark: Bool) -> some View {
         let shape = RadiusRole.card.shape
-        let borderColor = ThemeKind.current == .cosmos ? CosmosPalette.controlRule : Palette.hairline
-        let shadowOpacity: Double = (ThemeChrome.trayInset == 0 || reduceTransparency)
-            ? 0
-            : (isDark ? 0.22 : 0.04)
+        let shadowOpacity: Double = reduceTransparency ? 0 : (isDark ? 0.22 : 0.04)
         return self
             .background { shape.fill(Palette.cardSurface) }
             .clipShape(shape)
-            .overlay { shape.strokeBorder(borderColor, lineWidth: ThemeChrome.ruleWidth) }
+            .overlay { shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth) }
             .shadow(color: .black.opacity(shadowOpacity), radius: 10, x: 0, y: 3)
     }
 
-    /// Elevated Settings card: subtle Tivano-family depth in Liquid Glass and Field, crisp square panel in Cosmos.
+    /// Elevated Settings card: subtle Tivano-family depth in Liquid Glass and Field.
     func settingsCard(reduceTransparency: Bool, isDark: Bool) -> some View {
         let shape = RadiusRole.card.shape
-        let borderColor = ThemeKind.current == .cosmos ? CosmosPalette.controlRule : Palette.hairline
         let shadowColor: Color
-        if ThemeChrome.trayInset == 0 || reduceTransparency {
+        if reduceTransparency {
             shadowColor = .clear
         } else if ThemeKind.current == .field {
             shadowColor = (isDark ? Color.black : Color(hex: "#2B2214")).opacity(isDark ? 0.20 : 0.045)
@@ -686,25 +601,22 @@ extension View {
         return self
             .background { shape.fill(Palette.cardSurface) }
             .clipShape(shape)
-            .overlay { shape.strokeBorder(borderColor, lineWidth: ThemeChrome.ruleWidth) }
+            .overlay { shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth) }
             .shadow(color: shadowColor, radius: 12, x: 0, y: 3)
     }
 }
 
 private struct BackdropWindowConfigurator: NSViewRepresentable {
     let isTransparent: Bool
-    let theme: AppTheme
 
     func makeNSView(context: Context) -> BackdropWindowView {
         let view = BackdropWindowView()
         view.isTransparent = isTransparent
-        view.theme = theme
         return view
     }
 
     func updateNSView(_ view: BackdropWindowView, context: Context) {
         view.isTransparent = isTransparent
-        view.theme = theme
     }
 }
 
@@ -720,14 +632,6 @@ private final class BackdropWindowView: NSView {
     var isTransparent = false {
         didSet {
             if isTransparent != oldValue {
-                applyWindowAppearance()
-            }
-        }
-    }
-
-    var theme: AppTheme = .liquidGlass {
-        didSet {
-            if theme != oldValue {
                 applyWindowAppearance()
             }
         }
@@ -835,8 +739,7 @@ private final class BackdropWindowView: NSView {
     }
 
     /// An empty unified toolbar moves the traffic lights 20pt in and centres them in a 52pt band;
-    /// `repositionWindowControls` shifts them a further +6pt inward and +6pt down inside the 8pt-inset floating tray,
-    /// while Cosmos (0pt tray inset) keeps the native unified-toolbar alignment.
+    /// `repositionWindowControls` shifts them a further +6pt inward and +6pt down inside the 8pt-inset floating tray.
     private func insetWindowControls(in window: NSWindow) {
         if window.toolbar == nil {
             window.toolbar = NSToolbar(identifier: "TokenTakenMainWindow")
@@ -872,7 +775,7 @@ private final class BackdropWindowView: NSView {
             }
         }
 
-        let offset = theme == .cosmos ? CGPoint.zero : Self.floatingTrayTrafficLightOffset
+        let offset = Self.floatingTrayTrafficLightOffset
 
         isAdjustingButtons = true
         defer { isAdjustingButtons = false }

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; superseded in part by [ADR-0021](0021-settings-cards-app-icon-and-partial-data.md) (user-selectable runtime Dock icon via `NSApp.applicationIconImage`; bundle-immutability and legacy Finder-icon cleanup remain in force)
+Accepted; superseded in part by [ADR-0021](0021-settings-cards-app-icon-and-partial-data.md) (user-selectable runtime Dock icon via `NSApp.applicationIconImage`; bundle-immutability and legacy Finder-icon cleanup remain in force) and [ADR-0024](0024-retire-cosmos-theme.md) (Cosmos theme and `CosmosAppIcon.icns` removed; legacy Finder-icon cleanup now matches `FieldAppIcon.icns` only)
 
 ## Date
 

@@ -1,4 +1,4 @@
-Status: Accepted (2026-11-12)
+Status: Superseded by [ADR-0024](0024-retire-cosmos-theme.md) (originally Accepted 2026-11-12)
 
 # ADR-0008: Replace the reserved Geek theme with Cosmos
 
