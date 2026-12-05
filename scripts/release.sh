@@ -2,7 +2,8 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: TOKEN_TAKEN_TEAM_ID=<team> NOTARY_PROFILE=<profile> $0 all [--no-wait]" >&2
+    echo "usage: TOKEN_TAKEN_TEAM_ID=<team> NOTARY_PROFILE=<profile> [TOKEN_TAKEN_RELEASE_VERSION=<ver>] $0 all [--no-wait]" >&2
+    echo "  e.g. TOKEN_TAKEN_RELEASE_VERSION=0.6.0-preview.1 or 0.6.0-beta.1 (defaults to MARKETING_VERSION)" >&2
     exit 2
 }
 
@@ -26,7 +27,7 @@ if [[ -z "$team_id" || -z "$profile" ]]; then
 fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-for tool in python3 xcodegen xcodebuild codesign security diskutil lipo xcrun; do
+for tool in python3 xcodegen xcodebuild codesign security diskutil lipo xcrun shasum; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "$tool is required" >&2
         exit 1
@@ -88,12 +89,54 @@ case "$artifacts/" in
     "$root/"*) echo "Release artifacts must be outside the source tree" >&2; exit 1 ;;
 esac
 
-version="$(awk '/MARKETING_VERSION:/ { gsub(/"/, "", $2); print $2; exit }' "$root/project.yml")"
-build_number="$(awk '/CURRENT_PROJECT_VERSION:/ { gsub(/"/, "", $2); print $2; exit }' "$root/project.yml")"
+version="$(awk '$1 == "MARKETING_VERSION:" { gsub(/"/, "", $2); print $2; exit }' "$root/project.yml")"
+project_release_version="$(awk '$1 == "TOKEN_TAKEN_RELEASE_VERSION:" { gsub(/"/, "", $2); print $2; exit }' "$root/project.yml")"
+build_number="$(awk '$1 == "CURRENT_PROJECT_VERSION:" { gsub(/"/, "", $2); print $2; exit }' "$root/project.yml")"
 if [[ -z "$version" || -z "$build_number" ]]; then
     echo "Could not read the version from project.yml" >&2
     exit 1
 fi
+if [[ -n "${TOKEN_TAKEN_RELEASE_VERSION:-}" ]]; then
+    release_version="$TOKEN_TAKEN_RELEASE_VERSION"
+elif [[ -z "$project_release_version" || "$project_release_version" == '$(MARKETING_VERSION)' ]]; then
+    release_version="$version"
+else
+    release_version="$project_release_version"
+fi
+
+channel="$(python3 - "$version" "$build_number" "$release_version" <<'PY'
+import re
+import sys
+
+version, build_number, release_version = sys.argv[1], sys.argv[2], sys.argv[3]
+
+if not re.fullmatch(r"\A[0-9]+(?:\.[0-9]+)*\Z", version):
+    sys.stderr.write(f"MARKETING_VERSION must be dotted numeric: {version}\n")
+    sys.exit(1)
+
+if not re.fullmatch(r"\A[0-9]+\Z", build_number) or int(build_number) <= 0:
+    sys.stderr.write(f"CURRENT_PROJECT_VERSION must be positive digits: {build_number}\n")
+    sys.exit(1)
+
+if release_version == version:
+    print("stable")
+    sys.exit(0)
+
+prerelease_match = re.fullmatch(
+    r"\A" + re.escape(version) + r"-(preview|beta)\.([1-9][0-9]*)\Z",
+    release_version,
+)
+if prerelease_match:
+    print(prerelease_match.group(1))
+    sys.exit(0)
+
+sys.stderr.write(
+    f"TOKEN_TAKEN_RELEASE_VERSION ({release_version}) must be '{version}', "
+    f"'{version}-preview.<N>', or '{version}-beta.<N>' (N >= 1, no leading zero)\n"
+)
+sys.exit(1)
+PY
+)"
 cli_version="$(python3 - "$root/TokenTakenCLI/main.swift" <<'PY'
 import re
 import sys
@@ -114,10 +157,10 @@ if [[ "$cli_version" != "$version" ]]; then
     exit 1
 fi
 
-release_dir="$artifacts/local-packages/token-taken/$version-$build_number"
+release_dir="$artifacts/local-packages/token-taken/$release_version-$build_number"
 derived_data="$release_dir/DerivedData"
 stage="$release_dir/DMG"
-dmg="$artifacts/local-packages/TokenTaken-$version-$build_number.dmg"
+dmg="$artifacts/local-packages/TokenTaken-$release_version-$build_number.dmg"
 mkdir -p "$release_dir"
 
 "$root/scripts/fetch-engine.sh"
@@ -136,6 +179,7 @@ xcodebuild \
     CODE_SIGNING_ALLOWED=YES \
     CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
     ENABLE_HARDENED_RUNTIME=YES \
+    TOKEN_TAKEN_RELEASE_VERSION="$release_version" \
     build
 
 app="$derived_data/Build/Products/Release/Token Taken.app"
@@ -148,6 +192,23 @@ for product in "$app" "$framework" "$cli" "$tokscale"; do
         exit 1
     fi
 done
+
+info_plist="$app/Contents/Info.plist"
+actual_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info_plist")"
+actual_release_version="$(/usr/libexec/PlistBuddy -c 'Print :TokenTakenReleaseVersion' "$info_plist")"
+actual_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info_plist")"
+if [[ "$actual_version" != "$version" ]]; then
+    echo "$info_plist CFBundleShortVersionString ($actual_version) differs from expected ($version)" >&2
+    exit 1
+fi
+if [[ "$actual_release_version" != "$release_version" ]]; then
+    echo "$info_plist TokenTakenReleaseVersion ($actual_release_version) differs from expected ($release_version)" >&2
+    exit 1
+fi
+if [[ "$actual_build" != "$build_number" ]]; then
+    echo "$info_plist CFBundleVersion ($actual_build) differs from expected ($build_number)" >&2
+    exit 1
+fi
 
 # The app ships for Apple silicon only (ADR-0012); a stray Intel slice doubles the download.
 for binary in "$app/Contents/MacOS/Token Taken" "$framework/Versions/A/TokenTakenKit" "$cli" "$tokscale"; do
@@ -246,16 +307,33 @@ if [[ $wait_for_notarization -eq 1 ]]; then
     xcrun stapler staple "$dmg"
     xcrun stapler validate "$dmg"
 
-    feed_path="$(python3 "$root/scripts/make-update-feed.py" "${feed_args[@]}")"
-    echo "Update feed: $feed_path"
+    if [[ "$channel" == "stable" ]]; then
+        feed_path="$(python3 "$root/scripts/make-update-feed.py" "${feed_args[@]}")"
+        echo "Update feed: $feed_path"
+    else
+        dmg_sha256="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+        echo "Note: updates.json is Stable-only and was not generated for this $channel release."
+        echo "Update channel: $channel"
+        echo "Recommended GitHub prerelease tag: v$release_version"
+        echo "Reminder: publish this release on GitHub Releases with --prerelease."
+        echo "DMG SHA-256: $dmg_sha256"
+    fi
 else
     xcrun notarytool submit "$dmg" --keychain-profile "$profile" --no-wait
     echo "Notarization was submitted without waiting. After acceptance, run:"
     echo "  xcrun stapler staple \"$dmg\""
     echo "  xcrun stapler validate \"$dmg\""
-    printf '  python3 %q' "$root/scripts/make-update-feed.py"
-    printf ' %q' "${feed_args[@]}"
-    printf '\n'
+    if [[ "$channel" == "stable" ]]; then
+        printf '  python3 %q' "$root/scripts/make-update-feed.py"
+        printf ' %q' "${feed_args[@]}"
+        printf '\n'
+    else
+        echo "  shasum -a 256 \"$dmg\""
+        echo "Note: updates.json is Stable-only and is not generated for $channel releases."
+        echo "Update channel: $channel"
+        echo "Recommended GitHub prerelease tag: v$release_version"
+        echo "Reminder: after stapling, publish this release on GitHub Releases with --prerelease."
+    fi
 fi
 
 echo "Release artifact: $dmg"

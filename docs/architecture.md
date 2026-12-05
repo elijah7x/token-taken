@@ -1,6 +1,6 @@
 # Token Taken architecture
 
-Status: Active (updated 2026-12-02). The macOS app and CLI share a local SQLite collection and aggregation pipeline, and `TokenTakenKit` shares cross-platform report, rank, and S3 client code (`Shared/`) with the display-only iOS companion app (`TokenTakenMobile`). Both opt-in iCloud Drive and S3-compatible object storage sync are implemented; real multi-Mac iCloud Drive acceptance remains pending.
+Status: Active (updated 2026-12-05). The macOS app and CLI share a local SQLite collection and aggregation pipeline, and `TokenTakenKit` shares cross-platform report, rank, and S3 client code (`Shared/`) with the display-only iOS companion app (`TokenTakenMobile`). Both opt-in iCloud Drive and S3-compatible object storage sync are implemented; real multi-Mac iCloud Drive acceptance remains pending.
 
 ## Platform choices
 
@@ -12,7 +12,7 @@ Status: Active (updated 2026-12-02). The macOS app and CLI share a local SQLite 
 - Distribution is a notarized, stapled DMG. Updates use a custom automatic background updater without Sparkle, verifying feed hashes, Developer ID team identity, and Gatekeeper assessment before silent install; notarization credentials come only from a keychain profile.
 - A String Catalog provides English and Simplified Chinese across macOS and iOS.
 
-See [ADR-0001](decisions/0001-native-macos-app.md), [ADR-0004](decisions/0004-distribution.md), [ADR-0011](decisions/0011-mobile-report.md), [ADR-0012](decisions/0012-apple-silicon-only.md), and [ADR-0013](decisions/0013-automatic-updates.md).
+See [ADR-0001](decisions/0001-native-macos-app.md), [ADR-0004](decisions/0004-distribution.md), [ADR-0011](decisions/0011-mobile-report.md), [ADR-0012](decisions/0012-apple-silicon-only.md), [ADR-0013](decisions/0013-automatic-updates.md), and [ADR-0026](decisions/0026-update-channels.md).
 
 ## Targets and layering
 
@@ -124,8 +124,9 @@ See [ADR-0002](decisions/0002-icloud-drive-sync.md), superseding granularity dec
 
 ### Updater
 
-- `TokenTakenKit` provides `UpdateFeed`, `AppVersion`, and `UpdateFeedSelection` to decode schema-v1 `updates.json` and GitHub Releases API fallback payloads, restrict DMG downloads to allowlisted `https` hosts, and enforce strictly newer `(version, build)` progression with no rollbacks.
-- `TokenTaken` provides `UpdateChecker` (scheduling checks 15 seconds after launch, every 6 hours, and on activation when the last check is over 6 hours old while **Keep Token Taken up to date automatically** is on, plus manual Check for Updates) and `AppUpdater` (downloading and verifying DMG size, SHA-256, `io.github.elijah7x.TokenTaken` Developer ID team signature, version/build match, and Gatekeeper assessment, staging the app, and installing in place on 10-minute idle when no refresh or window is in use—relaunching in the background—or on quit). Debug and ad-hoc builds never update.
+- Supports three cumulative in-place update channels (`UpdateChannel`: **Stable**, **Preview**, and **Beta**; defaulting to **Stable** in local-only `UserDefaults`, never transmitted in HTTP headers) on the single `io.github.elijah7x.TokenTaken` bundle ([ADR-0013](decisions/0013-automatic-updates.md), [ADR-0026](decisions/0026-update-channels.md)). Release bundles carry `TokenTakenReleaseVersion` (`X.Y.Z`, `X.Y.Z-preview.N`, or `X.Y.Z-beta.N`) alongside numeric `CFBundleShortVersionString` (`MARKETING_VERSION`).
+- `TokenTakenKit` provides `UpdateChannel`, `UpdateFeed`, `AppVersion`, `GitHubReleasesFeedParser`, and `UpdateFeedSelection` to parse SemVer prerelease ordering (`-beta.N < -preview.N < stable`, then build number), decode the Stable-only schema-v1 `updates.json` and GitHub Releases API (`per_page=50`, serving Stable plus Preview/Beta prereleases) payloads, evaluate channel-aware eligibility with non-stable fallback safety, restrict DMG downloads to allowlisted `https` hosts, and enforce strictly newer `(version, build)` progression with no automatic downgrades.
+- `TokenTaken` provides `UpdateChecker` (scheduling checks 15 seconds after launch, every 6 hours, and on activation when the last check is over 6 hours old while **Keep Token Taken up to date automatically** is on, plus manual **Check for Updates** and immediate user-initiated checks on explicit **Update channel** changes in Settings › About without auto-downloading when auto-update is off) and `AppUpdater` (downloading and verifying DMG size, SHA-256, `io.github.elijah7x.TokenTaken` Developer ID team signature, release-version/build match, and Gatekeeper assessment, staging the app, cancelling and cleaning up ineligible in-progress or staged updates on channel switches, and installing in place on 10-minute idle when no refresh or window is in use—relaunching in the background—or on quit). Settings › About surfaces inline no-downgrade guidance when running a build outside a newly selected narrower channel. Debug and ad-hoc builds never update.
 
 ## Data flow
 

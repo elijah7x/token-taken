@@ -46,6 +46,9 @@ final class AppUpdater {
     var canInstallSilently: @MainActor () -> Bool = { false }
     private(set) var justUpdated: UpdateNotice?
 
+    @ObservationIgnored private var activeChannel: UpdateChannel = UpdateChannel.resolved(
+        from: UserDefaults.standard.string(forKey: UpdateChannel.defaultsKey)
+    )
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     @ObservationIgnored private var preparingVersion: AppVersion?
     @ObservationIgnored private var silentTimerTask: Task<Void, Never>?
@@ -74,10 +77,41 @@ final class AppUpdater {
         }
     }
 
+    func configureChannel(_ channel: UpdateChannel) {
+        activeChannel = channel
+    }
+
+    func updateChannelChanged(to newChannel: UpdateChannel) {
+        activeChannel = newChannel
+        guard !handedOff, phase != .installing else { return }
+
+        if let preparingVersion, preparingVersion.channel.map(newChannel.includes) != true {
+            prepareTask?.cancel()
+            prepareTask = nil
+            self.preparingVersion = nil
+            phase = .idle
+        }
+
+        if case .ready(let ready) = phase, ready.version.channel.map(newChannel.includes) != true {
+            silentTimerTask?.cancel()
+            silentTimerTask = nil
+            let stagedDir = updatesRoot.appendingPathComponent(
+                Self.stagingFolderName(for: ready.version),
+                isDirectory: true
+            )
+            try? FileManager.default.removeItem(at: stagedDir)
+            phase = .idle
+        }
+
+        if case .failed = phase {
+            phase = .idle
+        }
+    }
+
     func prepare(_ update: AvailableUpdate) {
         guard let teamID = UpdateChecker.signingTeamIdentifier(),
               let current = UpdateChecker.bundleAppVersion(.main),
-              update.version > current,
+              update.version.isEligibleUpdate(over: current, channel: activeChannel),
               !handedOff,
               phase != .installing else {
             return
@@ -100,7 +134,7 @@ final class AppUpdater {
 
         let folderName = Self.stagingFolderName(for: update.version)
         let stagedDir = updatesRoot.appendingPathComponent(folderName, isDirectory: true)
-        let userAgentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let userAgentVersion = current.releaseVersionString
 
         prepareTask = Task { [weak self] in
             guard let self else { return }
@@ -122,6 +156,9 @@ final class AppUpdater {
                         self.phase = .verifying
                         try await Self.verifyStagedApp(stagedApp, expectedVersion: update.version, teamID: teamID)
                         try Task.checkCancellation()
+                        guard update.version.channel.map(self.activeChannel.includes) == true else {
+                            throw CancellationError()
+                        }
                         self.phase = .ready(update)
                         self.startSilentInstallTimer()
                         return
@@ -168,6 +205,9 @@ final class AppUpdater {
                     teamID: teamID
                 )
                 try Task.checkCancellation()
+                guard update.version.channel.map(self.activeChannel.includes) == true else {
+                    throw CancellationError()
+                }
 
                 self.phase = .ready(update)
                 self.startSilentInstallTimer()
@@ -187,13 +227,22 @@ final class AppUpdater {
     }
 
     func installNowAndRelaunch() {
-        guard case .ready(let update) = phase, !handedOff else { return }
+        guard case .ready(let update) = phase,
+              !handedOff,
+              update.version.channel.map(activeChannel.includes) == true else {
+            return
+        }
         performHandoff(update: update, silent: false, relaunch: true)
     }
 
     @discardableResult
     func installStagedOnQuit() -> Bool {
-        guard case .ready(let update) = phase, !handedOff, !isPoweringOff else { return false }
+        guard case .ready(let update) = phase,
+              !handedOff,
+              !isPoweringOff,
+              update.version.channel.map(activeChannel.includes) == true else {
+            return false
+        }
         return performHandoff(update: update, silent: true, relaunch: false)
     }
 
@@ -243,7 +292,8 @@ final class AppUpdater {
                 guard let self, !Task.isCancelled else { break }
                 guard case .ready(let update) = self.phase,
                       !self.handedOff,
-                      !self.isPoweringOff else {
+                      !self.isPoweringOff,
+                      update.version.channel.map(self.activeChannel.includes) == true else {
                     break
                 }
                 let idleSeconds = CGEventSource.secondsSinceLastEventType(
@@ -308,6 +358,7 @@ final class AppUpdater {
                 stagedInfo.marketing,
                 stagedInfo.build,
                 requirement,
+                stagedInfo.releaseVersion,
             ]
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = logHandle
@@ -326,7 +377,7 @@ final class AppUpdater {
         phase = .installing
 
         let defaults = UserDefaults.standard
-        defaults.set(update.version.marketing.map(String.init).joined(separator: "."), forKey: Keys.pendingVersion)
+        defaults.set(update.version.releaseVersionString, forKey: Keys.pendingVersion)
         defaults.set(String(update.version.build), forKey: Keys.pendingBuild)
         defaults.set(update.feed.notes, forKey: Keys.pendingNotes)
         defaults.set(silent, forKey: Keys.pendingSilent)
@@ -355,7 +406,7 @@ final class AppUpdater {
     // MARK: - Verification & staging
 
     nonisolated private static func stagingFolderName(for version: AppVersion) -> String {
-        "\(version.marketing.map(String.init).joined(separator: "."))-\(version.build)"
+        "\(version.releaseVersionString)-\(version.build)"
     }
 
     nonisolated private static func signatureRequirement(teamID: String) -> String {
@@ -482,7 +533,7 @@ final class AppUpdater {
         _ stagedApp: URL,
         expectedVersion: AppVersion,
         teamID: String
-    ) throws -> (marketing: String, build: String) {
+    ) throws -> (marketing: String, releaseVersion: String, build: String) {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(stagedApp as CFURL, [], &staticCode) == errSecSuccess,
               let code = staticCode else {
@@ -507,12 +558,12 @@ final class AppUpdater {
         guard let bundle = Bundle(url: stagedApp),
               let marketing = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-              let actualVersion = AppVersion(version: marketing, build: build),
+              let actualVersion = UpdateChecker.bundleAppVersion(bundle),
               actualVersion == expectedVersion else {
             throw UpdateInstallerError(String(localized: "The downloaded app version did not match the update feed."))
         }
 
-        return (marketing, build)
+        return (marketing: marketing, releaseVersion: actualVersion.releaseVersionString, build: build)
     }
 
     nonisolated private static func sha256Hex(of fileURL: URL) throws -> String {
@@ -688,6 +739,7 @@ final class AppUpdater {
     VERSION="$5"
     BUILD="$6"
     REQUIREMENT="$7"
+    RELEASE_VERSION="$8"
     STAGING="$(dirname "$NEW")"
 
     mark_complete() {
@@ -726,8 +778,12 @@ final class AppUpdater {
 
     ACTUAL_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$NEW/Contents/Info.plist" 2>/dev/null) || ACTUAL_VERSION=""
     ACTUAL_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$NEW/Contents/Info.plist" 2>/dev/null) || ACTUAL_BUILD=""
-    if [ "$ACTUAL_VERSION" != "$VERSION" ] || [ "$ACTUAL_BUILD" != "$BUILD" ]; then
-      echo "Staged app version mismatch: $ACTUAL_VERSION ($ACTUAL_BUILD) != $VERSION ($BUILD)"
+    ACTUAL_RELEASE=$(/usr/libexec/PlistBuddy -c 'Print :TokenTakenReleaseVersion' "$NEW/Contents/Info.plist" 2>/dev/null) || ACTUAL_RELEASE=""
+    if [ -z "$ACTUAL_RELEASE" ]; then
+      ACTUAL_RELEASE="$ACTUAL_VERSION"
+    fi
+    if [ "$ACTUAL_VERSION" != "$VERSION" ] || [ "$ACTUAL_BUILD" != "$BUILD" ] || [ "$ACTUAL_RELEASE" != "$RELEASE_VERSION" ]; then
+      echo "Staged app version mismatch: $ACTUAL_RELEASE ($ACTUAL_VERSION / $ACTUAL_BUILD) != $RELEASE_VERSION ($VERSION / $BUILD)"
       rm -rf "$NEW"
       reopen
       mark_complete

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: 2026-12-02
+Effective date: 2026-12-05
 
 This privacy policy applies to **Token Taken** for macOS (including the `token-taken` CLI) and **Token Taken** for iOS.
 
@@ -63,10 +63,10 @@ Cursor account collection is opt-in and disabled by default on macOS.
 
 ## Automatic and manual update checks (macOS release builds only)
 
-Release builds of Token Taken for macOS include an updater controlled by the **Keep Token Taken up to date automatically** setting (enabled by default). When disabled, no automatic or background update requests are made; manual **Check for Updates** in Settings remains available at your request. Debug/ad-hoc builds and the iOS app do not check for updates.
+Release builds of Token Taken for macOS include an updater controlled by the **Keep Token Taken up to date automatically** setting (enabled by default) and the **Update channel** setting (**Stable**, **Preview**, or **Beta**; defaults to **Stable**). When automatic updates are disabled, no automatic or background update requests are made; manual **Check for Updates** in Settings > About remains available at your request. Explicitly switching **Update channel** in Settings > About triggers an immediate update check as a user action (without auto-downloading when automatic updates are disabled) and cancels any in-progress or staged update that is no longer eligible for the newly selected channel. Debug/ad-hoc builds and the iOS app do not check for updates.
 
-- Each update check sends HTTPS `GET` requests in parallel to both `https://elijah.ac.cn/token-taken/updates.json` and the GitHub Releases API (`https://api.github.com/repos/elijah7x/token-taken/releases?per_page=10` on `api.github.com`). Verified update package downloads (and any download redirects) are fetched over HTTPS only from `elijah.ac.cn`, `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`.
-- Update requests send only standard HTTP request headers and `User-Agent: TokenTaken/<version>`. They do not send device identifiers, hardware identifiers, user identifiers, usage data, or account data. Standard transport metadata inherent to HTTPS (such as your IP address) is processed by the hosting server or CDN to serve the request.
+- Each update check sends HTTPS `GET` requests in parallel to both the Stable-only static feed (`https://elijah.ac.cn/token-taken/updates.json`) and the GitHub Releases API (`https://api.github.com/repos/elijah7x/token-taken/releases?per_page=50` on `api.github.com`), which serves Stable releases plus Preview and Beta GitHub Prereleases. Verified update package downloads (and any download redirects) are fetched over HTTPS only from `elijah.ac.cn`, `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`.
+- Your **Update channel** preference is stored strictly locally in `UserDefaults` on your Mac, is never synced, and is never transmitted in HTTP headers or query parameters. Update requests send only standard HTTP request headers and `User-Agent: TokenTaken/<version>`. They do not send your update channel, device identifiers, hardware identifiers, user identifiers, usage data, or account data. Standard transport metadata inherent to HTTPS (such as your IP address) is processed by the hosting server or CDN to serve the request.
 
 ## Contact
 

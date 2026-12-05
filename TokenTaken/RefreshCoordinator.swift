@@ -444,7 +444,7 @@ final class RefreshCoordinator {
         syncTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard let self, self.settings.syncMode == mode, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
-            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+            let version = UpdateChecker.bundleReleaseVersionString(.main)
             let device = LocalDevice.device(withID: deviceID)
             switch mode {
             case .off:
@@ -664,8 +664,11 @@ final class RefreshCoordinator {
         }
     }
 
-    /// Marketing version and build, for example `0.1.0 (12)`.
+    /// Release version and build, for example `0.1.0 (12)`.
     private static var appVersion: String {
+        if let parsed = UpdateChecker.bundleAppVersion(.main) {
+            return parsed.description
+        }
         let info = Bundle.main.infoDictionary
         let marketing = info?["CFBundleShortVersionString"] as? String ?? "0.1.0"
         guard let build = info?["CFBundleVersion"] as? String, !build.isEmpty else { return marketing }

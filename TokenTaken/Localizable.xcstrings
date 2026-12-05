@@ -1213,6 +1213,22 @@
         }
       }
     },
+    "Beta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试版（Beta）"
+          }
+        }
+      }
+    },
     "Breakdown unavailable" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1385,6 +1401,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "类别"
+          }
+        }
+      }
+    },
+    "Channels progress from Stable to Preview to Beta. Preview tests upcoming changes ahead of release. Beta moves faster and is least stable: its experimental features may stay out of the next Stable release, or graduate through Preview first. Every channel still updates whenever a newer Stable release is available." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels progress from Stable to Preview to Beta. Preview tests upcoming changes ahead of release. Beta moves faster and is least stable: its experimental features may stay out of the next Stable release, or graduate through Preview first. Every channel still updates whenever a newer Stable release is available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通道按稳定版、预览版、测试版（Beta）递进。预览版用于验证即将进入正式版的改动；测试版（Beta）发布更快、最不稳定，其中的实验性功能可能在一段时间内不会合入正式版，也可能先递进到预览版再进入正式版。无论选择哪个通道，只要稳定版更新都会继续升级到更新的稳定版。"
           }
         }
       }
@@ -2053,6 +2085,22 @@
         }
       }
     },
+    "Currently running %@. Token Taken won't downgrade and will switch once a newer %@ release arrives." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Currently running %1$@. Token Taken won't downgrade and will switch once a newer %2$@ release arrives."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前运行 %1$@，不会自动降级；等有更新的%2$@发布后会自动切回。"
+          }
+        }
+      }
+    },
     "Cursor account usage" : {
       "localizations" : {
         "en" : {
@@ -2287,6 +2335,22 @@
         }
       }
     },
+    "Early builds of upcoming releases, plus newer Stable releases when available." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Early builds of upcoming releases, plus newer Stable releases when available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提前体验即将发布的新版本；当稳定版更新时也会继续升级到稳定版。"
+          }
+        }
+      }
+    },
     "Edit…" : {
       "localizations" : {
         "en" : {
@@ -2408,6 +2472,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "失败"
+          }
+        }
+      }
+    },
+    "Fastest, least stable builds with experimental features that may not reach the next Stable release. Also receives newer Preview and Stable releases." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fastest, least stable builds with experimental features that may not reach the next Stable release. Also receives newer Preview and Stable releases."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发布节奏最快、最不稳定，包含的实验性功能可能不会出现在下一个稳定版中；有更新的预览版或稳定版时也会跟随升级。"
           }
         }
       }
@@ -3752,6 +3832,22 @@
         }
       }
     },
+    "Official releases only. Recommended for everyday use." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official releases only. Recommended for everyday use."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅接收正式发布的稳定版本，推荐日常使用。"
+          }
+        }
+      }
+    },
     "One or more harnesses on that Mac haven't refreshed recently." : {
       "localizations" : {
         "en" : {
@@ -4268,6 +4364,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "竖版 3:4"
+          }
+        }
+      }
+    },
+    "Preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览版"
           }
         }
       }
@@ -5240,6 +5352,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "部分文字需重新启动后切换。"
+          }
+        }
+      }
+    },
+    "Stable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稳定版"
           }
         }
       }
@@ -6276,6 +6404,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "Update channel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update channel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新通道"
           }
         }
       }

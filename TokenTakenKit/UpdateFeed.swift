@@ -1,7 +1,33 @@
 import Foundation
 
+public enum UpdateChannel: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case stable
+    case preview
+    case beta
+
+    public var id: String { rawValue }
+
+    public static let defaultsKey = "updateChannel"
+
+    public static func resolved(from rawValue: String?) -> UpdateChannel {
+        rawValue.flatMap(Self.init(rawValue:)) ?? .stable
+    }
+
+    public func includes(_ releaseChannel: UpdateChannel) -> Bool {
+        switch self {
+        case .stable:
+            releaseChannel == .stable
+        case .preview:
+            releaseChannel == .stable || releaseChannel == .preview
+        case .beta:
+            true
+        }
+    }
+}
+
 public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
     public let marketing: [Int]
+    public let prerelease: [String]
     public let build: Int
 
     public init?(version: String, build: String) {
@@ -11,31 +37,118 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
         }
         guard !trimmedVersion.isEmpty else { return nil }
 
-        let parts = trimmedVersion.split(separator: ".", omittingEmptySubsequences: false)
+        let versionSections = trimmedVersion.split(
+            separator: "-",
+            maxSplits: 1,
+            omittingEmptySubsequences: false
+        )
+        let numericParts = versionSections[0].split(separator: ".", omittingEmptySubsequences: false)
         var parsedMarketing: [Int] = []
-        parsedMarketing.reserveCapacity(parts.count)
-        for part in parts {
+        parsedMarketing.reserveCapacity(numericParts.count)
+        for part in numericParts {
             guard !part.isEmpty,
-                  part.utf8.allSatisfy({ (48...57).contains($0) }),
+                  part.utf8.allSatisfy(Self.isASCIIDigit),
                   let number = Int(part) else {
                 return nil
             }
             parsedMarketing.append(number)
         }
 
+        var parsedPrerelease: [String] = []
+        if versionSections.count == 2 {
+            let prereleaseParts = versionSections[1].split(separator: ".", omittingEmptySubsequences: false)
+            parsedPrerelease.reserveCapacity(prereleaseParts.count)
+            for part in prereleaseParts {
+                guard !part.isEmpty,
+                      part.utf8.allSatisfy(Self.isPrereleaseIdentifierByte) else {
+                    return nil
+                }
+                if Self.isASCIINumeric(part), part.utf8.count > 1, part.utf8.first == 48 {
+                    return nil
+                }
+                parsedPrerelease.append(String(part))
+            }
+        }
+
         let trimmedBuild = build.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBuild.isEmpty,
-              trimmedBuild.utf8.allSatisfy({ (48...57).contains($0) }),
+              trimmedBuild.utf8.allSatisfy(Self.isASCIIDigit),
               let parsedBuild = Int(trimmedBuild) else {
             return nil
         }
 
         self.marketing = parsedMarketing
+        self.prerelease = parsedPrerelease
         self.build = parsedBuild
     }
 
+    public var isPrerelease: Bool { !prerelease.isEmpty }
+
+    public var numericVersionString: String {
+        marketing.map(String.init).joined(separator: ".")
+    }
+
+    public var releaseVersionString: String {
+        guard isPrerelease else { return numericVersionString }
+        return "\(numericVersionString)-\(prerelease.joined(separator: "."))"
+    }
+
     public var description: String {
-        "\(marketing.map(String.init).joined(separator: ".")) (\(build))"
+        "\(releaseVersionString) (\(build))"
+    }
+
+    public var channel: UpdateChannel? {
+        guard isPrerelease else { return .stable }
+        guard prerelease.count == 2, Self.isPositiveASCIIInteger(prerelease[1]) else {
+            return nil
+        }
+        switch prerelease[0].lowercased() {
+        case "preview":
+            return .preview
+        case "beta":
+            return .beta
+        default:
+            return nil
+        }
+    }
+
+    public static func fromBundleInfo(
+        shortVersion: String?,
+        releaseVersion: String?,
+        build: String?
+    ) -> AppVersion? {
+        guard let shortVersion,
+              let build,
+              let shortParsed = AppVersion(version: shortVersion, build: build),
+              !shortParsed.isPrerelease else {
+            return nil
+        }
+
+        let trimmedRelease = releaseVersion?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmedRelease.isEmpty || trimmedRelease.hasPrefix("$(") {
+            return shortParsed
+        }
+
+        guard let releaseParsed = AppVersion(version: trimmedRelease, build: build),
+              releaseParsed.normalizedMarketing == shortParsed.normalizedMarketing else {
+            return nil
+        }
+        return releaseParsed
+    }
+
+    public static func releaseChannel(
+        for version: AppVersion,
+        isGitHubPrerelease: Bool
+    ) -> UpdateChannel? {
+        guard let channel = version.channel else { return nil }
+        if channel == .stable && isGitHubPrerelease {
+            return nil
+        }
+        return channel
+    }
+
+    public func isEligibleUpdate(over current: AppVersion, channel: UpdateChannel) -> Bool {
+        self > current && (self.channel.map(channel.includes) ?? false)
     }
 
     private var normalizedMarketing: [Int] {
@@ -47,11 +160,14 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
     }
 
     public static func == (lhs: AppVersion, rhs: AppVersion) -> Bool {
-        lhs.build == rhs.build && lhs.normalizedMarketing == rhs.normalizedMarketing
+        lhs.build == rhs.build
+            && lhs.normalizedMarketing == rhs.normalizedMarketing
+            && lhs.prerelease == rhs.prerelease
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(normalizedMarketing)
+        hasher.combine(prerelease)
         hasher.combine(build)
     }
 
@@ -64,7 +180,68 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
                 return left < right
             }
         }
-        return lhs.build < rhs.build
+        switch comparePrerelease(lhs.prerelease, rhs.prerelease) {
+        case .orderedAscending:
+            return true
+        case .orderedDescending:
+            return false
+        case .orderedSame:
+            return lhs.build < rhs.build
+        }
+    }
+
+    private static func comparePrerelease(_ lhs: [String], _ rhs: [String]) -> ComparisonResult {
+        if lhs.isEmpty && rhs.isEmpty { return .orderedSame }
+        if lhs.isEmpty { return .orderedDescending }
+        if rhs.isEmpty { return .orderedAscending }
+
+        let count = min(lhs.count, rhs.count)
+        for index in 0..<count {
+            let left = lhs[index]
+            let right = rhs[index]
+            if left == right { continue }
+
+            let leftIsNumeric = isASCIINumeric(left)
+            let rightIsNumeric = isASCIINumeric(right)
+            switch (leftIsNumeric, rightIsNumeric) {
+            case (true, false):
+                return .orderedAscending
+            case (false, true):
+                return .orderedDescending
+            case (true, true):
+                if left.utf8.count != right.utf8.count {
+                    return left.utf8.count < right.utf8.count ? .orderedAscending : .orderedDescending
+                }
+                return left.utf8.lexicographicallyPrecedes(right.utf8) ? .orderedAscending : .orderedDescending
+            case (false, false):
+                return left.utf8.lexicographicallyPrecedes(right.utf8) ? .orderedAscending : .orderedDescending
+            }
+        }
+
+        if lhs.count != rhs.count {
+            return lhs.count < rhs.count ? .orderedAscending : .orderedDescending
+        }
+        return .orderedSame
+    }
+
+    private static func isASCIIDigit(_ byte: UInt8) -> Bool {
+        (48...57).contains(byte)
+    }
+
+    private static func isPrereleaseIdentifierByte(_ byte: UInt8) -> Bool {
+        isASCIIDigit(byte)
+            || (65...90).contains(byte)
+            || (97...122).contains(byte)
+            || byte == 45
+    }
+
+    private static func isASCIINumeric<S: StringProtocol>(_ value: S) -> Bool {
+        !value.isEmpty && value.utf8.allSatisfy(isASCIIDigit)
+    }
+
+    private static func isPositiveASCIIInteger(_ value: String) -> Bool {
+        guard let first = value.utf8.first, (49...57).contains(first) else { return false }
+        return value.utf8.allSatisfy(isASCIIDigit)
     }
 }
 
@@ -78,6 +255,7 @@ public struct UpdateFeed: Decodable, Sendable, Equatable {
     public var size: Int64
     public var notes: String
     public var publishedAt: String?
+    public var channel: UpdateChannel?
 
     public init(
         schemaVersion: Int,
@@ -88,7 +266,8 @@ public struct UpdateFeed: Decodable, Sendable, Equatable {
         sha256: String,
         size: Int64,
         notes: String,
-        publishedAt: String? = nil
+        publishedAt: String? = nil,
+        channel: UpdateChannel? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.version = version
@@ -99,10 +278,19 @@ public struct UpdateFeed: Decodable, Sendable, Equatable {
         self.size = size
         self.notes = notes
         self.publishedAt = publishedAt
+        self.channel = channel
     }
 
     public var appVersion: AppVersion? {
         AppVersion(version: version, build: build)
+    }
+
+    public var resolvedChannel: UpdateChannel? {
+        guard let versionChannel = appVersion?.channel else { return nil }
+        if let explicit = channel, explicit != versionChannel {
+            return nil
+        }
+        return versionChannel
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -115,6 +303,7 @@ public struct UpdateFeed: Decodable, Sendable, Equatable {
         case size
         case notes
         case publishedAt = "published_at"
+        case channel
     }
 }
 
@@ -122,6 +311,7 @@ public enum UpdateFeedSelection {
     public static func newest(
         _ feeds: [UpdateFeed],
         newerThan current: AppVersion,
+        channel: UpdateChannel = .stable,
         systemVersion: OperatingSystemVersion,
         allowedDownloadHosts: Set<String>
     ) -> UpdateFeed? {
@@ -137,6 +327,7 @@ public enum UpdateFeedSelection {
         for feed in feeds {
             guard feed.schemaVersion == 1,
                   let version = feed.appVersion,
+                  feed.resolvedChannel.map(channel.includes) == true,
                   isAllowedDownloadURL(feed.downloadURL, normalizedAllowedHosts: allowedHosts),
                   isLowercaseSHA256Hex(feed.sha256),
                   feed.size > 0,
@@ -168,16 +359,20 @@ public enum UpdateFeedSelection {
         _ feeds: [UpdateFeed],
         pendingDigestVersions: [AppVersion],
         newerThan current: AppVersion,
+        channel: UpdateChannel = .stable,
         systemVersion: OperatingSystemVersion,
         allowedDownloadHosts: Set<String>
     ) -> UpdateCheckOutcome {
         let selected = newest(
             feeds,
             newerThan: current,
+            channel: channel,
             systemVersion: systemVersion,
             allowedDownloadHosts: allowedDownloadHosts
         )
-        let highestPending = pendingDigestVersions.filter { $0 > current }.max()
+        let highestPending = pendingDigestVersions
+            .filter { $0.isEligibleUpdate(over: current, channel: channel) }
+            .max()
 
         if let selected, let selectedVersion = selected.appVersion {
             let newerPending = highestPending.map { $0 > selectedVersion } ?? false
@@ -187,6 +382,67 @@ public enum UpdateFeedSelection {
             return .pendingDigest(highestPending)
         }
         return .upToDate
+    }
+
+    public static func evaluateCheck(
+        staticFeed: UpdateSourceOutcome,
+        githubReleases: UpdateSourceOutcome,
+        newerThan current: AppVersion,
+        channel: UpdateChannel,
+        systemVersion: OperatingSystemVersion,
+        allowedDownloadHosts: Set<String>
+    ) -> UpdateCheckEvaluation {
+        var allFeeds: [UpdateFeed] = []
+        var allPendingDigestVersions: [AppVersion] = []
+        var validStaticStableFeeds: [UpdateFeed] = []
+
+        if case .feeds(let parsed) = staticFeed {
+            // updates.json serves Stable releases only; ignore any non-stable static feed entries.
+            validStaticStableFeeds = parsed.feeds.filter { $0.resolvedChannel == .stable }
+            allFeeds.append(contentsOf: validStaticStableFeeds)
+        }
+        if case .feeds(let parsed) = githubReleases {
+            allFeeds.append(contentsOf: parsed.feeds)
+            allPendingDigestVersions.append(contentsOf: parsed.pendingDigestVersions)
+        }
+
+        let resolved = resolve(
+            allFeeds,
+            pendingDigestVersions: allPendingDigestVersions,
+            newerThan: current,
+            channel: channel,
+            systemVersion: systemVersion,
+            allowedDownloadHosts: allowedDownloadHosts
+        )
+
+        switch (staticFeed, githubReleases) {
+        case (.failed(let staticMessage), .failed):
+            return .failed(staticMessage)
+
+        case (.failed(let message), .feeds(let parsed)):
+            if !parsed.feeds.isEmpty || parsed.hasPendingDigestCandidate(newerThan: current, channel: channel) {
+                return .checked(resolved)
+            }
+            return .failed(message)
+
+        case (.failed(let message), .noData):
+            return .failed(message)
+
+        case (.feeds, .failed(let message)):
+            if channel == .stable {
+                return validStaticStableFeeds.isEmpty ? .failed(message) : .checked(resolved)
+            }
+            if case .available = resolved {
+                return .checked(resolved)
+            }
+            return .failed(message)
+
+        case (.noData, .failed(let message)):
+            return .failed(message)
+
+        case (.feeds, .feeds), (.feeds, .noData), (.noData, .feeds), (.noData, .noData):
+            return .checked(resolved)
+        }
     }
 
     static func isAllowedDownloadURL(_ url: URL, normalizedAllowedHosts: Set<String>) -> Bool {
@@ -238,6 +494,17 @@ public enum UpdateCheckOutcome: Sendable, Equatable {
     case available(UpdateFeed, newerPendingDigest: Bool)
     case pendingDigest(AppVersion)
     case upToDate
+}
+
+public enum UpdateSourceOutcome: Sendable, Equatable {
+    case feeds(GitHubReleasesParseResult)
+    case noData
+    case failed(String)
+}
+
+public enum UpdateCheckEvaluation: Sendable, Equatable {
+    case checked(UpdateCheckOutcome)
+    case failed(String)
 }
 
 public enum UpdateSourceKind: Sendable, Equatable {
@@ -367,10 +634,18 @@ public struct GitHubReleasesParseResult: Sendable, Equatable {
         self.pendingDigestVersions = pendingDigestVersions
     }
 
-    public func hasPendingDigestCandidate(newerThan currentVersion: AppVersion) -> Bool {
-        let highestValidVersion = feeds.compactMap(\.appVersion).max()
+    public func hasPendingDigestCandidate(
+        newerThan currentVersion: AppVersion,
+        channel: UpdateChannel = .stable
+    ) -> Bool {
+        let highestValidVersion = feeds
+            .filter { $0.resolvedChannel.map(channel.includes) == true }
+            .compactMap(\.appVersion)
+            .max()
         return pendingDigestVersions.contains { candidate in
-            guard candidate > currentVersion else { return false }
+            guard candidate.isEligibleUpdate(over: currentVersion, channel: channel) else {
+                return false
+            }
             if let highestValidVersion, candidate <= highestValidVersion {
                 return false
             }
@@ -382,28 +657,39 @@ public struct GitHubReleasesParseResult: Sendable, Equatable {
 public enum GitHubReleasesFeedParser {
     public static func parse(
         data: Data,
-        allowedDownloadHosts: Set<String>
+        allowedDownloadHosts: Set<String>,
+        channel: UpdateChannel = .stable
     ) throws -> GitHubReleasesParseResult {
         let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
-        return parse(releases: releases, allowedDownloadHosts: allowedDownloadHosts)
+        return parse(
+            releases: releases,
+            allowedDownloadHosts: allowedDownloadHosts,
+            channel: channel
+        )
     }
 
     public static func parse(
         releases: [GitHubRelease],
-        allowedDownloadHosts: Set<String>
+        allowedDownloadHosts: Set<String>,
+        channel: UpdateChannel = .stable
     ) -> GitHubReleasesParseResult {
         let normalizedAllowedHosts = Set(allowedDownloadHosts.map { $0.lowercased() })
         var feeds: [UpdateFeed] = []
         var pendingDigestVersions: [AppVersion] = []
 
         for release in releases {
-            guard !release.draft, !release.prerelease else { continue }
+            guard !release.draft else { continue }
 
             var releasePendingVersions: [AppVersion] = []
             var releaseValidVersions: Set<AppVersion> = []
 
             for asset in release.assets {
                 guard let parsed = parseAssetName(asset.name),
+                      let releaseChannel = AppVersion.releaseChannel(
+                          for: parsed.appVersion,
+                          isGitHubPrerelease: release.prerelease
+                      ),
+                      channel.includes(releaseChannel),
                       let downloadURL = URL(string: asset.browserDownloadURL),
                       UpdateFeedSelection.isAllowedDownloadURL(
                           downloadURL,
@@ -426,7 +712,8 @@ public enum GitHubReleasesFeedParser {
                             sha256: sha256,
                             size: size,
                             notes: release.body ?? "",
-                            publishedAt: release.publishedAt
+                            publishedAt: release.publishedAt,
+                            channel: releaseChannel
                         )
                     )
                     releaseValidVersions.insert(parsed.appVersion)

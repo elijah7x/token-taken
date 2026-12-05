@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a schema-v1 updates.json feed for a notarized Token Taken DMG."""
+"""Generate a schema-v1 updates.json feed for a notarized Stable Token Taken DMG.
+
+updates.json serves Stable releases only; Preview and Beta releases ship via
+GitHub Prereleases.
+"""
 
 import argparse
 import hashlib
@@ -16,10 +20,17 @@ DOTTED_NUMERIC_RE = re.compile(r"\A[0-9]+(?:\.[0-9]+)*\Z")
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(
-        description="Write a schema-v1 update feed JSON for a Token Taken DMG."
+        description=(
+            "Write a schema-v1 update feed JSON for a Stable Token Taken DMG "
+            "(Preview and Beta releases ship via GitHub Prereleases)."
+        )
     )
     parser.add_argument("--dmg", required=True, help="Path to the DMG file.")
-    parser.add_argument("--version", required=True, help="Marketing version string.")
+    parser.add_argument(
+        "--version",
+        required=True,
+        help="Stable dotted-numeric marketing version string (no prerelease suffix).",
+    )
     parser.add_argument("--build", required=True, help="Build number string.")
     parser.add_argument(
         "--base-url",
@@ -73,8 +84,15 @@ def main(argv):
     version = args.version.strip()
     build = args.build.strip()
     minimum_system_version = args.minimum_system_version.strip()
+    if not DOTTED_NUMERIC_RE.fullmatch(version):
+        print(
+            "error: --version must be dotted numeric with no prerelease suffix "
+            "(e.g. 1.2.3); updates.json serves Stable releases only while "
+            "Preview and Beta releases ship via GitHub Prereleases: %s" % version,
+            file=sys.stderr,
+        )
+        return 2
     for flag, value in (
-        ("--version", version),
         ("--build", build),
         ("--minimum-system-version", minimum_system_version),
     ):

@@ -72,6 +72,7 @@ struct SyntheticLaunchOptions {
             "cursorAccountCollection": false,
             "mobileReportEnabled": false,
             "autoUpdateEnabled": false,
+            "updateChannel": UpdateChannel.stable.rawValue,
         ], forName: suiteName)
         return defaults
     }
@@ -297,7 +298,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return true
         }
-        UpdateChecker.shared.start(automatic: { settings.autoUpdateEnabled })
+        settings.onUpdateChannelChange = { newChannel in
+            UpdateChecker.shared.channelChanged(to: newChannel)
+        }
+        UpdateChecker.shared.start(
+            automatic: { settings.autoUpdateEnabled },
+            channel: settings.updateChannel
+        )
     }
 
     func applicationWillTerminate(_ notification: Notification) {

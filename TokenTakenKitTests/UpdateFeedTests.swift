@@ -10,8 +10,13 @@ final class UpdateFeedTests: XCTestCase {
     func testAppVersionParsingAndDescription() {
         let plain = AppVersion(version: "0.1.0", build: "29")
         XCTAssertEqual(plain?.marketing, [0, 1, 0])
+        XCTAssertEqual(plain?.prerelease, [])
         XCTAssertEqual(plain?.build, 29)
+        XCTAssertEqual(plain?.isPrerelease, false)
+        XCTAssertEqual(plain?.numericVersionString, "0.1.0")
+        XCTAssertEqual(plain?.releaseVersionString, "0.1.0")
         XCTAssertEqual(plain?.description, "0.1.0 (29)")
+        XCTAssertEqual(plain?.channel, .stable)
 
         let withLowerV = AppVersion(version: "v0.1.0", build: "29")
         XCTAssertEqual(withLowerV, plain)
@@ -19,8 +24,17 @@ final class UpdateFeedTests: XCTestCase {
         let withUpperV = AppVersion(version: "V0.1.0", build: "29")
         XCTAssertEqual(withUpperV, plain)
 
+        let beta = AppVersion(version: "0.1.0-beta.1", build: "1")
+        XCTAssertEqual(beta?.marketing, [0, 1, 0])
+        XCTAssertEqual(beta?.prerelease, ["beta", "1"])
+        XCTAssertEqual(beta?.build, 1)
+        XCTAssertEqual(beta?.isPrerelease, true)
+        XCTAssertEqual(beta?.numericVersionString, "0.1.0")
+        XCTAssertEqual(beta?.releaseVersionString, "0.1.0-beta.1")
+        XCTAssertEqual(beta?.description, "0.1.0-beta.1 (1)")
+        XCTAssertEqual(beta?.channel, .beta)
+
         XCTAssertNil(AppVersion(version: "", build: "1"))
-        XCTAssertNil(AppVersion(version: "0.1.0-beta.1", build: "1"))
         XCTAssertNil(AppVersion(version: "0..1", build: "1"))
         XCTAssertNil(AppVersion(version: "0.1.", build: "1"))
         XCTAssertNil(AppVersion(version: "vv0.1.0", build: "1"))
@@ -694,6 +708,741 @@ final class UpdateFeedTests: XCTestCase {
         )
     }
 
+    func testUpdateChannelOrderResolutionAndInclusion() {
+        XCTAssertEqual(UpdateChannel.allCases, [.stable, .preview, .beta])
+        XCTAssertEqual(UpdateChannel.defaultsKey, "updateChannel")
+        for channel in UpdateChannel.allCases {
+            XCTAssertEqual(channel.id, channel.rawValue)
+        }
+
+        XCTAssertEqual(UpdateChannel.resolved(from: nil), .stable)
+        XCTAssertEqual(UpdateChannel.resolved(from: ""), .stable)
+        XCTAssertEqual(UpdateChannel.resolved(from: "stable"), .stable)
+        XCTAssertEqual(UpdateChannel.resolved(from: "preview"), .preview)
+        XCTAssertEqual(UpdateChannel.resolved(from: "beta"), .beta)
+        XCTAssertEqual(UpdateChannel.resolved(from: "nightly"), .stable)
+        XCTAssertEqual(UpdateChannel.resolved(from: "BETA"), .stable)
+
+        XCTAssertTrue(UpdateChannel.stable.includes(.stable))
+        XCTAssertFalse(UpdateChannel.stable.includes(.preview))
+        XCTAssertFalse(UpdateChannel.stable.includes(.beta))
+
+        XCTAssertTrue(UpdateChannel.preview.includes(.stable))
+        XCTAssertTrue(UpdateChannel.preview.includes(.preview))
+        XCTAssertFalse(UpdateChannel.preview.includes(.beta))
+
+        XCTAssertTrue(UpdateChannel.beta.includes(.stable))
+        XCTAssertTrue(UpdateChannel.beta.includes(.preview))
+        XCTAssertTrue(UpdateChannel.beta.includes(.beta))
+    }
+
+    func testAppVersionPrereleaseParsingAndMalformedRejection() throws {
+        let preview = try XCTUnwrap(AppVersion(version: "v0.6.0-preview.1", build: "40"))
+        XCTAssertEqual(preview.marketing, [0, 6, 0])
+        XCTAssertEqual(preview.prerelease, ["preview", "1"])
+        XCTAssertEqual(preview.build, 40)
+        XCTAssertTrue(preview.isPrerelease)
+        XCTAssertEqual(preview.numericVersionString, "0.6.0")
+        XCTAssertEqual(preview.releaseVersionString, "0.6.0-preview.1")
+        XCTAssertEqual(preview.description, "0.6.0-preview.1 (40)")
+        XCTAssertEqual(preview.channel, .preview)
+
+        let upperPreview = try XCTUnwrap(AppVersion(version: "V0.6.0-Preview.12", build: "41"))
+        XCTAssertEqual(upperPreview.prerelease, ["Preview", "12"])
+        XCTAssertEqual(upperPreview.channel, .preview)
+
+        let upperBeta = try XCTUnwrap(AppVersion(version: " 0.6.0-BETA.3 ", build: " 42 "))
+        XCTAssertEqual(upperBeta.prerelease, ["BETA", "3"])
+        XCTAssertEqual(upperBeta.build, 42)
+        XCTAssertEqual(upperBeta.channel, .beta)
+
+        // Valid SemVer prereleases that do not map to a supported release channel.
+        let zeroOrdinal = try XCTUnwrap(AppVersion(version: "0.6.0-beta.0", build: "1"))
+        XCTAssertEqual(zeroOrdinal.prerelease, ["beta", "0"])
+        XCTAssertNil(zeroOrdinal.channel)
+
+        let singleTag = try XCTUnwrap(AppVersion(version: "0.6.0-beta", build: "1"))
+        XCTAssertEqual(singleTag.prerelease, ["beta"])
+        XCTAssertNil(singleTag.channel)
+
+        let threeParts = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1.2", build: "1"))
+        XCTAssertEqual(threeParts.prerelease, ["beta", "1", "2"])
+        XCTAssertNil(threeParts.channel)
+
+        let hyphenTag = try XCTUnwrap(AppVersion(version: "0.6.0-beta-1", build: "1"))
+        XCTAssertEqual(hyphenTag.prerelease, ["beta-1"])
+        XCTAssertNil(hyphenTag.channel)
+
+        let alphaTag = try XCTUnwrap(AppVersion(version: "0.6.0-alpha.1", build: "1"))
+        XCTAssertNil(alphaTag.channel)
+
+        let rcTag = try XCTUnwrap(AppVersion(version: "0.6.0-rc.1", build: "1"))
+        XCTAssertNil(rcTag.channel)
+
+        let alphanumericLeadingZero = try XCTUnwrap(AppVersion(version: "0.6.0-01a", build: "1"))
+        XCTAssertEqual(alphanumericLeadingZero.prerelease, ["01a"])
+        XCTAssertNil(alphanumericLeadingZero.channel)
+
+        // Malformed prereleases must be rejected.
+        XCTAssertNil(AppVersion(version: "0.6.0-", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-.beta.1", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta.1.", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta..1", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta.01", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-00.beta", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta_1", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta.1+meta", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-beta. 1", build: "1"))
+        XCTAssertNil(AppVersion(version: "0.6.0-β.1", build: "1"))
+        XCTAssertNil(AppVersion(version: "-beta.1", build: "1"))
+
+        // Equality and hashing use normalizedMarketing + prerelease + build.
+        let shortBeta = try XCTUnwrap(AppVersion(version: "0.6-beta.1", build: "10"))
+        let fullBeta = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "10"))
+        XCTAssertEqual(shortBeta, fullBeta)
+        XCTAssertEqual(Set([shortBeta, fullBeta]).count, 1)
+        XCTAssertNotEqual(fullBeta, try XCTUnwrap(AppVersion(version: "0.6.0-beta.2", build: "10")))
+        XCTAssertNotEqual(fullBeta, try XCTUnwrap(AppVersion(version: "0.6.0", build: "10")))
+        XCTAssertNotEqual(fullBeta, try XCTUnwrap(AppVersion(version: "0.6.0-Beta.1", build: "10")))
+    }
+
+    func testAppVersionSemVerAndBuildOrdering() throws {
+        let beta1HighBuild = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "999"))
+        let preview1LowBuild = try XCTUnwrap(AppVersion(version: "0.6.0-preview.1", build: "1"))
+        let stableLowBuild = try XCTUnwrap(AppVersion(version: "0.6.0", build: "1"))
+
+        // beta < preview < stable even when the earlier channel has a much higher build number.
+        XCTAssertLessThan(beta1HighBuild, preview1LowBuild)
+        XCTAssertLessThan(preview1LowBuild, stableLowBuild)
+        XCTAssertLessThan(beta1HighBuild, stableLowBuild)
+
+        // Numeric prerelease identifiers compare numerically, not lexicographically.
+        let beta2 = try XCTUnwrap(AppVersion(version: "0.6.0-beta.2", build: "100"))
+        let beta10 = try XCTUnwrap(AppVersion(version: "0.6.0-beta.10", build: "1"))
+        XCTAssertLessThan(beta2, beta10)
+
+        // Build number breaks ties when marketing and prerelease are identical.
+        let beta1Build40 = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "40"))
+        let beta1Build41 = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "41"))
+        XCTAssertLessThan(beta1Build40, beta1Build41)
+
+        // SemVer identifier precedence rules: numeric < non-numeric, fewer < more, UTF-8 order.
+        let numericID = try XCTUnwrap(AppVersion(version: "0.6.0-1", build: "10"))
+        let nonNumericID = try XCTUnwrap(AppVersion(version: "0.6.0-alpha", build: "1"))
+        let moreIDs = try XCTUnwrap(AppVersion(version: "0.6.0-alpha.1", build: "1"))
+        let upperBeta = try XCTUnwrap(AppVersion(version: "0.6.0-Beta.1", build: "10"))
+        let lowerBeta = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "1"))
+        XCTAssertLessThan(numericID, nonNumericID)
+        XCTAssertLessThan(nonNumericID, moreIDs)
+        XCTAssertLessThan(upperBeta, lowerBeta)
+
+        // Next marketing prerelease is newer than previous stable, and stable never downgrades to prerelease.
+        let nextBeta = try XCTUnwrap(AppVersion(version: "0.6.1-beta.1", build: "1"))
+        XCTAssertLessThan(stableLowBuild, nextBeta)
+        XCTAssertFalse(beta1HighBuild.isEligibleUpdate(over: stableLowBuild, channel: .beta))
+        XCTAssertFalse(preview1LowBuild.isEligibleUpdate(over: stableLowBuild, channel: .beta))
+
+        // Channel eligibility checks.
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        XCTAssertFalse(beta1HighBuild.isEligibleUpdate(over: current, channel: .stable))
+        XCTAssertFalse(beta1HighBuild.isEligibleUpdate(over: current, channel: .preview))
+        XCTAssertTrue(beta1HighBuild.isEligibleUpdate(over: current, channel: .beta))
+
+        XCTAssertFalse(preview1LowBuild.isEligibleUpdate(over: current, channel: .stable))
+        XCTAssertTrue(preview1LowBuild.isEligibleUpdate(over: current, channel: .preview))
+        XCTAssertTrue(preview1LowBuild.isEligibleUpdate(over: current, channel: .beta))
+
+        XCTAssertTrue(stableLowBuild.isEligibleUpdate(over: preview1LowBuild, channel: .stable))
+        XCTAssertTrue(stableLowBuild.isEligibleUpdate(over: preview1LowBuild, channel: .preview))
+        XCTAssertTrue(stableLowBuild.isEligibleUpdate(over: preview1LowBuild, channel: .beta))
+
+        let rc = try XCTUnwrap(AppVersion(version: "0.6.0-rc.1", build: "1"))
+        XCTAssertFalse(rc.isEligibleUpdate(over: current, channel: .beta))
+
+        // releaseChannel(for:isGitHubPrerelease:)
+        XCTAssertEqual(AppVersion.releaseChannel(for: stableLowBuild, isGitHubPrerelease: false), .stable)
+        XCTAssertNil(AppVersion.releaseChannel(for: stableLowBuild, isGitHubPrerelease: true))
+        XCTAssertEqual(AppVersion.releaseChannel(for: preview1LowBuild, isGitHubPrerelease: true), .preview)
+        XCTAssertEqual(AppVersion.releaseChannel(for: preview1LowBuild, isGitHubPrerelease: false), .preview)
+        XCTAssertEqual(AppVersion.releaseChannel(for: beta1HighBuild, isGitHubPrerelease: true), .beta)
+        XCTAssertNil(AppVersion.releaseChannel(for: rc, isGitHubPrerelease: true))
+        XCTAssertNil(AppVersion.releaseChannel(for: rc, isGitHubPrerelease: false))
+    }
+
+    func testAppVersionFromBundleInfo() {
+        XCTAssertEqual(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0", releaseVersion: nil, build: "40"),
+            AppVersion(version: "0.6.0", build: "40")
+        )
+        XCTAssertEqual(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0", releaseVersion: "   ", build: "40"),
+            AppVersion(version: "0.6.0", build: "40")
+        )
+        XCTAssertEqual(
+            AppVersion.fromBundleInfo(
+                shortVersion: "0.6.0",
+                releaseVersion: "$(TOKEN_TAKEN_RELEASE_VERSION)",
+                build: "40"
+            ),
+            AppVersion(version: "0.6.0", build: "40")
+        )
+
+        let preview = AppVersion.fromBundleInfo(
+            shortVersion: "0.6.0",
+            releaseVersion: "0.6.0-preview.2",
+            build: "41"
+        )
+        XCTAssertEqual(preview, AppVersion(version: "0.6.0-preview.2", build: "41"))
+        XCTAssertEqual(preview?.channel, .preview)
+
+        let normalizedMatch = AppVersion.fromBundleInfo(
+            shortVersion: "0.6",
+            releaseVersion: "0.6.0-beta.1",
+            build: "42"
+        )
+        XCTAssertEqual(normalizedMatch, AppVersion(version: "0.6.0-beta.1", build: "42"))
+
+        // Mismatched marketing, prerelease shortVersion, malformed releaseVersion, or missing fields -> nil.
+        XCTAssertNil(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0", releaseVersion: "0.7.0-beta.1", build: "40")
+        )
+        XCTAssertNil(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0-beta.1", releaseVersion: nil, build: "40")
+        )
+        XCTAssertNil(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0", releaseVersion: "0.6.0-beta.01", build: "40")
+        )
+        XCTAssertNil(
+            AppVersion.fromBundleInfo(shortVersion: nil, releaseVersion: "0.6.0", build: "40")
+        )
+        XCTAssertNil(
+            AppVersion.fromBundleInfo(shortVersion: "0.6.0", releaseVersion: "0.6.0", build: nil)
+        )
+    }
+
+    func testUpdateFeedExplicitChannelDecodingAndMismatchRejection() throws {
+        let previewJSON = """
+        {
+          "schema_version": 1,
+          "version": "0.6.0-preview.1",
+          "build": "41",
+          "minimum_system_version": "26.0",
+          "download_url": "https://updates.example.com/TokenTaken-0.6.0-preview.1-41.dmg",
+          "sha256": "\(validHashA)",
+          "size": 12345678,
+          "notes": "Preview release",
+          "published_at": "2026-12-04T00:00:00Z",
+          "channel": "preview"
+        }
+        """
+        let previewFeed = try JSONDecoder().decode(UpdateFeed.self, from: Data(previewJSON.utf8))
+        XCTAssertEqual(previewFeed.channel, .preview)
+        XCTAssertEqual(previewFeed.resolvedChannel, .preview)
+
+        let legacyStableJSON = """
+        {
+          "schema_version": 1,
+          "version": "0.6.0",
+          "build": "40",
+          "minimum_system_version": "26.0",
+          "download_url": "https://updates.example.com/TokenTaken-0.6.0-40.dmg",
+          "sha256": "\(validHashB)",
+          "size": 12345678,
+          "notes": "Stable release"
+        }
+        """
+        let legacyStableFeed = try JSONDecoder().decode(UpdateFeed.self, from: Data(legacyStableJSON.utf8))
+        XCTAssertNil(legacyStableFeed.channel)
+        XCTAssertEqual(legacyStableFeed.resolvedChannel, .stable)
+
+        let mismatchedBetaAsStable = makeFeed(
+            version: "0.6.0-beta.1",
+            build: "42",
+            sha256: validHashA,
+            channel: .stable
+        )
+        XCTAssertNil(mismatchedBetaAsStable.resolvedChannel)
+
+        let mismatchedStableAsBeta = makeFeed(
+            version: "0.6.0",
+            build: "42",
+            sha256: validHashA,
+            channel: .beta
+        )
+        XCTAssertNil(mismatchedStableAsBeta.resolvedChannel)
+
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        XCTAssertNil(
+            UpdateFeedSelection.newest(
+                [mismatchedBetaAsStable, mismatchedStableAsBeta],
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            )
+        )
+
+        let stable060 = makeFeed(version: "0.6.0", build: "40", sha256: validHashA, channel: .stable)
+        let preview061 = makeFeed(version: "0.6.1-preview.1", build: "41", sha256: validHashA, channel: .preview)
+        let beta062 = makeFeed(version: "0.6.2-beta.1", build: "42", sha256: validHashA, channel: .beta)
+
+        XCTAssertEqual(
+            UpdateFeedSelection.newest(
+                [stable060, preview061, beta062],
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            stable060
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.newest(
+                [stable060, preview061, beta062],
+                newerThan: current,
+                channel: .preview,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            preview061
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.newest(
+                [stable060, preview061, beta062],
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            beta062
+        )
+    }
+
+    func testGitHubReleasesParserChannelFilteringAndPendingDigestIsolation() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let json = """
+        [
+          {
+            "body": "Stable 0.6.0",
+            "published_at": "2026-12-03T00:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-40.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashA)"
+              }
+            ]
+          },
+          {
+            "body": "Preview 0.6.1",
+            "published_at": "2026-12-04T00:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.1-preview.1-41.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.1-preview.1-41.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashA)"
+              }
+            ]
+          },
+          {
+            "body": "Beta 0.6.2",
+            "published_at": "2026-12-05T00:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.2-beta.1-42.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.2-beta.1-42.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashA)"
+              }
+            ]
+          },
+          {
+            "body": "Rejected prerelease with stable tag",
+            "published_at": "2026-12-05T01:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.7.0-50.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.0-50.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              }
+            ]
+          },
+          {
+            "body": "Rejected malformed hyphen beta asset",
+            "published_at": "2026-12-05T02:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-beta-1.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-beta-1.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              }
+            ]
+          },
+          {
+            "body": "Rejected draft beta",
+            "published_at": "2026-12-05T03:00:00Z",
+            "draft": true,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.8.0-beta.1-60.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.8.0-beta.1-60.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              }
+            ]
+          }
+        ]
+        """
+
+        let stableParsed = try GitHubReleasesFeedParser.parse(
+            data: Data(json.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .stable
+        )
+        XCTAssertEqual(stableParsed.feeds.map(\.version), ["0.6.0"])
+        XCTAssertEqual(stableParsed.feeds.map(\.channel), [.stable])
+
+        let previewParsed = try GitHubReleasesFeedParser.parse(
+            data: Data(json.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .preview
+        )
+        XCTAssertEqual(previewParsed.feeds.map(\.version), ["0.6.0", "0.6.1-preview.1"])
+        XCTAssertEqual(previewParsed.feeds.map(\.channel), [.stable, .preview])
+
+        let betaParsed = try GitHubReleasesFeedParser.parse(
+            data: Data(json.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .beta
+        )
+        XCTAssertEqual(betaParsed.feeds.map(\.version), ["0.6.0", "0.6.1-preview.1", "0.6.2-beta.1"])
+        XCTAssertEqual(betaParsed.feeds.map(\.channel), [.stable, .preview, .beta])
+
+        // Beta pending digest must not poison stable or preview checks.
+        let pendingBetaJSON = """
+        [
+          {
+            "body": "Pending beta",
+            "published_at": "2026-12-05T04:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.7.0-beta.1-50.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.0-beta.1-50.dmg",
+                "size": 10000000,
+                "digest": null
+              }
+            ]
+          }
+        ]
+        """
+        let pendingOnStable = try GitHubReleasesFeedParser.parse(
+            data: Data(pendingBetaJSON.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .stable
+        )
+        XCTAssertTrue(pendingOnStable.pendingDigestVersions.isEmpty)
+        XCTAssertFalse(pendingOnStable.hasPendingDigestCandidate(newerThan: current, channel: .stable))
+
+        let pendingOnPreview = try GitHubReleasesFeedParser.parse(
+            data: Data(pendingBetaJSON.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .preview
+        )
+        XCTAssertTrue(pendingOnPreview.pendingDigestVersions.isEmpty)
+        XCTAssertFalse(pendingOnPreview.hasPendingDigestCandidate(newerThan: current, channel: .preview))
+
+        let pendingOnBeta = try GitHubReleasesFeedParser.parse(
+            data: Data(pendingBetaJSON.utf8),
+            allowedDownloadHosts: allowedHosts,
+            channel: .beta
+        )
+        let v070Beta = try XCTUnwrap(AppVersion(version: "0.7.0-beta.1", build: "50"))
+        XCTAssertEqual(pendingOnBeta.pendingDigestVersions, [v070Beta])
+        XCTAssertTrue(pendingOnBeta.hasPendingDigestCandidate(newerThan: current, channel: .beta))
+        XCTAssertFalse(pendingOnBeta.hasPendingDigestCandidate(newerThan: current, channel: .stable))
+
+        // Direct resolve with beta pending digest on stable channel returns .upToDate.
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [],
+                pendingDigestVersions: [v070Beta],
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .upToDate
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.resolve(
+                [],
+                pendingDigestVersions: [v070Beta],
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .pendingDigest(v070Beta)
+        )
+
+        // Ineligible higher beta feed must not hide an eligible lower stable pending digest.
+        let v060Stable = try XCTUnwrap(AppVersion(version: "0.6.0", build: "40"))
+        let higherBetaFeed = makeFeed(version: "0.8.0-beta.1", build: "60", channel: .beta)
+        let mixedResult = GitHubReleasesParseResult(
+            feeds: [higherBetaFeed],
+            pendingDigestVersions: [v060Stable]
+        )
+        XCTAssertTrue(mixedResult.hasPendingDigestCandidate(newerThan: current, channel: .stable))
+        XCTAssertFalse(mixedResult.hasPendingDigestCandidate(newerThan: current, channel: .beta))
+    }
+
+    func testEvaluateCheckFailureAndFallbackCombinations() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let sameStableFeed = makeFeed(version: "0.5.0", build: "39", sha256: validHashA, channel: .stable)
+        let newerStableFeed = makeFeed(version: "0.6.0", build: "40", sha256: validHashA, channel: .stable)
+        let newerPreviewFeed = makeFeed(version: "0.6.1-preview.1", build: "41", sha256: validHashB, channel: .preview)
+        let pendingStableVersion = try XCTUnwrap(AppVersion(version: "0.6.0", build: "40"))
+        let pendingBetaVersion = try XCTUnwrap(AppVersion(version: "0.6.1-beta.1", build: "41"))
+
+        let emptyParsed = GitHubReleasesParseResult(feeds: [])
+        let sameStableParsed = GitHubReleasesParseResult(feeds: [sameStableFeed])
+        let newerStableParsed = GitHubReleasesParseResult(feeds: [newerStableFeed])
+        let newerPreviewParsed = GitHubReleasesParseResult(feeds: [newerPreviewFeed])
+        let pendingStableParsed = GitHubReleasesParseResult(feeds: [], pendingDigestVersions: [pendingStableVersion])
+        let pendingBetaParsed = GitHubReleasesParseResult(feeds: [], pendingDigestVersions: [pendingBetaVersion])
+
+        // 1. Both sources failed -> returns first failure message (staticFeed).
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("Static failed")
+        )
+
+        // 2. staticFeed failed, githubReleases succeeded with usable feeds -> checked.
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .feeds(newerPreviewParsed),
+                newerThan: current,
+                channel: .preview,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.available(newerPreviewFeed, newerPendingDigest: false))
+        )
+
+        // 3. staticFeed failed, githubReleases has eligible pending digest -> checked(.pendingDigest).
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .feeds(pendingStableParsed),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.pendingDigest(pendingStableVersion))
+        )
+
+        // 4. staticFeed failed, githubReleases has only ineligible pending digest or empty / noData -> failed.
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .feeds(pendingBetaParsed),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("Static failed")
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .feeds(emptyParsed),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("Static failed")
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .failed("Static failed"),
+                githubReleases: .noData,
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("Static failed")
+        )
+
+        // 5. githubReleases failed, staticFeed has stale (current) Stable feed:
+        //    - on .stable -> checked(.upToDate)
+        //    - on .preview / .beta -> failed (never falsely report upToDate when GitHub failed)
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(sameStableParsed),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.upToDate)
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(sameStableParsed),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .preview,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("GitHub failed")
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(sameStableParsed),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("GitHub failed")
+        )
+
+        // 6. githubReleases failed, staticFeed offers a strictly newer eligible Stable release:
+        //    succeeds with .available across .stable, .preview, and .beta.
+        for channel in UpdateChannel.allCases {
+            XCTAssertEqual(
+                UpdateFeedSelection.evaluateCheck(
+                    staticFeed: .feeds(newerStableParsed),
+                    githubReleases: .failed("GitHub failed"),
+                    newerThan: current,
+                    channel: channel,
+                    systemVersion: system26,
+                    allowedDownloadHosts: allowedHosts
+                ),
+                .checked(.available(newerStableFeed, newerPendingDigest: false))
+            )
+        }
+
+        // 7. githubReleases failed, staticFeed has empty feeds or noData -> failed.
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(emptyParsed),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("GitHub failed")
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .noData,
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("GitHub failed")
+        )
+
+        // 8. Neither source failed -> combines feeds and resolves normally.
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(newerStableParsed),
+                githubReleases: .feeds(newerPreviewParsed),
+                newerThan: current,
+                channel: .preview,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.available(newerPreviewFeed, newerPendingDigest: false))
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .noData,
+                githubReleases: .feeds(newerPreviewParsed),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.upToDate)
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .noData,
+                githubReleases: .noData,
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.upToDate)
+        )
+
+        // 9. Static updates.json is Stable-only: prerelease entries in staticFeed are ignored
+        //    even on Preview/Beta, and cannot mask a GitHub Releases failure on Stable.
+        let misconfiguredStaticBeta = GitHubReleasesParseResult(
+            feeds: [makeFeed(version: "0.7.0-beta.1", build: "50", sha256: validHashB)]
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(misconfiguredStaticBeta),
+                githubReleases: .noData,
+                newerThan: current,
+                channel: .beta,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .checked(.upToDate)
+        )
+        XCTAssertEqual(
+            UpdateFeedSelection.evaluateCheck(
+                staticFeed: .feeds(misconfiguredStaticBeta),
+                githubReleases: .failed("GitHub failed"),
+                newerThan: current,
+                channel: .stable,
+                systemVersion: system26,
+                allowedDownloadHosts: allowedHosts
+            ),
+            .failed("GitHub failed")
+        )
+    }
+
     private func makeFeed(
         schemaVersion: Int = 1,
         version: String = "0.2.0",
@@ -702,7 +1451,8 @@ final class UpdateFeedTests: XCTestCase {
         downloadURL: URL = URL(string: "https://updates.example.com/App-0.2.0-10.dmg")!,
         sha256: String? = nil,
         size: Int64 = 1024,
-        notes: String = "Release notes"
+        notes: String = "Release notes",
+        channel: UpdateChannel? = nil
     ) -> UpdateFeed {
         UpdateFeed(
             schemaVersion: schemaVersion,
@@ -713,7 +1463,8 @@ final class UpdateFeedTests: XCTestCase {
             sha256: sha256 ?? validHashA,
             size: size,
             notes: notes,
-            publishedAt: "2026-11-14T10:00:00Z"
+            publishedAt: "2026-11-14T10:00:00Z",
+            channel: channel
         )
     }
 }

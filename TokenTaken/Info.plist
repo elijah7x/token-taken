@@ -18,6 +18,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>TokenTakenReleaseVersion</key>
+	<string>$(TOKEN_TAKEN_RELEASE_VERSION)</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.io.github.elijah7x.TokenTaken</key>

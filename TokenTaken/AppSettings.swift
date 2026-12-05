@@ -255,6 +255,14 @@ final class AppSettings {
         }
     }
 
+    var updateChannel: UpdateChannel {
+        didSet {
+            guard updateChannel != oldValue else { return }
+            defaults.set(updateChannel.rawValue, forKey: Keys.updateChannel)
+            onUpdateChannelChange?(updateChannel)
+        }
+    }
+
     func relaunch() {
         CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
         let configuration = NSWorkspace.OpenConfiguration()
@@ -300,6 +308,7 @@ final class AppSettings {
     @ObservationIgnored var onSyncConfigChange: (() -> Void)?
     @ObservationIgnored var onCursorAccountCollectionChange: (() -> Void)?
     @ObservationIgnored var onMobileReportEnabledChange: (() -> Void)?
+    @ObservationIgnored var onUpdateChannelChange: ((UpdateChannel) -> Void)?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -316,6 +325,7 @@ final class AppSettings {
             Keys.cursorAccountCollection: false,
             Keys.mobileReportEnabled: false,
             Keys.autoUpdateEnabled: true,
+            Keys.updateChannel: UpdateChannel.stable.rawValue,
         ])
 
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
@@ -363,6 +373,7 @@ final class AppSettings {
         cursorAccountCollection = defaults.bool(forKey: Keys.cursorAccountCollection)
         mobileReportEnabled = defaults.bool(forKey: Keys.mobileReportEnabled)
         autoUpdateEnabled = defaults.bool(forKey: Keys.autoUpdateEnabled)
+        updateChannel = UpdateChannel.resolved(from: defaults.string(forKey: Keys.updateChannel))
         launchAtLoginStatus = SMAppService.mainApp.status
         applyUnitStyle(bumpRevision: false)
         // NSApp is not up yet while the app's state is built; apply once launch finishes so a session
@@ -426,5 +437,6 @@ final class AppSettings {
         static let cursorAccountCollection = "cursorAccountCollection"
         static let mobileReportEnabled = "mobileReportEnabled"
         static let autoUpdateEnabled = "autoUpdateEnabled"
+        static let updateChannel = UpdateChannel.defaultsKey
     }
 }

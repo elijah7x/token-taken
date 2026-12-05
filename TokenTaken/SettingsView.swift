@@ -2331,7 +2331,14 @@ private struct AboutSettingsTab: View {
     private var appUpdater: AppUpdater { .shared }
 
     private var fallbackVersion: String {
-        let marketing = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let releaseVersion = (Bundle.main.object(forInfoDictionaryKey: "TokenTakenReleaseVersion") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let marketing: String
+        if let releaseVersion, !releaseVersion.isEmpty, !releaseVersion.hasPrefix("$(") {
+            marketing = releaseVersion
+        } else {
+            marketing = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(marketing) (\(build))"
     }
@@ -2341,13 +2348,16 @@ private struct AboutSettingsTab: View {
     }
 
     private var activeAvailableUpdate: AvailableUpdate? {
-        if case .ready(let update) = appUpdater.phase {
-            return update
+        switch (appUpdater.phase, updateChecker.state) {
+        case (.ready(let ready), .available(let available)) where available.version > ready.version:
+            return available
+        case (.ready(let ready), _):
+            return ready
+        case (_, .available(let available)):
+            return available
+        default:
+            return nil
         }
-        if case .available(let update) = updateChecker.state {
-            return update
-        }
-        return nil
     }
 
     private var isUpdaterBusy: Bool {
@@ -2396,17 +2406,29 @@ private struct AboutSettingsTab: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            SettingsRowsGroup {
-                updateRow
-                SettingsControlRow(
-                    title: "Keep Token Taken up to date automatically",
-                    help: "Checks for new versions every few hours and installs them quietly when you are not using the app. Turn off to check only when you click Check for Updates."
-                ) {
-                    Toggle("Keep Token Taken up to date automatically", isOn: $settings.autoUpdateEnabled)
-                        .labelsHidden()
-                        .toggleStyle(GlassToggleStyle())
-                        .accessibilityLabel(Text("Keep Token Taken up to date automatically"))
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsRowsGroup {
+                    updateRow
+                    updateChannelRow
+                    SettingsControlRow(
+                        title: "Keep Token Taken up to date automatically",
+                        help: "Checks for new versions every few hours and installs them quietly when you are not using the app. Turn off to check only when you click Check for Updates."
+                    ) {
+                        Toggle("Keep Token Taken up to date automatically", isOn: $settings.autoUpdateEnabled)
+                            .labelsHidden()
+                            .toggleStyle(GlassToggleStyle())
+                            .accessibilityLabel(Text("Keep Token Taken up to date automatically"))
+                    }
                 }
+
+                Text(UpdateChannel.comparisonFootnoteKey)
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
+            SettingsRowsGroup {
                 AboutValueRow(label: "License", value: Text(verbatim: "MIT"))
                 AboutValueRow(label: "Acknowledgements", value: Text(verbatim: "tokscale, TokenTracker, Token Monitor"))
                 SettingsControlRow(title: "Open-source licenses") {
@@ -2485,6 +2507,45 @@ private struct AboutSettingsTab: View {
         }
     }
 
+    private var channelDetailText: String {
+        settings.updateChannel.detail(
+            runningVersion: updateChecker.currentVersion,
+            locale: settings.language.locale ?? locale
+        )
+    }
+
+    private var updateChannelRow: some View {
+        @Bindable var settings = settings
+        let detailText = channelDetailText
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Update channel")
+                    .font(ThemeFont.role(.body))
+                    .foregroundStyle(Palette.ink1)
+                Text(verbatim: detailText)
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityHidden(true)
+
+            Spacer(minLength: 12)
+
+            GlassMenuPicker("Update channel", selection: $settings.updateChannel) {
+                Text(settings.updateChannel.titleKey)
+            } options: {
+                ForEach(UpdateChannel.allCases) { channel in
+                    Text(channel.titleKey).tag(channel)
+                }
+            }
+            .disabled(appUpdater.phase == .installing)
+            .accessibilityLabel(Text("Update channel"))
+            .accessibilityHint(Text(verbatim: detailText))
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+    }
+
     private var updateRow: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
@@ -2498,7 +2559,14 @@ private struct AboutSettingsTab: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 8) {
-                    if case .ready = appUpdater.phase {
+                    if case .ready(let ready) = appUpdater.phase {
+                        if case .available(let update) = updateChecker.state,
+                           update.version > ready.version,
+                           !settings.autoUpdateEnabled {
+                            secondaryActionButton("Update") {
+                                appUpdater.prepare(update)
+                            }
+                        }
                         prominentActionButton("Restart to Update") {
                             appUpdater.installNowAndRelaunch()
                         }

@@ -1,4 +1,4 @@
-Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02, [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md))
+Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02, [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)); update channels added (2026-12-05, [ADR-0026](../decisions/0026-update-channels.md))
 
 # Privacy contract
 
@@ -17,15 +17,17 @@ Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02,
   - optional user-configured S3-compatible object storage (AWS SigV4) over HTTPS for all public endpoints—with plain HTTP permitted only when the user explicitly configures a loopback, private LAN (RFC 1918 / IPv6 ULA / link-local), Tailscale/CGNAT (`100.64.0.0/10`), or `.local`/`.lan`/`.internal` endpoint—after explicit S3 sync opt-in (on macOS) or QR / `ttsync1:` Sync Key pairing (on iOS), sending and reading only the existing aggregate usage snapshots ([sync.md](sync.md)) and mobile report ([mobile-report.md](mobile-report.md)) to and from the user's own bucket; and
   - update checks and verified DMG downloads as bounded below.
 - Optional S3 sync and S3 mobile report delivery require standard system HTTPS/TLS transport for all public endpoints, using HMAC-SHA256 request authentication (AWS Signature Version 4) and no custom payload encryption, keeping Apple's export-compliance flag `ITSAppUsesNonExemptEncryption` set to `false`. Plain HTTP is permitted only when the user explicitly configures a loopback, private LAN (RFC 1918 / IPv6 ULA / link-local), Tailscale/CGNAT (`100.64.0.0/10`), or `.local`/`.lan`/`.internal` endpoint, in which case traffic to that local/private endpoint is not TLS-encrypted in transit.
-- Automatic updates are controlled by the **Keep Token Taken up to date automatically** setting (enabled by default):
-  - When on, the app checks for updates 15 seconds after launch, every 6 hours, and on app activation when the last check is more than 6 hours old.
-  - When off, the app MUST NOT make automatic or background update requests; manual **Check for Updates** in Settings > About remains available on user action.
+- Automatic updates are controlled by the **Keep Token Taken up to date automatically** setting (enabled by default) and the **Update channel** setting (**Stable**, **Preview**, or **Beta**; defaults to **Stable**; [ADR-0026](../decisions/0026-update-channels.md)):
+  - **Update channel** is stored strictly locally in `UserDefaults`, is never synced, and MUST NOT be transmitted in HTTP headers or query parameters.
+  - When automatic updates are on, the app checks for updates 15 seconds after launch, every 6 hours, and on app activation when the last check is more than 6 hours old.
+  - When automatic updates are off, the app MUST NOT make automatic or background update requests; manual **Check for Updates** in Settings > About remains available on user action.
+  - Explicitly switching **Update channel** in Settings > About triggers an immediate update check as a user action (without auto-downloading when **Keep Token Taken up to date automatically** is off) and cancels any in-progress or staged update that is no longer eligible for the newly selected channel.
   - Debug and ad-hoc builds MUST NOT perform automatic update checks or install updates.
 - Update requests are restricted to:
-  - an HTTPS `GET` to the static update feed `https://elijah.ac.cn/token-taken/updates.json`, with fallback to the GitHub Releases API for `elijah7x/token-taken`; and
+  - HTTPS `GET` requests to the Stable-only static update feed `https://elijah.ac.cn/token-taken/updates.json` and the GitHub Releases API (`https://api.github.com/repos/elijah7x/token-taken/releases?per_page=50`), which serves Stable releases plus Preview and Beta GitHub Prereleases; and
   - an HTTPS `GET` to download the release DMG from the feed's `download_url`, restricted to `https` URLs on the allowed hosts `elijah.ac.cn`, `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`.
-- Data leaving the machine on update requests is limited strictly to standard HTTPS request headers plus `User-Agent: TokenTaken/<version>` (and standard transport metadata inherent to HTTPS). Update requests MUST NOT send device identifiers, hardware identifiers, user identifiers, usage data, or account data.
-- Downloaded updates MUST pass byte-size and SHA-256 verification against the feed, strict `(version, build)` progression with no rollbacks, code-signature validation for `io.github.elijah7x.TokenTaken` signed by the running app's Developer ID team, version/build matching against the feed, and Gatekeeper assessment before installation.
+- Data leaving the machine on update requests is limited strictly to standard HTTPS request headers plus `User-Agent: TokenTaken/<version>` (and standard transport metadata inherent to HTTPS). Update requests MUST NOT send the user's update channel preference, device identifiers, hardware identifiers, user identifiers, usage data, or account data.
+- Downloaded updates MUST pass byte-size and SHA-256 verification against the feed, strict SemVer `(version, build)` progression (`-beta.N < -preview.N < stable`, then build number) with no rollbacks, code-signature validation for `io.github.elijah7x.TokenTaken` signed by the running app's Developer ID team, version/build matching against the feed, and Gatekeeper assessment before installation.
 - No other outbound product traffic is permitted in v1. Engine behavior MUST NOT bypass these boundaries.
 - There MUST be no telemetry, analytics, or third-party crash reporting.
 - Account API access and sync (iCloud Drive or S3) are independent choices; enabling one MUST NOT implicitly enable the other.
