@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced the default application icon with the azure A1 coin (晴空同釉) from the `icon-v19` exploration, aligning it with the Tivano family glaze: the full 1024 px render feeds the 1024, 512, 256, and 128 px slots and a separately tuned small render feeds the 64, 32, and 16 px slots, while the runtime Dock icon selector, the bundled Field and Cosmos icons, the menu bar glyph, and the iOS icon are unchanged ([ADR-0023](docs/decisions/0023-azure-twin-default-icon.md)).
+
 ### Fixed
 
 - Manual update checks now use `.reloadIgnoringLocalAndRemoteCacheData` with standard `Cache-Control: no-cache` and `Pragma: no-cache` headers to bypass remote and proxy caches, skip invalid matching GitHub Release `.dmg` assets rather than stopping before a valid asset in the same release, and perform one short retry when a newly published release's SHA-256 digest is still pending—treating still-pending digests as inconclusive without advancing `lastCheckedAt` or falsely reporting up to date, while strictly requiring a valid 64-hex SHA-256 before accepting any update.
