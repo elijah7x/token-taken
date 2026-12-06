@@ -929,6 +929,601 @@ final class S3SyncTests: XCTestCase {
         XCTAssertEqual(remote.daily, [record(deviceID: other.id, day: "2026-11-09", input: 77)])
     }
 
+    // MARK: - 9. S3RemotePayloadCache & Bounded Concurrency
+
+    func testPayloadCacheSkipsUnchangedPayloadGetsAndClearForcesRefetch() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let octRecord = record(deviceID: other.id, day: "2026-10-20", input: 40)
+        let novRecord = record(deviceID: other.id, day: "2026-11-09", input: 100)
+        let deviceHour = hour(deviceID: other.id, offset: -1)
+        let accountRecord = record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 55)
+        let accountHour = hour(deviceID: account.id, source: "cursor", offset: -1)
+        let store = S3FixtureStore(
+            devices: [other, account],
+            daily: [octRecord, novRecord, accountRecord],
+            hours: [deviceHour, accountHour]
+        )
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok),
+        ]
+        try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let cache = S3RemotePayloadCache()
+        mock.clearRequests()
+
+        // First read populates cache with all 5 payload files (2 device months, 1 device hourly, 1 account month, 1 account hourly)
+        let firstRemotes = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now,
+            payloadCache: cache
+        )
+        let first = try XCTUnwrap(firstRemotes.first)
+        XCTAssertEqual(first.device, other)
+        XCTAssertEqual(first.daily, [octRecord, novRecord])
+        XCTAssertEqual(first.hourly, [deviceHour])
+        XCTAssertEqual(first.status.state, .ok)
+        XCTAssertEqual(first.accounts.count, 1)
+        XCTAssertEqual(first.accounts.first?.device, account)
+        XCTAssertEqual(first.accounts.first?.daily, [accountRecord])
+        XCTAssertEqual(first.accounts.first?.hourly, [accountHour])
+        XCTAssertEqual(cache.count, 5)
+
+        let firstGetPaths = mock.requests.filter { $0.method == "GET" }.map { $0.url.path }
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/device.json") }))
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-10.json") }))
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-11.json") }))
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/hourly.json") }))
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json") }))
+        XCTAssertTrue(firstGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/account-\(accountShortID)-hourly.json") }))
+
+        // Second read with same cache only performs listKeys + GET device.json and skips all 5 payload GETs
+        mock.clearRequests()
+        let secondRemotes = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now,
+            payloadCache: cache
+        )
+        let second = try XCTUnwrap(secondRemotes.first)
+        XCTAssertEqual(second.device, other)
+        XCTAssertEqual(second.daily, [octRecord, novRecord])
+        XCTAssertEqual(second.hourly, [deviceHour])
+        XCTAssertEqual(second.status.state, .ok)
+        XCTAssertEqual(second.accounts.count, 1)
+        XCTAssertEqual(second.accounts.first?.daily, [accountRecord])
+        XCTAssertEqual(second.accounts.first?.hourly, [accountHour])
+
+        XCTAssertEqual(mock.requests.count, 2)
+        XCTAssertTrue(mock.requests.contains(where: { ($0.url.query ?? "").contains("list-type=2") }))
+        XCTAssertTrue(mock.requests.contains(where: { $0.url.path.hasSuffix("/v1/devices/device-b/device.json") }))
+
+        // clear() forces fresh GETs for all 5 payload files
+        cache.clear()
+        XCTAssertEqual(cache.count, 0)
+        mock.clearRequests()
+        let thirdRemotes = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now,
+            payloadCache: cache
+        )
+        XCTAssertEqual(thirdRemotes.first?.daily, [octRecord, novRecord])
+        XCTAssertEqual(cache.count, 5)
+        let thirdGetPaths = mock.requests.filter { $0.method == "GET" }.map { $0.url.path }
+        XCTAssertEqual(mock.requests.count, 7) // list + device.json + 5 payloads
+        XCTAssertTrue(thirdGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-10.json") }))
+        XCTAssertTrue(thirdGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-11.json") }))
+        XCTAssertTrue(thirdGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/hourly.json") }))
+        XCTAssertTrue(thirdGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json") }))
+        XCTAssertTrue(thirdGetPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/account-\(accountShortID)-hourly.json") }))
+    }
+
+    func testPayloadCacheRefetchesChangedHashAndPrunesSupersededHash() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let octRecord = record(deviceID: other.id, day: "2026-10-20", input: 40)
+        let novRecordV1 = record(deviceID: other.id, day: "2026-11-09", input: 100)
+        let deviceHour = hour(deviceID: other.id, offset: -1)
+        let accountRecordV1 = record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 50)
+        let accountHour = hour(deviceID: account.id, source: "cursor", offset: -1)
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok),
+        ]
+
+        let storeV1 = S3FixtureStore(
+            devices: [other, account],
+            daily: [octRecord, novRecordV1, accountRecordV1],
+            hours: [deviceHour, accountHour]
+        )
+        try await S3Sync.write(local: storeV1, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let cache = S3RemotePayloadCache()
+        _ = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        let initialKeys = cache.cachedKeys
+        XCTAssertEqual(initialKeys.count, 5)
+        let oldNovKey = try XCTUnwrap(initialKeys.first(where: { $0.fileName == "usage-2026-11.json" }))
+        let oldAcctNovKey = try XCTUnwrap(initialKeys.first(where: { $0.fileName == "account-\(accountShortID)-usage-2026-11.json" }))
+        let unchangedOctKey = try XCTUnwrap(initialKeys.first(where: { $0.fileName == "usage-2026-10.json" }))
+
+        // Update 2026-11 device & account records while leaving 2026-10 and both hourly files unchanged
+        let novRecordV2 = record(deviceID: other.id, day: "2026-11-09", input: 250)
+        let accountRecordV2 = record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 85)
+        let storeV2 = S3FixtureStore(
+            devices: [other, account],
+            daily: [octRecord, novRecordV2, accountRecordV2],
+            hours: [deviceHour, accountHour]
+        )
+        try await S3Sync.write(
+            local: storeV2,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60)
+        )
+
+        mock.clearRequests()
+        let updatedRemotes = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now.addingTimeInterval(60),
+            payloadCache: cache
+        )
+        let updated = try XCTUnwrap(updatedRemotes.first)
+        XCTAssertEqual(updated.daily, [octRecord, novRecordV2])
+        XCTAssertEqual(updated.accounts.first?.daily, [accountRecordV2])
+
+        // Only list + device.json + the 2 changed files should be fetched
+        let fetchedPaths = mock.requests.map { $0.url.path }
+        XCTAssertEqual(mock.requests.count, 4)
+        XCTAssertTrue(fetchedPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/device.json") }))
+        XCTAssertTrue(fetchedPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/usage-2026-11.json") }))
+        XCTAssertTrue(fetchedPaths.contains(where: { $0.hasSuffix("/v1/devices/device-b/account-\(accountShortID)-usage-2026-11.json") }))
+        XCTAssertFalse(fetchedPaths.contains(where: { $0.hasSuffix("/usage-2026-10.json") }))
+        XCTAssertFalse(fetchedPaths.contains(where: { $0.hasSuffix("/hourly.json") }))
+        XCTAssertFalse(fetchedPaths.contains(where: { $0.hasSuffix("/account-\(accountShortID)-hourly.json") }))
+
+        // Superseded hashes must be pruned and unchanged hash preserved
+        let updatedKeys = cache.cachedKeys
+        XCTAssertEqual(updatedKeys.count, 5)
+        XCTAssertFalse(updatedKeys.contains(oldNovKey))
+        XCTAssertFalse(updatedKeys.contains(oldAcctNovKey))
+        XCTAssertTrue(updatedKeys.contains(unchangedOctKey))
+    }
+
+    func testPayloadCacheRefiltersHourlyAndAccountHourlyWhenNowAdvancesWithoutRefetching() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let oldDeviceHour = hour(deviceID: other.id, source: "claude", offset: -46)
+        let recentDeviceHour = hour(deviceID: other.id, source: "claude", offset: -1)
+        let oldAccountHour = hour(deviceID: account.id, source: "cursor", offset: -46)
+        let recentAccountHour = hour(deviceID: account.id, source: "cursor", offset: -1)
+        let store = S3FixtureStore(
+            devices: [other, account],
+            daily: [
+                record(deviceID: other.id, day: "2026-11-09", input: 100),
+                record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 50),
+            ],
+            hours: [oldDeviceHour, recentDeviceHour, oldAccountHour, recentAccountHour]
+        )
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok),
+        ]
+        try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let cache = S3RemotePayloadCache()
+        let firstRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        let first = try XCTUnwrap(firstRemotes.first)
+        XCTAssertEqual(first.hourly, [oldDeviceHour, recentDeviceHour])
+        XCTAssertEqual(first.accounts.first?.hourly, [oldAccountHour, recentAccountHour])
+
+        // Advance now by 5 hours: -46h rows are now 51h old (outside 48h), -1h rows are 6h old (still inside)
+        let later = now.addingTimeInterval(5 * 3_600)
+        mock.clearRequests()
+        let secondRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: later, payloadCache: cache)
+        let second = try XCTUnwrap(secondRemotes.first)
+        XCTAssertEqual(mock.requests.count, 2) // listKeys + device.json only (cache hit!)
+        XCTAssertEqual(second.hourly, [recentDeviceHour])
+        XCTAssertEqual(second.accounts.first?.hourly, [recentAccountHour])
+
+        // Advance past 48h for all rows: both drop to empty without re-fetching
+        let muchLater = now.addingTimeInterval(60 * 3_600)
+        mock.clearRequests()
+        let thirdRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: muchLater, payloadCache: cache)
+        let third = try XCTUnwrap(thirdRemotes.first)
+        XCTAssertEqual(mock.requests.count, 2)
+        XCTAssertTrue(third.hourly.isEmpty)
+        XCTAssertTrue(third.accounts.first?.hourly.isEmpty == true)
+    }
+
+    func testPayloadCacheTombstoneManifestRemovalUnsupportedSchemaAndTransientFailure() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let deviceC = Device(id: "device-c", name: "Studio Mac")
+        let health = [SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok)]
+
+        let storeB = S3FixtureStore(
+            devices: [other],
+            daily: [
+                record(deviceID: other.id, day: "2026-10-15", input: 10),
+                record(deviceID: other.id, day: "2026-11-09", input: 20),
+            ],
+            hours: [hour(deviceID: other.id)]
+        )
+        let storeC = S3FixtureStore(
+            devices: [deviceC],
+            daily: [record(deviceID: deviceC.id, day: "2026-11-09", input: 30)],
+            hours: [hour(deviceID: deviceC.id)]
+        )
+        try await S3Sync.write(local: storeB, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+        try await S3Sync.write(local: storeC, device: deviceC, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let cache = S3RemotePayloadCache()
+        let initial = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        XCTAssertEqual(initial.map(\.device.id), ["device-b", "device-c"])
+        XCTAssertEqual(cache.count, 5) // 3 for device-b, 2 for device-c
+
+        // 1. Transient failure reading device-c/device.json keeps device-c's cached payloads
+        mock.interceptor = { request in
+            if request.httpMethod == "GET", request.url?.path.hasSuffix("/v1/devices/device-c/device.json") == true {
+                return (
+                    Data("<Error><Code>InternalError</Code></Error>".utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+                )
+            }
+            return nil
+        }
+        let duringOutage = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        XCTAssertEqual(duringOutage.first(where: { $0.device.id == "device-c" })?.status.state, .unavailable)
+        XCTAssertEqual(cache.cachedKeys.filter { $0.deviceID == "device-c" }.count, 2)
+
+        // Recovery uses retained cache for device-c without re-fetching its payloads
+        mock.interceptor = nil
+        mock.clearRequests()
+        let recovered = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        XCTAssertEqual(recovered.first(where: { $0.device.id == "device-c" })?.status.state, .ok)
+        XCTAssertEqual(mock.requests.count, 3) // listKeys + 2 device.json GETs only
+
+        // 2. Removing 2026-10 from device-b's manifest prunes that file from cache immediately
+        let storeBTrimmed = S3FixtureStore(
+            devices: [other],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 20)],
+            hours: [hour(deviceID: other.id)]
+        )
+        try await S3Sync.write(
+            local: storeBTrimmed,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60)
+        )
+        let afterTrim = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now.addingTimeInterval(60),
+            payloadCache: cache
+        )
+        XCTAssertEqual(afterTrim.first(where: { $0.device.id == "device-b" })?.daily.map(\.day), ["2026-11-09"])
+        XCTAssertFalse(cache.cachedKeys.contains(where: { $0.deviceID == "device-b" && $0.fileName == "usage-2026-10.json" }))
+
+        // 3. Tombstone on device-b takes effect immediately even with warm cache and prunes device-b entries
+        let tombstone = DeviceSyncSnapshot(device: other, appVersion: "0.4.0", lastWriteUTC: now, tombstone: true, files: [:])
+        mock.setObject(try SyncSnapshot.encode(tombstone), key: "token-taken/v1/devices/device-b/device.json")
+        let afterTombstone = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now.addingTimeInterval(120),
+            payloadCache: cache
+        )
+        XCTAssertEqual(afterTombstone.map(\.device.id), ["device-c"])
+        XCTAssertTrue(cache.cachedKeys.filter { $0.deviceID == "device-b" }.isEmpty)
+
+        // 4. Unsupported schemaVersion on device-c takes effect immediately and prunes device-c entries
+        mock.setObject(Data(#"{"schemaVersion":99}"#.utf8), key: "token-taken/v1/devices/device-c/device.json")
+        let afterUnsupported = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now.addingTimeInterval(180),
+            payloadCache: cache
+        )
+        XCTAssertTrue(afterUnsupported.isEmpty)
+        XCTAssertEqual(cache.count, 0)
+
+        // 5. Removing a device completely from the bucket listing prunes its cache entries
+        mock.removeObject(forKey: "token-taken/v1/devices/device-c/device.json")
+        try await S3Sync.write(local: storeC, device: deviceC, client: client, appVersion: "0.4.0", health: health, now: now)
+        _ = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        XCTAssertEqual(cache.cachedKeys.filter { $0.deviceID == "device-c" }.count, 2)
+
+        for key in mock.allKeys where key.contains("/v1/devices/device-c/") {
+            mock.removeObject(forKey: key)
+        }
+        let afterRemoval = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        XCTAssertTrue(afterRemoval.isEmpty)
+        XCTAssertEqual(cache.count, 0)
+    }
+
+    func testPayloadCacheAccountValidationAndUpfrontWhitelistCheck() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let accountRecord = record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 50)
+        let store = S3FixtureStore(
+            devices: [other, account],
+            daily: [record(deviceID: other.id, day: "2026-11-09", input: 100), accountRecord],
+            hours: [hour(deviceID: other.id), hour(deviceID: account.id, source: "cursor")]
+        )
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok),
+        ]
+        try await S3Sync.write(local: store, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let cache = S3RemotePayloadCache()
+        let warmRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        let warm = try XCTUnwrap(warmRemotes.first)
+        XCTAssertEqual(warm.accounts.count, 1)
+
+        // Rewrite manifest so account publication claims a different deviceId sharing the same 32-hex shortID
+        let rawManifest = try XCTUnwrap(mock.object(forKey: "token-taken/v1/devices/device-b/device.json"))
+        let manifest = try SyncSnapshot.decode(DeviceSyncSnapshot.self, from: rawManifest)
+        let originalPub = try XCTUnwrap(manifest.accounts.first)
+        let mismatchedPub = AccountPublication(
+            deviceId: "account-other-\(accountShortID)",
+            displayName: originalPub.displayName,
+            sources: originalPub.sources,
+            collectedAtUTC: originalPub.collectedAtUTC,
+            files: originalPub.files
+        )
+        let mismatchedManifest = DeviceSyncSnapshot(
+            device: other,
+            appVersion: manifest.appVersion,
+            lastWriteUTC: manifest.lastWriteUTC,
+            files: manifest.files,
+            sources: manifest.sources,
+            accounts: [mismatchedPub]
+        )
+        mock.setObject(try SyncSnapshot.encode(mismatchedManifest), key: "token-taken/v1/devices/device-b/device.json")
+
+        mock.clearRequests()
+        let afterMismatchRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        let afterMismatch = try XCTUnwrap(afterMismatchRemotes.first)
+        XCTAssertTrue(afterMismatch.accounts.isEmpty)
+        XCTAssertEqual(mock.requests.count, 2) // rejected on cache hit without refetching
+
+        // Upfront filename whitelist check rejects invalid top-level manifest entry before issuing any payload GETs
+        var badFiles = manifest.files
+        badFiles["../escape.json"] = "0000"
+        let badManifest = DeviceSyncSnapshot(
+            device: other,
+            appVersion: manifest.appVersion,
+            lastWriteUTC: manifest.lastWriteUTC,
+            files: badFiles,
+            sources: manifest.sources,
+            accounts: []
+        )
+        mock.setObject(try SyncSnapshot.encode(badManifest), key: "token-taken/v1/devices/device-b/device.json")
+
+        cache.clear()
+        mock.clearRequests()
+        let badRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now, payloadCache: cache)
+        let badSnapshot = try XCTUnwrap(badRemotes.first)
+        XCTAssertEqual(badSnapshot.status.state, .unavailable)
+        XCTAssertEqual(mock.requests.count, 2) // listKeys + device.json only, zero payload GETs
+    }
+
+    func testConcurrentMultiDeviceAndMultiMonthReadsAreDeterministicBoundedAndCancellable() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let health = [SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok)]
+
+        // 1. Single device with 10 months + hourly: verify bounded file concurrency (<= 6) and sorted daily order
+        let tenMonths = (1...10).map { String(format: "2026-%02d-15", $0) }
+        let multiMonthRecords = tenMonths.enumerated().map { idx, day in
+            record(deviceID: other.id, day: day, input: Int64((idx + 1) * 10))
+        }
+        let multiMonthStore = S3FixtureStore(
+            devices: [other],
+            daily: multiMonthRecords,
+            hours: [hour(deviceID: other.id)]
+        )
+        try await S3Sync.write(local: multiMonthStore, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let fileTracker = ConcurrencyTracker()
+        mock.asyncInterceptor = { request in
+            if request.httpMethod == "GET",
+               let path = request.url?.path,
+               path.hasSuffix(".json"),
+               !path.hasSuffix("/device.json") {
+                fileTracker.enter()
+                defer { fileTracker.exit() }
+                // Reverse delay by month name so later months finish before earlier months
+                let delayNs: UInt64 = path.contains("usage-2026-0") ? 4_000_000 : 1_000_000
+                try await Task.sleep(nanoseconds: delayNs)
+            }
+            return nil
+        }
+
+        let singleDeviceRemotes = try await S3Sync.readRemote(client: client, excludingDeviceID: local.id, now: now)
+        let singleRemote = try XCTUnwrap(singleDeviceRemotes.first)
+        XCTAssertEqual(singleRemote.daily.map(\.day), tenMonths)
+        XCTAssertLessThanOrEqual(fileTracker.maxInFlight, 6)
+        mock.asyncInterceptor = nil
+
+        // 2. Six remote devices: verify deterministic sorting by device.id and bounded device concurrency (<= 4)
+        let multiMock = MockS3Bucket()
+        let multiClient = makeClient(bucket: multiMock)
+        let remoteDevices = (1...6).map { Device(id: "device-\($0)", name: "Mac \($0)") }
+        for (idx, device) in remoteDevices.enumerated() {
+            let deviceStore = S3FixtureStore(
+                devices: [device],
+                daily: [
+                    record(deviceID: device.id, day: "2026-10-10", input: Int64(idx + 1)),
+                    record(deviceID: device.id, day: "2026-11-10", input: Int64((idx + 1) * 10)),
+                ],
+                hours: [hour(deviceID: device.id)]
+            )
+            try await S3Sync.write(local: deviceStore, device: device, client: multiClient, appVersion: "0.4.0", health: health, now: now)
+        }
+
+        let deviceTracker = ConcurrencyTracker()
+        multiMock.asyncInterceptor = { request in
+            if request.httpMethod == "GET",
+               let path = request.url?.path,
+               path.hasSuffix("/device.json") {
+                deviceTracker.enter()
+                defer { deviceTracker.exit() }
+                // Make earlier device IDs slower so higher IDs finish first
+                let delayMs: UInt64 = path.contains("device-1") || path.contains("device-2") ? 6 : 1
+                try await Task.sleep(nanoseconds: delayMs * 1_000_000)
+            }
+            return nil
+        }
+
+        let cache = S3RemotePayloadCache()
+        let multiRemotes = try await S3Sync.readRemote(
+            client: multiClient,
+            excludingDeviceID: local.id,
+            now: now,
+            payloadCache: cache
+        )
+        XCTAssertEqual(multiRemotes.map(\.device.id), remoteDevices.map(\.id))
+        for remote in multiRemotes {
+            XCTAssertEqual(remote.daily.map(\.day), ["2026-10-10", "2026-11-10"])
+        }
+        XCTAssertLessThanOrEqual(deviceTracker.maxInFlight, 4)
+
+        // 3. Cancellation propagates CancellationError and never prunes existing cache entries
+        let warmCount = cache.count
+        XCTAssertEqual(warmCount, 18) // 6 devices * (2 months + 1 hourly)
+        let (startedStream, startedContinuation) = AsyncStream<Void>.makeStream()
+        multiMock.asyncInterceptor = { request in
+            if request.httpMethod == "GET", request.url?.path.hasSuffix("/device.json") == true {
+                startedContinuation.yield(())
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+            return nil
+        }
+
+        let excludingID = local.id
+        let referenceNow = now
+        let readTask = Task {
+            try await S3Sync.readRemote(
+                client: multiClient,
+                excludingDeviceID: excludingID,
+                now: referenceNow,
+                payloadCache: cache
+            )
+        }
+        var iterator = startedStream.makeAsyncIterator()
+        _ = await iterator.next()
+        readTask.cancel()
+        startedContinuation.finish()
+
+        do {
+            _ = try await readTask.value
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // expected
+        }
+        XCTAssertEqual(cache.count, warmCount)
+    }
+
+    func testConcurrentWriteVerifiesUnchangedHashesBoundedAndUploadsManifestStrictlyLast() async throws {
+        let mock = MockS3Bucket()
+        let client = makeClient(bucket: mock)
+        let tenMonths = (1...10).map { String(format: "2026-%02d-15", $0) }
+        let deviceRecords = tenMonths.enumerated().map { idx, day in
+            record(deviceID: other.id, day: day, input: Int64((idx + 1) * 10))
+        }
+        let accountRecords = [
+            record(deviceID: account.id, source: "cursor", day: "2026-10-15", input: 15),
+            record(deviceID: account.id, source: "cursor", day: "2026-11-09", input: 25),
+        ]
+        let deviceHour = hour(deviceID: other.id, offset: -1)
+        let accountHour = hour(deviceID: account.id, source: "cursor", offset: -1)
+        let health = [
+            SourceHealth(sourceID: "claude", lastSuccess: now, state: .ok),
+            SourceHealth(sourceID: "cursor", lastSuccess: now, state: .ok),
+        ]
+
+        let storeV1 = S3FixtureStore(
+            devices: [other, account],
+            daily: deviceRecords + accountRecords,
+            hours: [deviceHour, accountHour]
+        )
+
+        let putTracker = ConcurrencyTracker()
+        mock.asyncInterceptor = { request in
+            if request.httpMethod == "PUT" {
+                putTracker.enter()
+                defer { putTracker.exit() }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            return nil
+        }
+
+        try await S3Sync.write(local: storeV1, device: other, client: client, appVersion: "0.4.0", health: health, now: now)
+
+        let firstPuts = mock.requests.filter { $0.method == "PUT" }.map { $0.url.path }
+        XCTAssertEqual(firstPuts.count, 15) // 10 device months + 1 hourly + 2 account months + 1 account hourly + device.json
+        XCTAssertTrue(firstPuts.last?.hasSuffix("/v1/devices/device-b/device.json") == true)
+        XCTAssertLessThanOrEqual(putTracker.maxInFlight, 6)
+
+        // Second write modifies only 2026-10: unchanged 13 files are HEAD-verified concurrently (<= 6),
+        // only usage-2026-10.json and device.json are PUT, with device.json strictly last
+        var updatedDeviceRecords = deviceRecords
+        updatedDeviceRecords[9] = record(deviceID: other.id, day: "2026-10-15", input: 999)
+        let storeV2 = S3FixtureStore(
+            devices: [other, account],
+            daily: updatedDeviceRecords + accountRecords,
+            hours: [deviceHour, accountHour]
+        )
+
+        mock.clearRequests()
+        let headTracker = ConcurrencyTracker()
+        mock.asyncInterceptor = { request in
+            if request.httpMethod == "HEAD" {
+                headTracker.enter()
+                defer { headTracker.exit() }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            return nil
+        }
+
+        try await S3Sync.write(
+            local: storeV2,
+            device: other,
+            client: client,
+            appVersion: "0.4.0",
+            health: health,
+            now: now.addingTimeInterval(60)
+        )
+        mock.asyncInterceptor = nil
+
+        let heads = mock.requests.filter { $0.method == "HEAD" }
+        let secondPuts = mock.requests.filter { $0.method == "PUT" }.map { $0.url.path }
+        XCTAssertEqual(heads.count, 13) // 9 unchanged device months + 1 device hourly + 3 unchanged account files
+        XCTAssertLessThanOrEqual(headTracker.maxInFlight, 6)
+        XCTAssertEqual(secondPuts.count, 2)
+        XCTAssertTrue(secondPuts[0].hasSuffix("/v1/devices/device-b/usage-2026-10.json"))
+        XCTAssertTrue(secondPuts[1].hasSuffix("/v1/devices/device-b/device.json"))
+
+        let readBackRemotes = try await S3Sync.readRemote(
+            client: client,
+            excludingDeviceID: local.id,
+            now: now.addingTimeInterval(60)
+        )
+        let readBack = try XCTUnwrap(readBackRemotes.first)
+        XCTAssertEqual(readBack.daily, updatedDeviceRecords)
+        XCTAssertEqual(readBack.accounts.first?.daily, accountRecords)
+    }
+
     // MARK: - SigV4 Test Verification Helper
 
     private func expectedSigV4Signature(
@@ -985,6 +1580,31 @@ private struct RecordedS3Request: Sendable {
     let body: Data?
 }
 
+private final class ConcurrencyTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = 0
+    private var peak = 0
+
+    func enter() {
+        lock.lock()
+        current += 1
+        if current > peak { peak = current }
+        lock.unlock()
+    }
+
+    func exit() {
+        lock.lock()
+        current -= 1
+        lock.unlock()
+    }
+
+    var maxInFlight: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
+    }
+}
+
 private final class MockS3Bucket: @unchecked Sendable {
     private let lock = NSLock()
     private var objects: [String: Data] = [:]
@@ -992,6 +1612,7 @@ private final class MockS3Bucket: @unchecked Sendable {
     private var recorded: [RecordedS3Request] = []
     private let listPageSize: Int
     var interceptor: (@Sendable (URLRequest) -> (Data, HTTPURLResponse)?)?
+    var asyncInterceptor: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)?)?
 
     init(listPageSize: Int = 1000) {
         self.listPageSize = listPageSize
@@ -1035,7 +1656,7 @@ private final class MockS3Bucket: @unchecked Sendable {
         objectHeaders.removeValue(forKey: key)
     }
 
-    private func handleRequest(_ request: URLRequest, config normalized: S3SyncConfig) throws -> (Data, HTTPURLResponse) {
+    private func handleRequest(_ request: URLRequest, config normalized: S3SyncConfig) async throws -> (Data, HTTPURLResponse) {
         let url = request.url!
         let method = request.httpMethod ?? "GET"
         let record = RecordedS3Request(
@@ -1044,12 +1665,18 @@ private final class MockS3Bucket: @unchecked Sendable {
             headers: request.allHTTPHeaderFields ?? [:],
             body: request.httpBody
         )
-        let customInterceptor: ((URLRequest) throws -> (Data, HTTPURLResponse)?)? = lock.withLock {
+        let (customInterceptor, customAsyncInterceptor): (
+            (@Sendable (URLRequest) -> (Data, HTTPURLResponse)?)?,
+            (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)?)?
+        ) = lock.withLock {
             recorded.append(record)
-            return interceptor
+            return (interceptor, asyncInterceptor)
         }
 
-        if let intercepted = try customInterceptor?(request) {
+        if let intercepted = try await customAsyncInterceptor?(request) {
+            return intercepted
+        }
+        if let intercepted = customInterceptor?(request) {
             return intercepted
         }
 
@@ -1101,7 +1728,7 @@ private final class MockS3Bucket: @unchecked Sendable {
     func makeTransport(for config: S3SyncConfig) -> S3ObjectClient.HTTPTransport {
         let normalized = config.normalized()
         return { [self] request in
-            try handleRequest(request, config: normalized)
+            try await handleRequest(request, config: normalized)
         }
     }
 

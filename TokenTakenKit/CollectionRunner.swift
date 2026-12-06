@@ -86,21 +86,25 @@ public actor CollectionRunner {
                         now: now, message: message, state: .failed)
                 } else if let batch = outcome.batch {
                     if batch.unchangedSourceIDs.contains(sourceID) {
-                        // Unchanged inputs: the cached rows are the full-scan result; re-store them so the hourly
-                        // window and zero-coverage rows advance exactly as a fresh collection would.
+                        // Unchanged inputs: daily_usage already holds the cached rows, so avoid rewriting them;
+                        // only update hourly_usage when the 48h window or zero-coverage rows actually change.
                         let skipped = existing?.skippedRecords ?? 0
                         let cachedBatch = CollectionBatch(
-                            daily: cached,
+                            daily: [],
                             hourly: cachedHourlyRows,
                             skippedRecords: skipped
                         )
                         do {
                             let scoped = sourceBatch(cachedBatch, sourceID: sourceID, deviceID: targetDeviceID, now: now)
-                            // Cached re-store advances the 48h window without touching long-term hourly history (ADR-0015).
-                            try store.replace(batch: scoped.batch, sourceID: sourceID, deviceID: targetDeviceID,
-                                appliesEpoch: false)
+                            let hourlyUnchanged = cachedHourlyRows.allSatisfy { $0.deviceID == targetDeviceID }
+                                && cachedHourlyRows.sorted { $0.hourStart < $1.hourStart } == scoped.batch.hourly
+                            if !hourlyUnchanged {
+                                // Cached re-store advances the 48h window without touching daily_usage or hourly_history (ADR-0015).
+                                try store.replace(batch: scoped.batch, sourceID: sourceID, deviceID: targetDeviceID,
+                                    appliesEpoch: false)
+                            }
                             health = SourceHealth(sourceID: sourceID, lastAttempt: now, lastSuccess: now,
-                                recordCount: scoped.batch.daily.count, skippedRecords: skipped)
+                                recordCount: cachedCount, skippedRecords: skipped)
                         } catch {
                             health = failedHealth(sourceID: sourceID, existing: existing, cachedRecordCount: cachedCount,
                                 now: now, message: Self.message(for: error), state: .failed)

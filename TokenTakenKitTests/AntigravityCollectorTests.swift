@@ -51,6 +51,20 @@ final class AntigravityCollectorTests: XCTestCase {
         field(number, bytes: Array(text.utf8))
     }
 
+    private func fixed64(_ number: Int, value: UInt64) -> [UInt8] {
+        var little = value.littleEndian
+        return varint((UInt64(number) << 3) | 1) + withUnsafeBytes(of: &little) { Array($0) }
+    }
+
+    private func fixed32(_ number: Int, value: UInt32) -> [UInt8] {
+        var little = value.littleEndian
+        return varint((UInt64(number) << 3) | 5) + withUnsafeBytes(of: &little) { Array($0) }
+    }
+
+    private func withProto(_ bytes: [UInt8], _ body: (ProtoMessage) -> Void) {
+        bytes.withUnsafeBytes { body(ProtoMessage($0)) }
+    }
+
     /// `{#1: seconds, #2: nanos}`.
     private func timestamp(milliseconds: Int64) -> [UInt8] {
         let seconds = milliseconds / 1_000
@@ -709,5 +723,426 @@ final class AntigravityCollectorTests: XCTestCase {
         XCTAssertEqual(batch.hourly[0].counts, TokenCounts(input: 100, output: 20))
         XCTAssertEqual(batch.hourly[0].eventCount, 1)
         XCTAssertEqual(batch.hourly[1].counts, TokenCounts(input: 200, output: 40))
+    }
+
+    func testIncrementalCacheHitAvoidsReopeningUnchangedDatabases() async throws {
+        let home = try makeHome()
+        let root = cliRoot(home)
+        try makeDirectory(root)
+        let stateDirectory = directory.appendingPathComponent("state", isDirectory: true)
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+
+        let dbA = root.appendingPathComponent("a.db")
+        try writeDatabase(at: dbA, rows: [
+            blob(Row(responseID: "resp-a", model: "gemini-4-argon", input: 100, output: 10, explicit: stamp)),
+        ])
+
+        // Non-generation database (no `gen_metadata` table) should also be cached as empty.
+        let otherDB = root.appendingPathComponent("other.db")
+        do {
+            var handle: OpaquePointer?
+            guard sqlite3_open(otherDB.path, &handle) == SQLITE_OK, let db = handle else {
+                return XCTFail("Could not create non-generation database")
+            }
+            defer { sqlite3_close(db) }
+            try execute(db, "CREATE TABLE unrelated (value TEXT);")
+        }
+
+        let first = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(first.skippedRecords, 0)
+        XCTAssertEqual(first.daily.count, 1)
+        XCTAssertEqual(first.daily.first?.counts.input, 100)
+        for commit in first.stateCommits { try commit() }
+
+        let fpA = try XCTUnwrap(FileFingerprint(url: dbA))
+        let fpOther = try XCTUnwrap(FileFingerprint(url: otherDB))
+        // Remove read permission without altering inode/size/mtime: re-opening either file would fail as unreadable.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dbA.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: otherDB.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dbA.path)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: otherDB.path)
+        }
+        XCTAssertEqual(FileFingerprint(url: dbA), fpA)
+        XCTAssertEqual(FileFingerprint(url: otherDB), fpOther)
+
+        // Add a second database: `a.db` and `other.db` must hit cache without being opened.
+        let dbB = root.appendingPathComponent("b.db")
+        try writeDatabase(at: dbB, rows: [
+            blob(Row(responseID: "resp-b1", model: "gemini-4-argon", input: 200, output: 20, explicit: stamp)),
+        ])
+
+        let second = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertTrue(second.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(second.skippedRecords, 0)
+        XCTAssertEqual(second.daily.count, 1)
+        XCTAssertEqual(second.daily.first?.eventCount, 2)
+        XCTAssertEqual(second.daily.first?.counts.input, 300)
+        XCTAssertEqual(second.daily.first?.counts.output, 30)
+        for commit in second.stateCommits { try commit() }
+
+        // Modify `b.db` while `a.db` and `other.db` remain unreadable: cache hit preserves `a.db` data.
+        try writeDatabase(at: dbB, rows: [
+            blob(Row(responseID: "resp-b1", model: "gemini-4-argon", input: 200, output: 20, explicit: stamp)),
+            blob(Row(responseID: "resp-b2", model: "gemini-4-argon", input: 50, output: 5, explicit: stamp)),
+        ])
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(60)],
+            ofItemAtPath: dbB.path
+        )
+
+        let third = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertTrue(third.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(third.skippedRecords, 0)
+        XCTAssertEqual(third.daily.first?.eventCount, 3)
+        XCTAssertEqual(third.daily.first?.counts.input, 350)
+        XCTAssertEqual(third.daily.first?.counts.output, 35)
+    }
+
+    func testIncrementalAddModifyDeleteMatchesFullScanIncludingCrossRootUnmasking() async throws {
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        try makeDirectory(extensionRoot(home))
+        let stateDirectory = directory.appendingPathComponent("state", isDirectory: true)
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+
+        let cliShadow = cliRoot(home).appendingPathComponent("z-conv.db")
+        let extShadowed = extensionRoot(home).appendingPathComponent("a-conv.db")
+        try writeDatabase(at: cliShadow, rows: [
+            blob(Row(responseID: "shared", model: "gemini-4-carbon", input: 100, output: 10, explicit: stamp)),
+            blob(Row(responseID: "cli-only", model: "gemini-4-carbon", input: 50, output: 5, explicit: stamp)),
+        ])
+        try writeDatabase(at: extShadowed, rows: [
+            blob(Row(responseID: "shared", model: "gemini-4-carbon", input: 900, output: 90, explicit: stamp)),
+            blob(Row(responseID: "ext-only", model: "gemini-4-carbon", input: 25, output: 2, explicit: stamp)),
+        ])
+
+        func assertParity(expectedInput: Int64, file: StaticString = #filePath, line: UInt = #line) async throws {
+            let incremental = try await collector(home: home, stateDirectory: stateDirectory).collect()
+            XCTAssertTrue(incremental.unchangedSourceIDs.isEmpty, file: file, line: line)
+            for commit in incremental.stateCommits { try commit() }
+            let full = try await collector(home: home, stateDirectory: nil).collect()
+            XCTAssertEqual(incremental.daily, full.daily, file: file, line: line)
+            XCTAssertEqual(incremental.hourly, full.hourly, file: file, line: line)
+            XCTAssertEqual(incremental.skippedRecords, full.skippedRecords, file: file, line: line)
+            XCTAssertEqual(incremental.daily.first?.counts.input, expectedInput, file: file, line: line)
+        }
+
+        // Initial cold scan: CLI wins `shared` (100 + 50 + 25 = 175).
+        try await assertParity(expectedInput: 175)
+
+        // Add a new CLI database (175 + 40 = 215).
+        let cliAdded = cliRoot(home).appendingPathComponent("new-conv.db")
+        try writeDatabase(at: cliAdded, rows: [
+            blob(Row(responseID: "cli-new", model: "gemini-4-carbon", input: 40, output: 4, explicit: stamp)),
+        ])
+        try await assertParity(expectedInput: 215)
+
+        // Modify extension database (215 + 35 = 250).
+        try writeDatabase(at: extShadowed, rows: [
+            blob(Row(responseID: "shared", model: "gemini-4-carbon", input: 900, output: 90, explicit: stamp)),
+            blob(Row(responseID: "ext-only", model: "gemini-4-carbon", input: 25, output: 2, explicit: stamp)),
+            blob(Row(responseID: "ext-added", model: "gemini-4-carbon", input: 35, output: 3, explicit: stamp)),
+        ])
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(60)],
+            ofItemAtPath: extShadowed.path
+        )
+        try await assertParity(expectedInput: 250)
+
+        // Delete CLI shadowing DB: extension's `shared` row (900) is unmasked (900 + 25 + 35 + 40 = 1000).
+        try FileManager.default.removeItem(at: cliShadow)
+        try await assertParity(expectedInput: 1_000)
+
+        // Subsequent unchanged run takes the fast path.
+        let unchanged = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(unchanged.unchangedSourceIDs, ["antigravity"])
+    }
+
+    func testAnonymousNullIndexRowsDoNotCollideAcrossClientRoots() async throws {
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        try makeDirectory(extensionRoot(home))
+        let stateDirectory = directory.appendingPathComponent("state", isDirectory: true)
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+
+        func writeNullIndexDB(at url: URL, input: UInt64) throws {
+            var handle: OpaquePointer?
+            guard sqlite3_open(url.path, &handle) == SQLITE_OK, let db = handle else {
+                throw TestError.sqlite("Could not create null-index database")
+            }
+            defer { sqlite3_close(db) }
+            try execute(db, "CREATE TABLE gen_metadata (idx INTEGER, data BLOB, size INTEGER);")
+            var insert: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "INSERT INTO gen_metadata VALUES (NULL, ?1, 0);", -1, &insert, nil) == SQLITE_OK,
+                  let insert else { throw TestError.sqlite("Could not prepare insert") }
+            defer { sqlite3_finalize(insert) }
+            let row = blob(Row(responseID: nil, model: "gemini-4-argon", input: input, explicit: stamp))
+            _ = row.withUnsafeBytes { sqlite3_bind_blob(insert, 1, $0.baseAddress, Int32(row.count), transient) }
+            guard sqlite3_step(insert) == SQLITE_DONE else { throw TestError.sqlite("Could not insert null-index row") }
+        }
+
+        try writeNullIndexDB(at: cliRoot(home).appendingPathComponent("same.db"), input: 10)
+        try writeNullIndexDB(at: extensionRoot(home).appendingPathComponent("same.db"), input: 20)
+
+        let first = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(first.skippedRecords, 0)
+        XCTAssertEqual(first.daily.first?.eventCount, 2)
+        XCTAssertEqual(first.daily.first?.counts.input, 30)
+        for commit in first.stateCommits { try commit() }
+
+        // Add an extra DB to trigger incremental replay of both cached anonymous rows.
+        try writeDatabase(at: cliRoot(home).appendingPathComponent("extra.db"), rows: [
+            blob(Row(responseID: "extra", model: "gemini-4-argon", input: 5, explicit: stamp)),
+        ])
+        let second = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(second.daily.first?.eventCount, 3)
+        XCTAssertEqual(second.daily.first?.counts.input, 35)
+    }
+
+    func testPartialUnreadableDatabaseCommitsHealthyCacheAndRetriesUnreadable() async throws {
+        let home = try makeHome()
+        let root = cliRoot(home)
+        try makeDirectory(root)
+        let stateDirectory = directory.appendingPathComponent("state", isDirectory: true)
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+
+        let goodURL = root.appendingPathComponent("good.db")
+        let corruptURL = root.appendingPathComponent("corrupt.db")
+        try writeDatabase(at: goodURL, rows: [
+            blob(Row(responseID: "resp-good", model: "gemini-4-argon", input: 100, explicit: stamp)),
+        ])
+        try Data("not a sqlite database".utf8).write(to: corruptURL)
+
+        // First run commits the healthy file's cache while skipping the corrupt file.
+        let first = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(first.skippedRecords, 1)
+        XCTAssertEqual(first.daily.first?.counts.input, 100)
+        XCTAssertFalse(first.stateCommits.isEmpty)
+        for commit in first.stateCommits { try commit() }
+
+        // Lock `good.db` against opening: subsequent runs must serve it from cache.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: goodURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: goodURL.path) }
+
+        // Second run still retries `corrupt.db` (not unchanged), reuses cached `good.db`, and avoids redundant commit.
+        let second = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertTrue(second.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(second.skippedRecords, 1)
+        XCTAssertEqual(second.daily.first?.counts.input, 100)
+        XCTAssertTrue(second.stateCommits.isEmpty)
+
+        // Repair `corrupt.db`: third run reads only the repaired DB and merges with cached `good.db`.
+        try writeDatabase(at: corruptURL, rows: [
+            blob(Row(responseID: "resp-fixed", model: "gemini-4-argon", input: 200, explicit: stamp)),
+        ])
+        let third = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertTrue(third.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(third.skippedRecords, 0)
+        XCTAssertEqual(third.daily.first?.counts.input, 300)
+        XCTAssertFalse(third.stateCommits.isEmpty)
+        for commit in third.stateCommits { try commit() }
+
+        // Fourth run sees all files cached and returns unchanged.
+        let fourth = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(fourth.unchangedSourceIDs, ["antigravity"])
+    }
+
+    func testLegacyV2StateIsIgnoredAndUpgradedToV3() async throws {
+        struct LegacyFile: Codable, Sendable {
+            var client: String
+            var database: FileFingerprint
+            var wal: FileFingerprint?
+        }
+        struct LegacyV2State: Codable, Sendable {
+            var stamp: CollectionStamp
+            var files: [LegacyFile]
+        }
+
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        let stateDirectory = directory.appendingPathComponent("state", isDirectory: true)
+        let url = cliRoot(home).appendingPathComponent("conv.db")
+        try writeDatabase(at: url, rows: [
+            blob(Row(responseID: "resp-v2", model: "gemini-4-argon", input: 55, explicit: milliseconds("2026-11-10T10:00:00Z"))),
+        ])
+
+        let fingerprint = try XCTUnwrap(FileFingerprint(url: url))
+        let legacyV2 = LegacyV2State(
+            stamp: CollectionStamp(formatVersion: 2, timeZone: utc, sourceIDs: ["antigravity"]),
+            files: [LegacyFile(client: "cli", database: fingerprint, wal: nil)]
+        )
+        try CollectorStateFile<LegacyV2State>(directory: stateDirectory, name: "antigravity").save(legacyV2)
+
+        let first = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertTrue(first.unchangedSourceIDs.isEmpty)
+        XCTAssertEqual(first.daily.count, 1)
+        XCTAssertEqual(first.daily.first?.counts.input, 55)
+        XCTAssertFalse(first.stateCommits.isEmpty)
+        for commit in first.stateCommits { try commit() }
+
+        let stateURL = stateDirectory.appendingPathComponent("antigravity.json")
+        let raw = try Data(contentsOf: stateURL)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        let savedStamp = try XCTUnwrap(json["stamp"] as? [String: Any])
+        XCTAssertEqual(savedStamp["formatVersion"] as? Int, 3)
+        let savedFiles = try XCTUnwrap(json["files"] as? [String: Any])
+        XCTAssertNotNil(savedFiles["cli/conv.db"])
+
+        let second = try await collector(home: home, stateDirectory: stateDirectory).collect()
+        XCTAssertEqual(second.unchangedSourceIDs, ["antigravity"])
+    }
+
+    func testExplicitTimestampsSucceedWithoutStepsTable() async throws {
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        let url = cliRoot(home).appendingPathComponent("no-steps.db")
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+
+        do {
+            var handle: OpaquePointer?
+            guard sqlite3_open(url.path, &handle) == SQLITE_OK, let db = handle else {
+                throw TestError.sqlite("Could not create database without steps table")
+            }
+            defer { sqlite3_close(db) }
+            try execute(db, "CREATE TABLE gen_metadata (idx INTEGER, data BLOB, size INTEGER);")
+            try insertGenerationRows(db, rows: [
+                blob(Row(responseID: "resp-1", model: "gemini-4-argon", input: 120, output: 30, explicit: stamp)),
+                blob(Row(responseID: "resp-2", model: "gemini-4-argon", input: 80, output: 20, explicit: stamp)),
+            ])
+        }
+
+        let batch = try await collector(home: home).collect()
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(batch.daily.count, 1)
+        XCTAssertEqual(batch.daily.first?.day, "2026-11-10")
+        XCTAssertEqual(batch.daily.first?.eventCount, 2)
+        XCTAssertEqual(batch.daily.first?.counts.input, 200)
+        XCTAssertEqual(batch.daily.first?.counts.output, 50)
+        XCTAssertEqual(batch.hourly.count, 1)
+        XCTAssertEqual(batch.hourly.first?.counts.input, 200)
+    }
+
+    func testNoUsageRowParticipatesInSinglePassSessionModelRecovery() async throws {
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+        // Chat row with `#19` + `#21` but no `#4` usage block.
+        let modelOnlyRow = field(1, bytes: field(19, text: "gemini-4-argon") + field(21, text: "Gemini 4 Argon"))
+        try writeDatabase(at: cliRoot(home).appendingPathComponent("conv.db"), rows: [
+            modelOnlyRow,
+            blob(Row(responseID: "resp-1", model: "gemini-default", label: "Gemini 4 Argon", input: 80, explicit: stamp)),
+        ])
+
+        let batch = try await collector(home: home).collect()
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(batch.daily.count, 1)
+        XCTAssertEqual(batch.daily.first?.modelID, "gemini-4-argon")
+        XCTAssertEqual(batch.daily.first?.counts.input, 80)
+    }
+
+    func testZeroCopyProtobufEdgeCases() async throws {
+        // 1. First-occurrence wins for varint, text, and sub-message.
+        let duplicateFields = field(2, varint: 100)
+            + field(2, varint: 999)
+            + field(19, text: "gemini-4-argon")
+            + field(19, text: "gemini-4-carbon")
+            + field(4, bytes: field(2, varint: 42))
+            + field(4, bytes: field(2, varint: 99))
+        withProto(duplicateFields) { msg in
+            XCTAssertEqual(msg.varint(2), 100)
+            XCTAssertEqual(msg.text(19), "gemini-4-argon")
+            XCTAssertEqual(msg.message(4)?.varint(2), 42)
+        }
+
+        // 2. Invalid UTF-8, whitespace-only, or empty first text field returns nil instead of falling through.
+        let invalidFirstText = field(19, bytes: [0xFF, 0xFE]) + field(19, text: "gemini-4-argon")
+        withProto(invalidFirstText) { msg in
+            XCTAssertNil(msg.text(19))
+        }
+        let blankFirstText = field(19, text: "   \n\t ") + field(19, text: "gemini-4-argon")
+        withProto(blankFirstText) { msg in
+            XCTAssertNil(msg.text(19))
+        }
+        let emptyFirstText = field(19, bytes: []) + field(19, text: "gemini-4-argon")
+        withProto(emptyFirstText) { msg in
+            XCTAssertNil(msg.text(19))
+        }
+
+        // 3. fixed64 (wire 1, +8) and fixed32 (wire 5, +4) are skipped so following fields still decode.
+        let withFixed = fixed64(1, value: 0x0102_0304_0506_0708)
+            + fixed32(2, value: 0x1122_3344)
+            + field(3, varint: 777)
+            + field(4, text: "  trimmed-ok  ")
+        withProto(withFixed) { msg in
+            XCTAssertEqual(msg.varint(3), 777)
+            XCTAssertEqual(msg.text(4), "trimmed-ok")
+        }
+
+        // 4. Truncated trailing fields preserve earlier fields without crashing.
+        let truncatedBytes = field(1, varint: 55) + varint((2 << 3) | 2) + varint(10) + [0x61, 0x62, 0x63]
+        withProto(truncatedBytes) { msg in
+            XCTAssertEqual(msg.varint(1), 55)
+            XCTAssertNil(msg.text(2))
+        }
+        let truncatedVarint = field(1, text: "kept") + varint(2 << 3) + [0x80, 0x80]
+        withProto(truncatedVarint) { msg in
+            XCTAssertEqual(msg.text(1), "kept")
+            XCTAssertNil(msg.varint(2))
+        }
+        let truncatedFixed64 = field(1, varint: 88) + varint((2 << 3) | 1) + [1, 2, 3]
+        withProto(truncatedFixed64) { msg in
+            XCTAssertEqual(msg.varint(1), 88)
+        }
+        let unsupportedWire = field(1, varint: 99) + varint((2 << 3) | 3) + field(3, varint: 123)
+        withProto(unsupportedWire) { msg in
+            XCTAssertEqual(msg.varint(1), 99)
+            XCTAssertNil(msg.varint(3))
+        }
+
+        // 5. Milliseconds decoding checks nanos bounds and overflow.
+        let validTs = field(1, varint: 1_700_000_000) + field(2, varint: 500_000_000)
+        withProto(validTs) { msg in
+            XCTAssertEqual(ProtoMessage.milliseconds(msg), 1_700_000_000_500)
+        }
+        let badNanos = field(1, varint: 1_700_000_000) + field(2, varint: 1_000_000_000)
+        withProto(badNanos) { msg in
+            XCTAssertNil(ProtoMessage.milliseconds(msg))
+        }
+        let overflowSeconds = field(1, varint: UInt64(Int64.max))
+        withProto(overflowSeconds) { msg in
+            XCTAssertNil(ProtoMessage.milliseconds(msg))
+        }
+
+        // 6. End-to-end collector scan with fixed64/fixed32, duplicate usage, invalid-UTF-8 first model,
+        // and truncated trailing field.
+        let home = try makeHome()
+        try makeDirectory(cliRoot(home))
+        let stamp = milliseconds("2026-11-10T10:00:00Z")
+        let craftedUsage: [UInt8] = fixed64(7, value: 0xDEAD_BEEF)
+            + field(2, varint: 123)
+            + field(2, varint: 999)
+            + fixed32(8, value: 0xCAFE)
+            + field(9, varint: 45)
+            + field(11, text: "resp-edge")
+            + varint((12 << 3) | 2) + varint(50) + [0x01, 0x02] // truncated trailing field in usage
+        let craftedChat: [UInt8] = fixed32(3, value: 1)
+            + field(4, bytes: craftedUsage)
+            + field(9, bytes: field(4, bytes: timestamp(milliseconds: stamp)))
+            + field(19, bytes: [0xFF, 0xFE]) // invalid UTF-8 first model wins -> nil -> "unknown"
+            + field(19, text: "gemini-4-argon")
+            + fixed64(22, value: 2)
+            + varint((30 << 3) | 2) + varint(99) + [0x00] // truncated trailing field in chat
+        let craftedRow = field(1, bytes: craftedChat)
+
+        try writeDatabase(at: cliRoot(home).appendingPathComponent("edge.db"), rows: [craftedRow])
+
+        let batch = try await collector(home: home).collect()
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(batch.daily.count, 1)
+        let record = try XCTUnwrap(batch.daily.first)
+        XCTAssertEqual(record.modelID, "unknown")
+        XCTAssertEqual(record.counts.input, 123)
+        XCTAssertEqual(record.counts.output, 45)
     }
 }

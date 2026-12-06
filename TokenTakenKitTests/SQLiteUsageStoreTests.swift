@@ -477,6 +477,111 @@ final class SQLiteUsageStoreTests: XCTestCase {
         XCTAssertEqual(try store.hourlyHistory(), [oldHour, mergedRecent])
     }
 
+    func testUnchangedSourceSkipsDailyRewritesAndSameHourHourlyRewrites() async throws {
+        let store = try SQLiteUsageStore(url: databaseURL)
+        let device = Device(id: "device-a", name: "Test Mac")
+        let currentHour = Calendar.current.dateInterval(of: .hour, for: now)!.start
+        let dailyRecords = [
+            record(model: "model-a", input: 100),
+            record(model: "model-b", input: 200),
+        ]
+        let recentHour = HourlyUsage(
+            hourStart: currentHour.addingTimeInterval(-3_600),
+            deviceID: device.id, sourceID: "claude",
+            counts: TokenCounts(input: 50, output: 10), eventCount: 2, reasoningKnown: false
+        )
+
+        let initialRunner = CollectionRunner(
+            store: store,
+            device: device,
+            collectors: [SuccessfulCollector(batch: CollectionBatch(daily: dailyRecords, hourly: [recentHour]))]
+        )
+        let initialResults = await initialRunner.runAll(now: now)
+        XCTAssertEqual(initialResults.first?.state, .ok)
+        XCTAssertEqual(initialResults.first?.recordCount, dailyRecords.count)
+        XCTAssertEqual(try store.records(), dailyRecords)
+        XCTAssertEqual(try store.hourly().count, 48)
+        XCTAssertEqual(try store.hourlyHistory(), [recentHour])
+
+        func execSQL(_ sql: String) {
+            var handle: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(databaseURL.path, &handle), SQLITE_OK)
+            defer { sqlite3_close(handle) }
+            XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK)
+        }
+
+        func writeCount(_ table: String) -> Int {
+            var handle: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(databaseURL.path, &handle), SQLITE_OK)
+            defer { sqlite3_close(handle) }
+            var stmt: OpaquePointer?
+            let sql = "SELECT count FROM write_counts WHERE table_name = '\(table)';"
+            XCTAssertEqual(sqlite3_prepare_v2(handle, sql, -1, &stmt, nil), SQLITE_OK)
+            defer { sqlite3_finalize(stmt) }
+            XCTAssertEqual(sqlite3_step(stmt), SQLITE_ROW)
+            return Int(sqlite3_column_int64(stmt, 0))
+        }
+
+        execSQL("""
+            CREATE TABLE write_counts (table_name TEXT PRIMARY KEY, count INTEGER NOT NULL);
+            INSERT INTO write_counts VALUES ('daily_usage', 0), ('hourly_usage', 0), ('hourly_history', 0);
+            CREATE TRIGGER track_daily_ins AFTER INSERT ON daily_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'daily_usage'; END;
+            CREATE TRIGGER track_daily_upd AFTER UPDATE ON daily_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'daily_usage'; END;
+            CREATE TRIGGER track_daily_del AFTER DELETE ON daily_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'daily_usage'; END;
+            CREATE TRIGGER track_hourly_ins AFTER INSERT ON hourly_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_usage'; END;
+            CREATE TRIGGER track_hourly_upd AFTER UPDATE ON hourly_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_usage'; END;
+            CREATE TRIGGER track_hourly_del AFTER DELETE ON hourly_usage BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_usage'; END;
+            CREATE TRIGGER track_hh_ins AFTER INSERT ON hourly_history BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_history'; END;
+            CREATE TRIGGER track_hh_upd AFTER UPDATE ON hourly_history BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_history'; END;
+            CREATE TRIGGER track_hh_del AFTER DELETE ON hourly_history BEGIN UPDATE write_counts SET count = count + 1 WHERE table_name = 'hourly_history'; END;
+            """)
+
+        let unchangedRunner = CollectionRunner(
+            store: store,
+            device: device,
+            collectors: [SuccessfulCollector(batch: CollectionBatch(unchangedSourceIDs: ["claude"]))]
+        )
+
+        // (a) New hour: hourly_usage advances while daily_usage and hourly_history see zero writes.
+        let nextHourStart = currentHour.addingTimeInterval(3_600)
+        let nextHourRun = nextHourStart.addingTimeInterval(600)
+        let newHourResults = await unchangedRunner.runAll(now: nextHourRun)
+        XCTAssertEqual(newHourResults.first?.state, .ok)
+        XCTAssertEqual(newHourResults.first?.recordCount, dailyRecords.count)
+        XCTAssertEqual(newHourResults.first?.lastSuccess, nextHourRun)
+        XCTAssertEqual(writeCount("daily_usage"), 0)
+        XCTAssertEqual(writeCount("hourly_history"), 0)
+        XCTAssertGreaterThan(writeCount("hourly_usage"), 0)
+
+        let hourlyAfterNewHour = try store.hourly()
+        XCTAssertEqual(hourlyAfterNewHour.count, 48)
+        XCTAssertEqual(hourlyAfterNewHour.first?.hourStart, currentHour.addingTimeInterval(-46 * 3_600))
+        XCTAssertEqual(hourlyAfterNewHour.last?.hourStart, nextHourStart)
+        XCTAssertTrue(hourlyAfterNewHour.contains(recentHour))
+        XCTAssertEqual(try store.records(), dailyRecords)
+        XCTAssertEqual(try store.hourlyHistory(), [recentHour])
+        let healthAfterNewHour = try XCTUnwrap(try store.health().first { $0.sourceID == "claude" })
+        XCTAssertEqual(healthAfterNewHour.recordCount, dailyRecords.count)
+        XCTAssertEqual(healthAfterNewHour.lastSuccess, nextHourRun)
+
+        // (b) Same hour: zero writes to daily_usage, hourly_usage, and hourly_history; health.lastSuccess still updates.
+        execSQL("UPDATE write_counts SET count = 0;")
+        let sameHourRun = nextHourStart.addingTimeInterval(1_200)
+        let sameHourResults = await unchangedRunner.runAll(now: sameHourRun)
+        XCTAssertEqual(sameHourResults.first?.state, .ok)
+        XCTAssertEqual(sameHourResults.first?.recordCount, dailyRecords.count)
+        XCTAssertEqual(sameHourResults.first?.lastSuccess, sameHourRun)
+        XCTAssertEqual(writeCount("daily_usage"), 0)
+        XCTAssertEqual(writeCount("hourly_usage"), 0)
+        XCTAssertEqual(writeCount("hourly_history"), 0)
+        XCTAssertEqual(try store.records(), dailyRecords)
+        XCTAssertEqual(try store.hourly(), hourlyAfterNewHour)
+        XCTAssertEqual(try store.hourlyHistory(), [recentHour])
+        let healthAfterSameHour = try XCTUnwrap(try store.health().first { $0.sourceID == "claude" })
+        XCTAssertEqual(healthAfterSameHour.recordCount, dailyRecords.count)
+        XCTAssertEqual(healthAfterSameHour.lastSuccess, sameHourRun)
+    }
+
     func testMergedUsageStoreHourlyHistoryReturnsLocalRowsOnly() throws {
         let store = try SQLiteUsageStore(url: databaseURL)
         let localDevice = Device(id: "device-a", name: "Local Mac")

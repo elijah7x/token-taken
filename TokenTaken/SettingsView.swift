@@ -558,7 +558,7 @@ private struct SettingsScanActionPill: View {
 
     var body: some View {
         Button {
-            Task { await refreshCoordinator?.refresh() }
+            Task { await refreshCoordinator?.refresh(userInitiated: true) }
         } label: {
             HStack(spacing: 6) {
                 if isRefreshing && reduceMotion {
@@ -2039,7 +2039,7 @@ private struct SyncSettingsTab: View {
                 try settings.saveS3Config(config)
                 isEditingS3 = false
                 s3FormError = nil
-                Task { await refreshCoordinator?.refresh() }
+                Task { await refreshCoordinator?.refresh(userInitiated: true) }
             } catch is CancellationError {
                 return
             } catch let error as S3ClientError {

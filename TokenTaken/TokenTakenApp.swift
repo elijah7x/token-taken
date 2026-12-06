@@ -154,7 +154,7 @@ struct TokenTakenApp: App {
             }
             CommandGroup(after: .newItem) {
                 Button("Refresh Now") {
-                    Task { await refreshCoordinator?.refresh() }
+                    Task { await refreshCoordinator?.refresh(userInitiated: true) }
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(refreshCoordinator == nil || refreshCoordinator?.isRefreshing == true)

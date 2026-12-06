@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import Observation
+import OSLog
 import TokenTakenKit
 
 enum EngineStatus: Equatable {
@@ -28,6 +29,8 @@ final class RefreshCoordinator {
     /// it is the only periodic work beyond the 4-hour fallback and stops when the setting is off.
     static let mobileReportInterval: TimeInterval = 60 * 60
     static let mobileReportTolerance: TimeInterval = 5 * 60
+
+    private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "refresh")
 
     private(set) var isRefreshing = false
     private(set) var lastRefresh: Date?
@@ -107,7 +110,7 @@ final class RefreshCoordinator {
         // account device's cached rows, which stay visible and stop being replaced.
         settings.onCursorAccountCollectionChange = { [weak self] in
             guard let self, self.settings.cursorAccountCollection else { return }
-            Task { [weak self] in await self?.refresh() }
+            Task { [weak self] in await self?.refresh(userInitiated: true) }
         }
         settings.onMobileReportEnabledChange = { [weak self] in
             guard let self else { return }
@@ -172,9 +175,12 @@ final class RefreshCoordinator {
         }
     }
 
-    func refresh() async {
+    func refresh(userInitiated: Bool = false) async {
         updateEngineStatus()
         guard !isRefreshing else { return }
+
+        let start = ContinuousClock.now
+        let trigger = userInitiated ? "manual" : "background"
 
         setRefreshing(true)
         defer {
@@ -184,29 +190,54 @@ final class RefreshCoordinator {
         cancelRemoteRetry()
         readRemotesTask?.cancel()
         readRemotesTask = nil
-        await readRemotes()
         guard !Task.isCancelled else { return }
+
+        let remotesDuration = ElapsedMilliseconds()
+        let remotesTask: Task<Void, Never>?
+        if settings.syncMode != .off {
+            let task = Task { [weak self] in
+                guard let self else { return }
+                let remotesStart = ContinuousClock.now
+                await self.readRemotes()
+                remotesDuration.value = Self.elapsedMilliseconds(since: remotesStart)
+            }
+            readRemotesTask = task
+            remotesTask = task
+        } else {
+            remotesTask = nil
+        }
+
         let collectors = makeCollectors()
         let store = store
         let device = LocalDevice.device(withID: deviceID)
         let attemptedAt = Date.now
         lastAttempt = attemptedAt
         let runner = CollectionRunner(store: store, device: device, collectors: collectors)
-        let collection = Task.detached(priority: .utility) {
+        let priority: TaskPriority = userInitiated ? .userInitiated : .utility
+        let localStart = ContinuousClock.now
+        let collection = Task.detached(priority: priority) {
             let results = await runner.runAll(now: attemptedAt)
             // Return freed pages off the main actor so the menu bar app's resident memory drops
             // after collection without stalling the window.
             malloc_zone_pressure_relief(nil, 0)
             return results
         }
-        // A detached task ignores the caller's cancellation unless it is told, so cancel it here and
-        // drop the commit below: a cancelled refresh must not publish state nobody is waiting for.
+        // Detached and unstructured tasks ignore the caller's cancellation unless told, so cancel both
+        // here and drop the commit below: a cancelled refresh must not publish state nobody is waiting for.
         let results = await withTaskCancellationHandler {
             await collection.value
         } onCancel: {
             collection.cancel()
+            remotesTask?.cancel()
         }
-        guard !Task.isCancelled else { return }
+        let localMs = Self.elapsedMilliseconds(since: localStart)
+        guard !Task.isCancelled else {
+            remotesTask?.cancel()
+            if let remotesTask, readRemotesTask == remotesTask {
+                readRemotesTask = nil
+            }
+            return
+        }
 
         if lastCompletedScan != attemptedAt {
             lastCompletedScan = attemptedAt
@@ -217,17 +248,59 @@ final class RefreshCoordinator {
             health = nextHealth
             markChanged()
         }
-        if nextHealth.contains(where: { $0.state == .ok && ($0.lastSuccess.map({ $0 >= attemptedAt }) ?? false) }) {
+        let localSucceeded = nextHealth.contains(where: {
+            $0.state == .ok && ($0.lastSuccess.map({ $0 >= attemptedAt }) ?? false)
+        })
+        if localSucceeded {
             let latest = nextHealth.compactMap(\.lastSuccess).max()
             if latest != lastRefresh {
                 lastRefresh = latest
                 markChanged()
             }
-            await scheduleSyncWrite()
         }
-        // A failed collection still publishes whatever the store can read; an unreadable store keeps
-        // the previous report, because publication requires reading every record first.
-        await publishMobileReport()
+        // Publish local results immediately before awaiting any still-running remote reads.
+        notifyIfChanged()
+
+        if let remotesTask {
+            await withTaskCancellationHandler {
+                await remotesTask.value
+            } onCancel: {
+                remotesTask.cancel()
+            }
+            if readRemotesTask == remotesTask {
+                readRemotesTask = nil
+            }
+        }
+        guard !Task.isCancelled else { return }
+
+        var syncSnapshotMs = 0
+        if localSucceeded {
+            let syncSnapshotStart = ContinuousClock.now
+            await scheduleSyncWrite()
+            syncSnapshotMs = Self.elapsedMilliseconds(since: syncSnapshotStart)
+        }
+        guard !Task.isCancelled else { return }
+
+        // Do not block refresh completion on mobile report build or iCloud/S3 upload; a failed collection
+        // still publishes whatever the store can read.
+        if settings.mobileReportEnabled {
+            runMobileReportAction { await $0.publishMobileReport() }
+        } else {
+            mobileReportStatus = .disabled
+        }
+
+        let totalMs = Self.elapsedMilliseconds(since: start)
+        let remotesMs = remotesDuration.value
+        let syncMode = settings.syncMode.rawValue
+        Self.logger.info(
+            "refresh trigger=\(trigger, privacy: .public) sync=\(syncMode, privacy: .public) local_ms=\(localMs, privacy: .public) remotes_ms=\(remotesMs, privacy: .public) sync_snapshot_ms=\(syncSnapshotMs, privacy: .public) total_ms=\(totalMs, privacy: .public)"
+        )
+    }
+
+    private static func elapsedMilliseconds(since start: ContinuousClock.Instant) -> Int {
+        let duration = start.duration(to: ContinuousClock.now)
+        let (seconds, attoseconds) = duration.components
+        return max(0, Int(seconds * 1_000 + attoseconds / 1_000_000_000_000_000))
     }
 
     private static func resolveMobileReportTarget(mode: SyncMode, s3Config: S3SyncConfig?) -> MobileReportTarget? {
@@ -240,11 +313,18 @@ final class RefreshCoordinator {
 
     private func handleSyncConfigurationChange() {
         syncConfigGeneration &+= 1
+        let generation = syncConfigGeneration
         readRemotesTask?.cancel()
         readRemotesTask = nil
         syncTask?.cancel()
         syncTask = nil
         cancelRemoteRetry()
+        if settings.syncMode != .s3 {
+            let syncWorker = syncWorker
+            Task {
+                await syncWorker.clearS3Cache(beforeGeneration: generation)
+            }
+        }
         if !remoteSnapshots.isEmpty {
             setRemoteSnapshots([])
         }
@@ -344,7 +424,11 @@ final class RefreshCoordinator {
                 notifyIfChanged()
                 return
             }
-            let result = await syncWorker.readS3(config: config, excludingDeviceID: deviceID)
+            let result = await syncWorker.readS3(
+                config: config,
+                configGeneration: generation,
+                excludingDeviceID: deviceID
+            )
             guard settings.syncMode == .s3, syncConfigGeneration == generation, !Task.isCancelled else { return }
             switch result {
             case .success(let snapshots):
@@ -479,6 +563,7 @@ final class RefreshCoordinator {
                     store: snapshot,
                     device: device,
                     config: config,
+                    configGeneration: generation,
                     appVersion: version,
                     health: health
                 )
@@ -593,6 +678,7 @@ final class RefreshCoordinator {
         let device = LocalDevice.device(withID: deviceID)
         let localStatus = MobileReportBuilder.localStatus(health)
         let version = Self.appVersion
+        let buildStart = ContinuousClock.now
         // Reading every record and building the report is CPU work; keep it off the main actor.
         let report = await Task.detached(priority: .utility) { () -> MobileReport? in
             guard let records = try? store.records() else { return nil }
@@ -606,12 +692,19 @@ final class RefreshCoordinator {
                 remotes: remotes
             )
         }.value
+        let buildMs = Self.elapsedMilliseconds(since: buildStart)
         guard settings.mobileReportEnabled, syncConfigGeneration == configGeneration else { return }
         guard let report else {
             mobileReportStatus = .failed("Could not read usage")
             return
         }
         let target = Self.resolveMobileReportTarget(mode: mode, s3Config: s3Config)
+        let targetLabel: String = switch target {
+        case .s3: "s3"
+        case .iCloud: "icloud"
+        case nil: mode == .s3 ? "s3" : "icloud"
+        }
+        let publishStart = ContinuousClock.now
         let status: MobileReportPublishStatus?
         if let target {
             activeMobileReportTarget = target
@@ -619,9 +712,13 @@ final class RefreshCoordinator {
         } else {
             status = .unavailable
         }
+        let publishMs = Self.elapsedMilliseconds(since: publishStart)
         guard settings.mobileReportEnabled, syncConfigGeneration == configGeneration else { return }
         if let status {
             mobileReportStatus = status
+            Self.logger.info(
+                "mobile_report target=\(targetLabel, privacy: .public) build_ms=\(buildMs, privacy: .public) publish_ms=\(publishMs, privacy: .public)"
+            )
         }
     }
 
@@ -832,6 +929,11 @@ final class RefreshCoordinator {
     }
 }
 
+@MainActor
+private final class ElapsedMilliseconds {
+    var value = 0
+}
+
 private final class ObserverTokens: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [(center: NotificationCenter, observer: NSObjectProtocol)] = []
@@ -870,6 +972,35 @@ private struct SyncPublicationStore: UsageStore {
 }
 
 private actor SyncWorker {
+    private var cachedS3Config: S3SyncConfig?
+    private var cachedS3Generation: UInt64?
+    private var cachedS3Client: S3ObjectClient?
+    private let payloadCache = S3RemotePayloadCache()
+
+    private func s3Client(for config: S3SyncConfig, generation: UInt64) -> S3ObjectClient {
+        if let client = cachedS3Client,
+           cachedS3Config == config,
+           cachedS3Generation == generation {
+            return client
+        }
+        payloadCache.clear()
+        let client = S3ObjectClient(config: config)
+        cachedS3Config = config
+        cachedS3Generation = generation
+        cachedS3Client = client
+        return client
+    }
+
+    func clearS3Cache(beforeGeneration generation: UInt64) {
+        if let cachedGeneration = cachedS3Generation, cachedGeneration >= generation {
+            return
+        }
+        payloadCache.clear()
+        cachedS3Config = nil
+        cachedS3Generation = nil
+        cachedS3Client = nil
+    }
+
     func readICloud(root: URL, excludingDeviceID: String) -> [RemoteDeviceSnapshot]? {
         let devices = root.appendingPathComponent("v1/devices", isDirectory: true)
         if FileManager.default.fileExists(atPath: devices.path) {
@@ -887,10 +1018,19 @@ private actor SyncWorker {
         }
     }
 
-    func readS3(config: S3SyncConfig, excludingDeviceID: String) async -> Result<[RemoteDeviceSnapshot], any Error> {
+    func readS3(
+        config: S3SyncConfig,
+        configGeneration: UInt64,
+        excludingDeviceID: String
+    ) async -> Result<[RemoteDeviceSnapshot], any Error> {
         do {
-            let client = S3ObjectClient(config: config)
-            let snapshots = try await S3Sync.readRemote(client: client, excludingDeviceID: excludingDeviceID, now: .now)
+            let client = s3Client(for: config, generation: configGeneration)
+            let snapshots = try await S3Sync.readRemote(
+                client: client,
+                excludingDeviceID: excludingDeviceID,
+                now: .now,
+                payloadCache: payloadCache
+            )
             return .success(snapshots)
         } catch {
             return .failure(error)
@@ -901,11 +1041,12 @@ private actor SyncWorker {
         store: any UsageStore,
         device: Device,
         config: S3SyncConfig,
+        configGeneration: UInt64,
         appVersion: String,
         health: [SourceHealth]
     ) async -> Result<Void, any Error> {
         do {
-            let client = S3ObjectClient(config: config)
+            let client = s3Client(for: config, generation: configGeneration)
             try await S3Sync.write(
                 local: store,
                 device: device,
@@ -932,6 +1073,23 @@ private enum MobileReportTarget: Equatable, Sendable {
 private actor MobileReportWorker {
     private var generation = 0
     private var tail: Task<Void, Never>?
+    private var cachedS3Config: S3SyncConfig?
+    private var cachedS3Client: S3ObjectClient?
+
+    private func s3Client(for config: S3SyncConfig) -> S3ObjectClient {
+        if let client = cachedS3Client, cachedS3Config == config {
+            return client
+        }
+        let client = S3ObjectClient(config: config)
+        cachedS3Config = config
+        cachedS3Client = client
+        return client
+    }
+
+    private func clearCachedS3Client() {
+        cachedS3Config = nil
+        cachedS3Client = nil
+    }
 
     func nextGeneration() -> Int {
         generation += 1
@@ -963,13 +1121,14 @@ private actor MobileReportWorker {
             guard expected == worker.generation else { return nil }
             switch target {
             case .iCloud:
+                worker.clearCachedS3Client()
                 guard let container = await MobileReportPublisher.containerURL() else {
                     return expected == worker.generation ? .unavailable : nil
                 }
                 guard expected == worker.generation else { return nil }
                 return MobileReportPublisher.publish(report, into: container)
             case .s3(let config):
-                let client = S3ObjectClient(config: config)
+                let client = worker.s3Client(for: config)
                 let status = await MobileReportPublisher.publishToS3(report, client: client, now: .now)
                 guard expected == worker.generation else { return nil }
                 return status
@@ -979,9 +1138,11 @@ private actor MobileReportWorker {
 
     func stop(deviceId: String, targets: [MobileReportTarget]) async -> MobileReportPublishStatus? {
         generation += 1
+        clearCachedS3Client()
         guard !targets.isEmpty else { return .disabled }
         let started = generation
         return await serialized { worker in
+            worker.clearCachedS3Client()
             guard started == worker.generation else { return nil }
             var lastStatus: MobileReportPublishStatus = .disabled
             for target in targets {
@@ -996,8 +1157,10 @@ private actor MobileReportWorker {
     /// deletes this Mac's report from the retired backend or bucket in FIFO order.
     func invalidate(deviceId: String, retiring target: MobileReportTarget?) async {
         generation += 1
+        clearCachedS3Client()
         guard let target else { return }
-        await serialized { _ in
+        await serialized { worker in
+            worker.clearCachedS3Client()
             _ = await Self.deleteReport(deviceId: deviceId, target: target)
         }
     }
