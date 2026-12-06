@@ -10,6 +10,7 @@ final class MainWindowRouter {
 
     var route: Route = .dashboard
     var settingsSection: SettingsSection = .general
+    var expandWhatsNewOnAppear = false
 
     /// Shows Settings inside the main window, at the section that explains `issues` when present.
     func openSettings(
@@ -26,6 +27,13 @@ final class MainWindowRouter {
         route = .settings
         openWindow?(id: MainWindowView.windowID)
         NSApplication.shared.activate()
+    }
+
+    /// Shows Settings › About and requests expanding the What's New section on appear.
+    func openWhatsNew(using openWindow: OpenWindowAction? = nil) {
+        settingsSection = .about
+        expandWhatsNewOnAppear = true
+        openSettings(using: openWindow)
     }
 }
 

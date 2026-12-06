@@ -112,6 +112,80 @@ enum Palette {
             : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.82)
     })
 
+    /// Flat pale-gray settings card wash (Tivano-inspired tray surface).
+    static let settingsTrayFill = Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        if ThemeRuntime.isField {
+            let hex = switch (isDark, increased) {
+            case (false, false): "#EFEADE"
+            case (true, false): "#272B24"
+            case (false, true): "#EAE3D2"
+            case (true, true): "#2D3229"
+            }
+            return NSColor(Color(hex: hex))
+        }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            return NSColor(Color(hex: isDark ? "#161E2B" : "#EBEEF4"))
+        }
+        if isDark {
+            return NSColor(srgbRed: 1, green: 1, blue: 1, alpha: increased ? 0.08 : 0.045)
+        }
+        return NSColor(srgbRed: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: increased ? 0.06 : 0.036)
+    })
+
+    private static let settingsTileFillRest = makeSettingsTileFill(highlighted: false)
+    private static let settingsTileFillHighlighted = makeSettingsTileFill(highlighted: true)
+
+    /// Flat tile stage fill for visual pickers inside settings cards.
+    static func settingsTileFill(highlighted: Bool) -> Color {
+        highlighted ? settingsTileFillHighlighted : settingsTileFillRest
+    }
+
+    private static func makeSettingsTileFill(highlighted: Bool) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            if ThemeRuntime.isField {
+                let hex = switch (isDark, highlighted) {
+                case (false, true): "#E5DFCE"
+                case (false, false): "#ECE6D6"
+                case (true, true): "#33382E"
+                case (true, false): "#2C3128"
+                }
+                return NSColor(Color(hex: hex))
+            }
+            if isDark {
+                let alpha: CGFloat = switch (increased, highlighted) {
+                case (false, true): 0.12
+                case (false, false): 0.07
+                case (true, true): 0.18
+                case (true, false): 0.11
+                }
+                return NSColor(srgbRed: 1, green: 1, blue: 1, alpha: alpha)
+            }
+            let alpha: CGFloat = switch (increased, highlighted) {
+            case (false, true): 0.10
+            case (false, false): 0.06
+            case (true, true): 0.16
+            case (true, false): 0.10
+            }
+            return NSColor(srgbRed: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: alpha)
+        })
+    }
+
+    /// Clean text-field background inside flat pale-gray settings cards.
+    static let settingsInputFill = Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        if ThemeRuntime.isField {
+            return NSColor(Color(hex: isDark ? "#1E211C" : "#FBF8F0"))
+        }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            return NSColor(Color(hex: isDark ? "#1D2635" : "#FFFFFF"))
+        }
+        return NSColor(srgbRed: 1, green: 1, blue: 1, alpha: isDark ? 0.06 : 0.72)
+    })
+
     static let sidebarSurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#22261F" : "#EFE9DA")) }
@@ -587,22 +661,28 @@ extension View {
             .shadow(color: .black.opacity(shadowOpacity), radius: 10, x: 0, y: 3)
     }
 
-    /// Elevated Settings card: subtle Tivano-family depth in Liquid Glass and Field.
+    /// Flat pale-gray Settings card: borderless and shadowless in standard Liquid Glass.
     func settingsCard(reduceTransparency: Bool, isDark: Bool) -> some View {
+        modifier(SettingsCardModifier(reduceTransparency: reduceTransparency))
+    }
+}
+
+private struct SettingsCardModifier: ViewModifier {
+    let reduceTransparency: Bool
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
         let shape = RadiusRole.card.shape
-        let shadowColor: Color
-        if reduceTransparency {
-            shadowColor = .clear
-        } else if ThemeKind.current == .field {
-            shadowColor = (isDark ? Color.black : Color(hex: "#2B2214")).opacity(isDark ? 0.20 : 0.045)
-        } else {
-            shadowColor = .black.opacity(isDark ? 0.22 : 0.055)
-        }
-        return self
-            .background { shape.fill(Palette.cardSurface) }
+        let showsBorder = ThemeKind.current == .field || reduceTransparency || contrast == .increased
+        content
+            .background { shape.fill(Palette.settingsTrayFill) }
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth) }
-            .shadow(color: shadowColor, radius: 12, x: 0, y: 3)
+            .overlay {
+                if showsBorder {
+                    shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
+                }
+            }
     }
 }
 

@@ -5,6 +5,29 @@ import ServiceManagement
 import SwiftUI
 import TokenTakenKit
 
+/// Shared typography scale for Settings, built on `ThemeFont.make` so Field stays serif and Liquid Glass stays sans.
+private enum SettingsType {
+    static var navRegular: Font { ThemeFont.make(15, weight: .regular) }
+    static var navStrong: Font { ThemeFont.make(15, weight: .medium) }
+    static var sectionHeader: Font { ThemeFont.make(15, weight: .semibold) }
+    static var rowTitle: Font { ThemeFont.make(15, weight: .regular) }
+    static var rowValue: Font { ThemeFont.make(14, weight: .regular, numeric: true) }
+    static var rowDetail: Font { ThemeFont.make(13, weight: .regular) }
+    static var control: Font { ThemeFont.make(13.5, weight: .medium) }
+    static var caption: Font { ThemeFont.make(12, weight: .regular) }
+    static var releaseHeading: Font { ThemeFont.make(14, weight: .semibold) }
+    static var releaseBody: Font { ThemeFont.make(13.5, weight: .regular) }
+}
+
+private enum SettingsMetrics {
+    static let sectionSpacing: CGFloat = 36
+    static let sectionHeaderSpacing: CGFloat = 12
+    static let rowVerticalPadding: CGFloat = 11
+    static let rowMinHeight: CGFloat = 48
+    static let cardLeading: CGFloat = 16
+    static let cardTrailing: CGFloat = 12
+}
+
 /// The selected settings section on the themed window base; the tray carries the section list.
 struct SettingsView: View {
     @Environment(MainWindowRouter.self) private var router
@@ -54,7 +77,7 @@ struct SettingsSidebar: View {
                 router.route = .dashboard
             }
 
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 ForEach(Array(SettingsSection.allCases.enumerated()), id: \.element.id) { index, section in
                     SettingsNavigationButton(
                         section: section,
@@ -87,7 +110,7 @@ struct SettingsSidebar: View {
                 Text("Local data · Read-only")
                     .lineLimit(1)
             }
-            .font(ThemeFont.role(.caption))
+            .font(SettingsType.caption)
             .foregroundStyle(Palette.ink3)
             .padding(.leading, 20)
             .padding(.trailing, 8)
@@ -180,14 +203,14 @@ private struct SettingsBackRow: View {
             HStack(spacing: 0) {
                 SettingsBackMark()
                     .fill(isHovered ? Palette.ink1 : Palette.ink2)
-                    .frame(width: 7.8, height: 9.0)
+                    .frame(width: 8.4, height: 9.7)
                     .offset(x: (!reduceMotion && isHovered) ? -1.5 : 0)
-                    .padding(.leading, 7.5)
+                    .padding(.leading, 7.0)
                     .frame(width: 20, alignment: .leading)
                     .accessibilityHidden(true)
 
                 Text("Overview")
-                    .font(ThemeFont.role(.bodyStrong))
+                    .font(SettingsType.navStrong)
                     .foregroundStyle(isHovered ? Palette.ink1 : Palette.ink2)
                     .lineLimit(1)
 
@@ -195,7 +218,7 @@ private struct SettingsBackRow: View {
             }
             .padding(.trailing, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 30)
+            .frame(height: 34)
             .background {
                 shape.fill(isHovered ? Palette.ink1.opacity(0.06) : .clear)
             }
@@ -294,11 +317,11 @@ private struct SettingsNavigationButton: View {
                     .offset(x: neighborOffset)
                 Spacer(minLength: 0)
             }
-            .font(isSelected ? ThemeFont.role(.bodyStrong) : ThemeFont.role(.body))
+            .font(isSelected || isHovered ? SettingsType.navStrong : SettingsType.navRegular)
             .foregroundStyle(foregroundColor)
             .padding(.leading, 20)
             .padding(.trailing, 8)
-            .frame(height: 28)
+            .frame(height: 32)
             .background {
                 shape.fill(backgroundFill)
             }
@@ -437,16 +460,16 @@ private struct GlassMenuPicker<SelectionValue: Hashable, CurrentLabel: View, Opt
         } label: {
             HStack(spacing: 6) {
                 currentLabel
-                    .font(ThemeFont.role(.body))
+                    .font(SettingsType.control)
                     .foregroundStyle(Palette.ink1)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(Palette.ink2)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 28)
+            .frame(height: 28)
             .modifier(SettingsActionPillSurface(reduceTransparency: reduceTransparency))
         }
         .menuStyle(.button)
@@ -475,8 +498,8 @@ private struct SettingsGroupCaption<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             Text(title)
-                .font(ThemeFont.make(15, weight: .semibold))
-                .foregroundStyle(Palette.ink1)
+                .font(SettingsType.sectionHeader)
+                .foregroundStyle(Palette.ink2)
                 .accessibilityAddTraits(.isHeader)
 
             if Trailing.self != EmptyView.self {
@@ -484,7 +507,7 @@ private struct SettingsGroupCaption<Trailing: View>: View {
                 trailing
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
     }
 }
 
@@ -509,14 +532,15 @@ private struct SettingsRowsGroup<Content: View>: View {
                         Rectangle()
                             .fill(Palette.hairline)
                             .frame(height: ThemeChrome.ruleWidth)
+                            .padding(.leading, SettingsMetrics.cardLeading)
                             .accessibilityHidden(true)
                     }
                     subview
+                        .padding(.leading, SettingsMetrics.cardLeading)
+                        .padding(.trailing, SettingsMetrics.cardTrailing)
                 }
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsCard(reduceTransparency: reduceTransparency, isDark: colorScheme == .dark)
     }
@@ -543,7 +567,7 @@ private struct SettingsScanActionPill: View {
                         .tint(Palette.roleAccent)
                 } else {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Palette.ink2)
                         .rotationEffect(.degrees(isSpinning ? 360 : 0))
                         .animation(
@@ -554,7 +578,7 @@ private struct SettingsScanActionPill: View {
                 }
 
                 Text(isRefreshing ? "Scanning…" : "Scan now")
-                    .font(ThemeFont.role(.control))
+                    .font(SettingsType.control)
                     .foregroundStyle(Palette.ink1)
                     .lineLimit(1)
             }
@@ -605,13 +629,13 @@ private struct SettingsControlRow<Accessory: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 if showsTitle {
                     Text(title)
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
                 }
                 if let help {
                     Text(help)
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -626,8 +650,8 @@ private struct SettingsControlRow<Accessory: View>: View {
                     .accessibilityLabel(Text(title))
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 }
 
@@ -662,7 +686,7 @@ private struct SettingsSecondaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(ThemeFont.role(.control))
+                .font(SettingsType.control)
                 .foregroundStyle(Palette.ink1)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
@@ -685,8 +709,8 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Appearance")
 
                 SettingsRowsGroup {
@@ -741,14 +765,14 @@ private struct GeneralSettingsTab: View {
                     if settings.languageChangedThisSession {
                         HStack(spacing: 16) {
                             Text("Some text changes language after relaunch.")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.ink3)
+                                .font(SettingsType.rowDetail)
+                                .foregroundStyle(Palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 12)
                             SettingsSecondaryButton("Relaunch") { settings.relaunch() }
                         }
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 48)
+                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                        .frame(minHeight: SettingsMetrics.rowMinHeight)
                     }
 
                     SettingsControlRow(title: "Number units") {
@@ -763,7 +787,7 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Data collection")
 
                 SettingsRowsGroup {
@@ -776,47 +800,46 @@ private struct GeneralSettingsTab: View {
 
                     if let error = settings.launchAtLoginError {
                         Text(error)
-                            .font(ThemeFont.role(.caption))
+                            .font(SettingsType.rowDetail)
                             .foregroundStyle(SourceHealth.State.failed.dotColor)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                     }
 
                     if settings.launchAtLoginNeedsApproval {
                         HStack(spacing: 16) {
                             Text("Allow Token Taken in System Settings › Login Items to finish.")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.ink3)
+                                .font(SettingsType.rowDetail)
+                                .foregroundStyle(Palette.ink2)
                             Spacer(minLength: 12)
                             SettingsSecondaryButton("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                         }
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 48)
+                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                        .frame(minHeight: SettingsMetrics.rowMinHeight)
                     }
 
 
                     TimelineView(.everyMinute) { context in
                         HStack(spacing: 16) {
                             Text("Last updated")
-                                .font(ThemeFont.role(.body))
+                                .font(SettingsType.rowTitle)
                                 .foregroundStyle(Palette.ink1)
                             Spacer(minLength: 12)
                             lastUpdatedText(now: context.date)
-                                .font(ThemeFont.role(.body))
+                                .font(SettingsType.rowValue)
                                 .foregroundStyle(Palette.ink2)
-                                .monospacedDigit()
                         }
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 48)
+                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                        .frame(minHeight: SettingsMetrics.rowMinHeight)
                         .accessibilityElement(children: .combine)
                     }
 
                     if let error = model.storageError {
                         Text(error)
-                            .font(ThemeFont.role(.caption))
+                            .font(SettingsType.rowDetail)
                             .foregroundStyle(SourceHealth.State.failed.dotColor)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                     }
                 }
             }
@@ -853,7 +876,7 @@ private struct AppIconPicker: View {
     @State private var hoveredChoice: AppIconChoice?
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: SettingsVisualTileMetrics.spacing) {
             ForEach(AppIconChoice.allCases) { choice in
                 optionButton(choice)
             }
@@ -866,60 +889,40 @@ private struct AppIconPicker: View {
     private func optionButton(_ choice: AppIconChoice) -> some View {
         let isSelected = selection == choice
         let isHovered = hoveredChoice == choice
-        let tileShape = RadiusRole.inner.shape
 
-        return Button {
-            selection = choice
-        } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    tileShape
-                        .fill(Palette.cardSurface)
+        return SettingsVisualTile(
+            title: choice.title,
+            isSelected: isSelected,
+            isHovered: isHovered,
+            action: { selection = choice }
+        ) {
+            ZStack {
+                Image(nsImage: ThemeAppIcon.previewImage(for: choice, theme: currentTheme))
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 38, height: 38)
+                    .accessibilityHidden(true)
 
-                    Image(nsImage: ThemeAppIcon.previewImage(for: choice, theme: currentTheme))
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 34, height: 34)
+                if choice == .automatic {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Palette.ink2)
+                        .frame(width: 16, height: 16)
+                        .background {
+                            Circle()
+                                .fill(Palette.settingsInputFill)
+                                .overlay {
+                                    Circle().strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                }
+                        }
+                        .padding(4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .accessibilityHidden(true)
-
-                    if choice == .automatic {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(Palette.ink2)
-                            .padding(3)
-                            .background {
-                                Circle()
-                                    .fill(Palette.solid.opacity(0.92))
-                                    .overlay {
-                                        Circle().strokeBorder(Palette.hairline, lineWidth: 0.5)
-                                    }
-                            }
-                            .padding(4)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                            .accessibilityHidden(true)
-                    }
                 }
-                .frame(width: 64, height: 48)
-                .clipShape(tileShape)
-                .overlay {
-                    tileShape.strokeBorder(
-                        isSelected
-                            ? Palette.roleAccent
-                            : (isHovered ? Palette.ink3.opacity(0.45) : Palette.hairline),
-                        lineWidth: isSelected ? 2 : 1
-                    )
-                }
-
-                Text(choice.title)
-                    .font(ThemeFont.make(11.5, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Palette.ink1 : Palette.ink2)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
             }
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.plain)
         .onHover { hovering in
             if hovering {
                 hoveredChoice = choice
@@ -960,7 +963,7 @@ private struct InterfaceTransparencySlider: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "circle.fill")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Palette.ink2)
                 .help(reduceTransparency ? Text(reduceTransparencyHelp) : Text("Solid"))
                 .accessibilityHidden(true)
@@ -977,14 +980,14 @@ private struct InterfaceTransparencySlider: View {
                         : Text("How much shows through the window")
                 )
             Image(systemName: "circle.dotted")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Palette.ink2)
                 .help(reduceTransparency ? Text(reduceTransparencyHelp) : Text("Transparent"))
                 .accessibilityHidden(true)
             Text(value, format: .percent.precision(.fractionLength(0)))
-                .font(ThemeFont.role(.numericCaption))
+                .font(ThemeFont.make(12.5, numeric: true))
                 .foregroundStyle(Palette.ink2)
-                .frame(width: 40, alignment: .trailing)
+                .frame(width: 44, alignment: .trailing)
                 .accessibilityHidden(true)
         }
     }
@@ -1037,8 +1040,8 @@ private struct SourcesSettingsTab: View {
         @Bindable var settings = settings
         TimelineView(.everyMinute) { context in
             let ledger = makeLedger(now: context.date)
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+                VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                     SettingsGroupCaption(title: "Installed harnesses") {
                         SettingsScanActionPill()
                     }
@@ -1046,10 +1049,10 @@ private struct SourcesSettingsTab: View {
                     SettingsRowsGroup {
                         if ledger.installed.isEmpty {
                             Text("No installed harnesses found")
-                                .font(ThemeFont.role(.body))
+                                .font(SettingsType.rowTitle)
                                 .foregroundStyle(Palette.ink3)
-                                .padding(.vertical, 10)
-                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                                .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                         } else {
                             ForEach(ledger.installed) { item in
                                 sourceRow(item, now: context.date)
@@ -1062,7 +1065,7 @@ private struct SourcesSettingsTab: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                     SettingsGroupCaption(title: "Account harnesses")
 
                     SettingsRowsGroup {
@@ -1071,14 +1074,14 @@ private struct SourcesSettingsTab: View {
                 }
 
                 if let override = settings.tokscalePathOverride, !override.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                         SettingsGroupCaption(title: "Advanced")
 
                         SettingsRowsGroup {
                             SettingsControlRow(title: "tokscale path override") {
                                 HStack(spacing: 10) {
                                     Text(verbatim: override)
-                                        .font(.system(size: 11.5, design: .monospaced))
+                                        .font(.system(size: 12.5, design: .monospaced))
                                         .foregroundStyle(Palette.ink2)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -1097,8 +1100,8 @@ private struct SourcesSettingsTab: View {
                 }
 
                 Text("Harnesses are identified automatically from local logs; no manual setup is needed.")
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsNotInstalled)
@@ -1224,7 +1227,7 @@ private struct SourcesSettingsTab: View {
                 HStack(spacing: 9) {
                     SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 22)
                     Text(verbatim: entry.source.name)
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
                         .lineLimit(1)
                 }
@@ -1233,11 +1236,11 @@ private struct SourcesSettingsTab: View {
                 Group {
                     if monthTokens > 0 {
                         Text("\(TokenFormat.short(monthTokens)) tokens")
-                            .font(ThemeFont.role(.numericCaption))
+                            .font(SettingsType.rowValue)
                             .foregroundStyle(Palette.ink2)
                     } else {
                         Text("No usage this month")
-                            .font(ThemeFont.role(.caption))
+                            .font(SettingsType.rowDetail)
                             .foregroundStyle(Palette.ink3)
                     }
                 }
@@ -1250,7 +1253,7 @@ private struct SourcesSettingsTab: View {
                         if showsSkippedInfo {
                             DataHoverPopover(width: 280) {
                                 Image(systemName: "info.circle")
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: 11.5))
                                     .foregroundStyle(Palette.ink3)
                                     .contentShape(Rectangle())
                             } content: {
@@ -1260,22 +1263,22 @@ private struct SourcesSettingsTab: View {
                         }
                     }
                     Text(verbatim: entry.health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
-                        .font(ThemeFont.role(.numericCaption))
+                        .font(ThemeFont.make(12, numeric: true))
                         .foregroundStyle(Palette.ink3)
                         .lineLimit(1)
                 }
-                .frame(width: 192, alignment: .trailing)
+                .frame(width: 200, alignment: .trailing)
             }
 
             if let errorMessage {
                 Text(verbatim: errorMessage)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(entry.health.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(entry.health.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
         .accessibilityElement(children: showsSkippedInfo ? .contain : .combine)
         .help(errorMessage ?? "")
     }
@@ -1290,7 +1293,7 @@ private struct SourcesSettingsTab: View {
                 HStack(spacing: 9) {
                     SourceIcon(sourceID: source.id, name: source.name, size: 22)
                     Text(verbatim: source.name)
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
                         .lineLimit(1)
                 }
@@ -1303,16 +1306,16 @@ private struct SourcesSettingsTab: View {
                             if let health {
                                 SourceHealthLabel(state: health.state)
                                 Text(verbatim: health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
-                                    .font(ThemeFont.role(.numericCaption))
+                                    .font(ThemeFont.make(12, numeric: true))
                                     .foregroundStyle(Palette.ink3)
                             } else {
                                 Text("Not collected yet")
-                                    .font(ThemeFont.role(.caption))
+                                    .font(SettingsType.caption)
                                     .foregroundStyle(Palette.ink3)
                             }
                         } else {
                             Text("Off")
-                                .font(ThemeFont.role(.caption))
+                                .font(SettingsType.caption)
                                 .foregroundStyle(Palette.ink3)
                         }
                     }
@@ -1326,20 +1329,20 @@ private struct SourcesSettingsTab: View {
             }
 
             Text("Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok.")
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if isOn.wrappedValue, let errorMessage {
                 Text(verbatim: errorMessage)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(health?.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(health?.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
         .help(errorMessage ?? "")
     }
 
@@ -1357,7 +1360,7 @@ private struct SourcesSettingsTab: View {
                         .accessibilityHidden(true)
 
                     Text("Not installed (\(sources.count))")
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
                         .monospacedDigit()
 
@@ -1365,14 +1368,14 @@ private struct SourcesSettingsTab: View {
 
                     if !showsNotInstalled {
                         Text(verbatim: sources.map(\.name).joined(separator: " · "))
-                            .font(ThemeFont.role(.caption))
+                            .font(SettingsType.rowDetail)
                             .foregroundStyle(Palette.ink3)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                 }
-                .padding(.vertical, 10)
-                .frame(minHeight: 48)
+                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                .frame(minHeight: SettingsMetrics.rowMinHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1401,7 +1404,7 @@ private struct SourcesSettingsTab: View {
                             SourceIcon(sourceID: source.id, name: source.name, size: 20)
                                 .opacity(0.65)
                             Text(verbatim: source.name)
-                                .font(ThemeFont.role(.body))
+                                .font(SettingsType.rowDetail)
                                 .foregroundStyle(Palette.ink2)
                                 .lineLimit(1)
                         }
@@ -1448,7 +1451,7 @@ private struct SourceHealthLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
         }
-        .font(ThemeFont.make(11, weight: state == .ok || state == .failed ? .semibold : .medium))
+        .font(ThemeFont.make(12, weight: state == .ok || state == .failed ? .semibold : .medium))
         .foregroundStyle(state.textColor)
         .accessibilityElement(children: .combine)
     }
@@ -1563,8 +1566,8 @@ private struct SyncSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Sync")
 
                 SettingsRowsGroup {
@@ -1662,7 +1665,7 @@ private struct SyncSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Sync to iPhone")
 
                 SettingsRowsGroup {
@@ -1685,23 +1688,23 @@ private struct SyncSettingsTab: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Devices")
 
                 if !settings.syncEnabled {
                     SettingsRowsGroup {
                         Text("Turn on sync to see your other Macs here.")
-                            .font(ThemeFont.role(.caption))
-                            .foregroundStyle(Palette.ink3)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.ink2)
+                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                     }
                 } else if model.remoteDevices.isEmpty {
                     SettingsRowsGroup {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("No other Macs yet")
-                                .font(ThemeFont.role(.caption))
-                                .foregroundStyle(Palette.ink3)
+                                .font(SettingsType.rowTitle)
+                                .foregroundStyle(Palette.ink2)
                             Group {
                                 if settings.syncMode == .s3 {
                                     Text("Other Macs appear here once Token Taken runs on them using the same S3 bucket.")
@@ -1709,12 +1712,12 @@ private struct SyncSettingsTab: View {
                                     Text("Other Macs appear here once Token Taken runs on them with iCloud sync on and the same Apple ID.")
                                 }
                             }
-                            .font(ThemeFont.role(.caption))
-                            .foregroundStyle(Palette.ink3)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                     }
                 } else {
                     TimelineView(.everyMinute) { context in
@@ -1734,8 +1737,8 @@ private struct SyncSettingsTab: View {
                             Text("Missing a Mac? Check that it uses the same Apple ID and has iCloud sync on.")
                         }
                     }
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1801,28 +1804,28 @@ private struct SyncSettingsTab: View {
     ) -> some View {
         HStack(spacing: 16) {
             Text(label)
-                .font(ThemeFont.role(.body))
+                .font(SettingsType.rowTitle)
                 .foregroundStyle(Palette.ink1)
                 .frame(width: 140, alignment: .leading)
                 .accessibilityHidden(true)
 
             field()
                 .textFieldStyle(.plain)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(Palette.ink1)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .frame(maxWidth: .infinity)
                 .background {
-                    RadiusRole.control.shape.fill(Palette.cardSurface)
+                    RadiusRole.control.shape.fill(Palette.settingsInputFill)
                 }
                 .overlay {
                     RadiusRole.control.shape.strokeBorder(Palette.hairline, lineWidth: 1)
                 }
                 .disabled(isProbingS3)
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: 42)
+        .padding(.vertical, 9)
+        .frame(minHeight: 46)
     }
 
     private var s3FormFooterRow: some View {
@@ -1834,18 +1837,18 @@ private struct SyncSettingsTab: View {
                         .controlSize(.mini)
                         .tint(Palette.roleAccent)
                     Text("Verifying connection…")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.ink2)
                 }
             } else if let s3FormError {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Palette.healthWarn)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
                     Text(verbatim: s3FormError)
-                        .font(ThemeFont.role(.caption))
+                        .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.healthWarn)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1872,8 +1875,8 @@ private struct SyncSettingsTab: View {
                 .opacity(canVerify ? 1 : 0.45)
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     private func s3SummaryRow(_ config: S3SyncConfig) -> some View {
@@ -1884,7 +1887,7 @@ private struct SyncSettingsTab: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(presetShortTitle(config.preset))
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
 
                     HStack(spacing: 5) {
@@ -1893,25 +1896,25 @@ private struct SyncSettingsTab: View {
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                         Text(statusTitle)
-                            .font(ThemeFont.make(11, weight: .medium))
+                            .font(ThemeFont.make(12, weight: .medium))
                             .foregroundStyle(hasError ? Palette.healthWarn : Palette.ink2)
                     }
                 }
 
                 Text(verbatim: config.displaySummary)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 if let s3FormError {
                     Text(verbatim: s3FormError)
-                        .font(ThemeFont.role(.caption))
+                        .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.healthWarn)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if hasError {
                     Text(verbatim: refreshCoordinator?.syncErrorSummary ?? String(localized: "Could not connect to S3 bucket"))
-                        .font(ThemeFont.role(.caption))
+                        .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.healthWarn)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1929,8 +1932,8 @@ private struct SyncSettingsTab: View {
                 }
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     private func s3PairingRow(_ config: S3SyncConfig) -> some View {
@@ -1956,16 +1959,16 @@ private struct SyncSettingsTab: View {
     private func syncWarningRow(_ text: Text) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(Palette.healthWarn)
                 .accessibilityHidden(true)
             text
-                .font(ThemeFont.role(.caption))
+                .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.healthWarn)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
     }
 
     // MARK: - S3 actions & labels
@@ -2106,7 +2109,7 @@ private struct SyncSettingsTab: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     (device.displayName == device.deviceID ? Text("Unknown Mac") : Text(verbatim: device.displayName))
-                        .font(ThemeFont.role(.body))
+                        .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.ink1)
                     // An account published from this Mac is one account counted once, not another Mac.
                     if isAccount {
@@ -2126,16 +2129,16 @@ private struct SyncSettingsTab: View {
                             Text("Last synced \(relative)")
                         }
                     }
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .monospacedDigit()
                 }
             }
             Spacer(minLength: 12)
             RemoteStatusLabel(state: state, reasons: device.partialReasons)
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
         .accessibilityElement(children: state == .partial || state == .stale ? .contain : .combine)
     }
 
@@ -2173,18 +2176,18 @@ private struct SyncSettingsTab: View {
         HStack(spacing: 6) {
             if isWarning {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Palette.healthWarn)
                     .accessibilityHidden(true)
             }
             text
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(isWarning ? Palette.healthWarn : Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(isWarning ? Palette.healthWarn : Palette.ink2)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -2208,13 +2211,13 @@ private struct S3SyncQRPopover: View {
                     .accessibilityLabel(Text("Sync Key QR Code"))
             } else {
                 Text("Could not generate QR code.")
-                    .font(ThemeFont.role(.caption))
+                    .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.healthWarn)
                     .frame(width: 180, height: 180)
             }
 
             Text("Scan with Token Taken on iPhone, or copy the Sync Key to paste on another Mac.")
-                .font(ThemeFont.role(.caption))
+                .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.ink2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2241,7 +2244,7 @@ private struct AccountBadge: View {
     var body: some View {
         let shape = RadiusRole.badge.shape
         Text("Account")
-            .font(ThemeFont.make(11, weight: .medium))
+            .font(ThemeFont.make(12, weight: .medium))
             .foregroundStyle(Palette.ink2)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -2264,22 +2267,22 @@ private struct RemoteStatusLabel: View {
         case .ok:
             HStack(spacing: 5) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .accessibilityHidden(true)
                 Text("Synced")
             }
-            .font(ThemeFont.make(11, weight: .semibold))
+            .font(ThemeFont.make(12, weight: .semibold))
             .foregroundStyle(Palette.healthOK)
             .accessibilityElement(children: .combine)
         case .stale:
             DataHoverPopover(width: 280) {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11.5))
                         .accessibilityHidden(true)
                     Text("Synced")
                 }
-                .font(ThemeFont.make(11, weight: .regular))
+                .font(ThemeFont.make(12, weight: .regular))
                 .foregroundStyle(Palette.ink3)
                 .contentShape(Rectangle())
             } content: {
@@ -2293,10 +2296,10 @@ private struct RemoteStatusLabel: View {
                 HStack(spacing: 4) {
                     Text(labelKey)
                     Image(systemName: "info.circle")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11.5))
                         .accessibilityHidden(true)
                 }
-                .font(ThemeFont.make(11, weight: .regular))
+                .font(ThemeFont.make(12, weight: .regular))
                 .foregroundStyle(Palette.ink3)
                 .contentShape(Rectangle())
             } content: {
@@ -2306,11 +2309,11 @@ private struct RemoteStatusLabel: View {
         case .unavailable:
             HStack(spacing: 5) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .accessibilityHidden(true)
                 Text("Unavailable")
             }
-            .font(ThemeFont.make(11, weight: .semibold))
+            .font(ThemeFont.make(12, weight: .semibold))
             .foregroundStyle(Palette.healthFailed)
             .accessibilityElement(children: .combine)
         }
@@ -2321,26 +2324,84 @@ private struct RemoteStatusLabel: View {
 
 private struct AboutSettingsTab: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(MainWindowRouter.self) private var router
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cliStatus: CLIInstaller.Status = .notInstalled
     @State private var thirdPartyNoticesURL: URL?
     @State private var installationMessage: String?
     @State private var installationFailed = false
+    @State private var isWhatsNewExpanded = false
+
+    private static let releasesURL = URL(string: "https://github.com/elijah7x/token-taken/releases")!
+
+    private static let bundledChangelog: String? = {
+        guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md") else {
+            return nil
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }()
+
+    private static var systemPreferredLanguages: [String] {
+        if let global = CFPreferencesCopyValue(
+            "AppleLanguages" as CFString,
+            kCFPreferencesAnyApplication,
+            kCFPreferencesCurrentUser,
+            kCFPreferencesAnyHost
+        ) as? [String], !global.isEmpty {
+            return global
+        }
+        return Locale.preferredLanguages
+    }
 
     private var updateChecker: UpdateChecker { .shared }
     private var appUpdater: AppUpdater { .shared }
 
-    private var fallbackVersion: String {
+    private var activeLanguageCode: String {
+        switch settings.language {
+        case .english:
+            return "en"
+        case .simplifiedChinese:
+            return "zh-Hans"
+        case .system:
+            if settings.languageChangedThisSession {
+                let preferred = Self.systemPreferredLanguages
+                if let matched = Bundle.preferredLocalizations(
+                    from: Bundle.main.localizations,
+                    forPreferences: preferred
+                ).first, !matched.isEmpty {
+                    return matched
+                }
+                if let first = preferred.first, !first.isEmpty {
+                    return first
+                }
+            }
+            if let preferred = Bundle.main.preferredLocalizations.first, !preferred.isEmpty {
+                return preferred
+            }
+            return Self.systemPreferredLanguages.first ?? "en"
+        }
+    }
+
+    private var activeLocale: Locale {
+        settings.language.locale ?? Locale(identifier: activeLanguageCode)
+    }
+
+    private var installedVersionText: String {
+        if let release = updateChecker.currentVersion?.releaseVersionString {
+            return release
+        }
         let releaseVersion = (Bundle.main.object(forInfoDictionaryKey: "TokenTakenReleaseVersion") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let marketing: String
         if let releaseVersion, !releaseVersion.isEmpty, !releaseVersion.hasPrefix("$(") {
-            marketing = releaseVersion
-        } else {
-            marketing = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+            return releaseVersion
         }
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+    }
+
+    private var fallbackVersion: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "\(marketing) (\(build))"
+        return "\(installedVersionText) (\(build))"
     }
 
     private var versionText: String {
@@ -2374,31 +2435,84 @@ private struct AboutSettingsTab: View {
         return false
     }
 
+    private func noticeMatchesInstalledVersion(_ notice: UpdateNotice) -> Bool {
+        ReleaseNotesDigest.matchesInstalledVersion(
+            notice.version,
+            installed: updateChecker.currentVersion,
+            fallbackVersionText: installedVersionText
+        )
+    }
+
+    private var matchingJustUpdatedNotice: UpdateNotice? {
+        guard let notice = appUpdater.justUpdated,
+              noticeMatchesInstalledVersion(notice) else {
+            return nil
+        }
+        return notice
+    }
+
+    private var persistedInstalledNotes: String? {
+        if let stored = appUpdater.installedReleaseNotes,
+           noticeMatchesInstalledVersion(stored),
+           !stored.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return stored.notes
+        }
+        if let notice = matchingJustUpdatedNotice,
+           !notice.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return notice.notes
+        }
+        return nil
+    }
+
+    private var currentVersionNotes: String {
+        ReleaseNotesDigest.resolvedNotes(
+            remoteNotes: persistedInstalledNotes,
+            bundledChangelog: Self.bundledChangelog,
+            versionText: installedVersionText,
+            languageCode: activeLanguageCode
+        ) ?? ""
+    }
+
+    private var availableUpdateNotes: String {
+        ReleaseNotesDigest.selectedNotes(
+            activeAvailableUpdate?.feed.notes,
+            languageCode: activeLanguageCode
+        ) ?? ""
+    }
+
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 28) {
+        let availableUpdate = activeAvailableUpdate
+        let currentNotes = currentVersionNotes
+        let hasCurrentNotes = !currentNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let currentDigest = hasCurrentNotes ? ReleaseNotesDigest.parse(currentNotes) : ReleaseNotesDigest.parse("")
+        let availableNotes = availableUpdate != nil ? availableUpdateNotes : ""
+        let hasAvailableNotes = availableUpdate != nil && !availableNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let availableDigest = hasAvailableNotes ? ReleaseNotesDigest.parse(availableNotes) : ReleaseNotesDigest.parse("")
+
+        VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 14) {
                 Image(nsImage: ThemeAppIcon.activeImage(choice: settings.appIconChoice, theme: settings.theme))
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "Token Taken")
-                        .font(ThemeFont.make(19, weight: .bold))
+                        .font(ThemeFont.make(20, weight: .bold))
                         .tracking(-0.2)
                         .foregroundStyle(Palette.ink1)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("Local Agent token usage")
-                            .font(ThemeFont.role(.caption))
-                            .foregroundStyle(Palette.ink3)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.ink2)
                         Text(verbatim: "·")
-                            .font(ThemeFont.role(.caption))
+                            .font(SettingsType.rowDetail)
                             .foregroundStyle(Palette.ink3)
                             .accessibilityHidden(true)
                         Text(verbatim: versionText)
-                            .font(ThemeFont.role(.numericCaption))
+                            .font(ThemeFont.make(13, weight: .regular, numeric: true))
                             .foregroundStyle(Palette.ink2)
                     }
                 }
@@ -2406,9 +2520,22 @@ private struct AboutSettingsTab: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            VStack(alignment: .leading, spacing: 8) {
+            // Card A: Standalone post-update banner when no newer update is pending.
+            if availableUpdate == nil, let notice = matchingJustUpdatedNotice, hasCurrentNotes {
+                justUpdatedBannerCard(notice: notice, digest: currentDigest)
+            }
+
+            // Card B: Standalone release notes card for an incoming available update.
+            if let update = availableUpdate, hasAvailableNotes {
+                availableUpdateNotesCard(update: update, notes: availableNotes, digest: availableDigest)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
                 SettingsRowsGroup {
                     updateRow
+                    if hasCurrentNotes {
+                        whatsNewRow(notes: currentNotes, digest: currentDigest)
+                    }
                     updateChannelRow
                     SettingsControlRow(
                         title: "Keep Token Taken up to date automatically",
@@ -2422,8 +2549,8 @@ private struct AboutSettingsTab: View {
                 }
 
                 Text(UpdateChannel.comparisonFootnoteKey)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
@@ -2449,7 +2576,7 @@ private struct AboutSettingsTab: View {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Command-Line Tool")
-                            .font(ThemeFont.role(.body))
+                            .font(SettingsType.rowTitle)
                             .foregroundStyle(Palette.ink1)
                         cliStatusLabel
                     }
@@ -2460,24 +2587,249 @@ private struct AboutSettingsTab: View {
                             .disabled(cliStatus == .notInstalled)
                     }
                 }
-                .padding(.vertical, 10)
-                .frame(minHeight: 48)
+                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                .frame(minHeight: SettingsMetrics.rowMinHeight)
 
                 if let installationMessage {
                     Text(installationMessage)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.system(size: 12.5, design: .monospaced))
                         .foregroundStyle(installationFailed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                 }
             }
         }
         .onAppear {
             refreshCLIStatus()
             thirdPartyNoticesURL = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
+            consumeExpandWhatsNewIfNeeded()
         }
+        .onChange(of: router.expandWhatsNewOnAppear) { _, shouldExpand in
+            if shouldExpand {
+                consumeExpandWhatsNewIfNeeded()
+            }
+        }
+    }
+
+    private func consumeExpandWhatsNewIfNeeded() {
+        guard router.expandWhatsNewOnAppear else { return }
+        isWhatsNewExpanded = true
+        router.expandWhatsNewOnAppear = false
+    }
+
+    private func justUpdatedBannerCard(notice: UpdateNotice, digest: ReleaseNotesDigest) -> some View {
+        let summary = categorySummary(for: digest, locale: activeLocale)
+        return SettingsRowsGroup {
+            HStack(spacing: 12) {
+                ZStack {
+                    RadiusRole.control.shape
+                        .fill(Palette.settingsTileFill(highlighted: false))
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Palette.roleAccent)
+                }
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Updated to \(notice.version)")
+                        .font(SettingsType.rowTitle)
+                        .foregroundStyle(Palette.ink1)
+                        .monospacedDigit()
+                    if let summary {
+                        Text(verbatim: summary)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.ink2)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 6) {
+                    SettingsSecondaryButton("about.whatsNew.view") {
+                        let expand = {
+                            appUpdater.dismissJustUpdated()
+                            isWhatsNewExpanded = true
+                        }
+                        if reduceMotion {
+                            expand()
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.18), expand)
+                        }
+                    }
+
+                    Button {
+                        appUpdater.dismissJustUpdated()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Palette.ink2)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(Text("Dismiss"))
+                    .accessibilityLabel(Text("Dismiss"))
+                }
+            }
+            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+            .frame(minHeight: SettingsMetrics.rowMinHeight)
+        }
+    }
+
+    private func availableUpdateNotesCard(
+        update: AvailableUpdate,
+        notes: String,
+        digest: ReleaseNotesDigest
+    ) -> some View {
+        let summary = categorySummary(for: digest, locale: activeLocale)
+        return SettingsRowsGroup {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("What's New in \(update.version.description)")
+                        .font(SettingsType.rowTitle)
+                        .foregroundStyle(Palette.ink1)
+                        .monospacedDigit()
+                    if let summary {
+                        Text(verbatim: summary)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.ink2)
+                    }
+                }
+
+                Spacer(minLength: 12)
+
+                releaseNotesExternalLink("Release notes")
+            }
+            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+            .frame(minHeight: SettingsMetrics.rowMinHeight)
+
+            Group {
+                if !digest.isEmpty {
+                    ReleaseNotesDigestView(digest: digest)
+                } else {
+                    fallbackReleaseNotes(notes)
+                }
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func whatsNewRow(notes: String, digest: ReleaseNotesDigest) -> some View {
+        let summary = categorySummary(for: digest, locale: activeLocale)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if reduceMotion {
+                    isWhatsNewExpanded.toggle()
+                } else {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        isWhatsNewExpanded.toggle()
+                    }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("What's New in \(installedVersionText)")
+                            .font(SettingsType.rowTitle)
+                            .foregroundStyle(Palette.ink1)
+                            .monospacedDigit()
+                        if let summary {
+                            Text(verbatim: summary)
+                                .font(SettingsType.rowDetail)
+                                .foregroundStyle(Palette.ink2)
+                        }
+                    }
+
+                    Spacer(minLength: 12)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Palette.ink3)
+                        .rotationEffect(.degrees(isWhatsNewExpanded ? 90 : 0))
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isWhatsNewExpanded)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                .frame(minHeight: SettingsMetrics.rowMinHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onKeyPress(.leftArrow) {
+                guard isWhatsNewExpanded else { return .ignored }
+                isWhatsNewExpanded = false
+                return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard !isWhatsNewExpanded else { return .ignored }
+                isWhatsNewExpanded = true
+                return .handled
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("What's New in \(installedVersionText)"))
+            .accessibilityValue(isWhatsNewExpanded ? Text("Expanded") : Text("Collapsed"))
+
+            if isWhatsNewExpanded {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !digest.isEmpty {
+                        ReleaseNotesDigestView(digest: digest)
+                    } else {
+                        fallbackReleaseNotes(notes)
+                    }
+
+                    releaseNotesExternalLink("All release notes")
+                }
+                .padding(.top, 2)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func releaseNotesExternalLink(_ title: LocalizedStringKey) -> some View {
+        Link(destination: Self.releasesURL) {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(SettingsType.rowDetail)
+            .foregroundStyle(Palette.roleAccent)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func categorySummary(for digest: ReleaseNotesDigest, locale: Locale) -> String? {
+        var parts: [String] = []
+        let newFeatures = digest.count(for: .newFeatures)
+        if newFeatures > 0 {
+            parts.append(
+                newFeatures == 1
+                    ? String(localized: "1 new feature", locale: locale)
+                    : String(localized: "\(newFeatures) new features", locale: locale)
+            )
+        }
+        let refinements = digest.count(for: .refinements)
+        if refinements > 0 {
+            parts.append(
+                refinements == 1
+                    ? String(localized: "1 refinement", locale: locale)
+                    : String(localized: "\(refinements) refinements", locale: locale)
+            )
+        }
+        let bugFixes = digest.count(for: .bugFixes)
+        if bugFixes > 0 {
+            parts.append(
+                bugFixes == 1
+                    ? String(localized: "1 fix", locale: locale)
+                    : String(localized: "\(bugFixes) fixes", locale: locale)
+            )
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -2485,32 +2837,32 @@ private struct AboutSettingsTab: View {
         switch cliStatus {
         case .installed(let url):
             Text("Installed at \(url.path)")
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
                 .lineLimit(2)
                 .truncationMode(.middle)
         case .broken(let url):
             HStack(spacing: 5) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .accessibilityHidden(true)
                 Text("Broken link at \(url.path) — reinstall or uninstall to fix")
                     .lineLimit(2)
                     .truncationMode(.middle)
             }
-            .font(ThemeFont.role(.caption))
+            .font(SettingsType.rowDetail)
             .foregroundStyle(Palette.healthWarn)
         case .notInstalled:
             Text("Not installed · Use token-taken in Terminal")
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
         }
     }
 
     private var channelDetailText: String {
         settings.updateChannel.detail(
             runningVersion: updateChecker.currentVersion,
-            locale: settings.language.locale ?? locale
+            locale: activeLocale
         )
     }
 
@@ -2520,11 +2872,11 @@ private struct AboutSettingsTab: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Update channel")
-                    .font(ThemeFont.role(.body))
+                    .font(SettingsType.rowTitle)
                     .foregroundStyle(Palette.ink1)
                 Text(verbatim: detailText)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityHidden(true)
@@ -2542,75 +2894,49 @@ private struct AboutSettingsTab: View {
             .accessibilityLabel(Text("Update channel"))
             .accessibilityHint(Text(verbatim: detailText))
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     private var updateRow: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Version")
-                        .font(ThemeFont.role(.body))
-                        .foregroundStyle(Palette.ink1)
-                    updateStateLabel
-                }
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Version")
+                    .font(SettingsType.rowTitle)
+                    .foregroundStyle(Palette.ink1)
+                updateStateLabel
+            }
 
-                Spacer(minLength: 12)
+            Spacer(minLength: 12)
 
-                HStack(spacing: 8) {
-                    if case .ready(let ready) = appUpdater.phase {
-                        if case .available(let update) = updateChecker.state,
-                           update.version > ready.version,
-                           !settings.autoUpdateEnabled {
-                            secondaryActionButton("Update") {
-                                appUpdater.prepare(update)
-                            }
-                        }
-                        prominentActionButton("Restart to Update") {
-                            appUpdater.installNowAndRelaunch()
-                        }
-                    } else if case .available(let update) = updateChecker.state,
-                              !settings.autoUpdateEnabled || isUpdaterFailed,
-                              !isUpdaterBusy {
+            HStack(spacing: 8) {
+                if case .ready(let ready) = appUpdater.phase {
+                    if case .available(let update) = updateChecker.state,
+                       update.version > ready.version,
+                       !settings.autoUpdateEnabled {
                         secondaryActionButton("Update") {
                             appUpdater.prepare(update)
                         }
                     }
-
-                    secondaryActionButton("Check for Updates") {
-                        Task { await updateChecker.checkNow() }
+                    prominentActionButton("Restart to Update") {
+                        appUpdater.installNowAndRelaunch()
                     }
-                    .disabled(updateChecker.isChecking || updateChecker.state == .unsupported || isUpdaterBusy)
-                }
-            }
-
-            if let update = activeAvailableUpdate,
-               !update.feed.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                releaseNotes(update.feed.notes)
-            } else if let notice = appUpdater.justUpdated,
-                      !notice.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 8)
-                        Button {
-                            appUpdater.dismissJustUpdated()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Palette.ink3)
-                                .frame(width: 18, height: 18)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Dismiss"))
+                } else if case .available(let update) = updateChecker.state,
+                          !settings.autoUpdateEnabled || isUpdaterFailed,
+                          !isUpdaterBusy {
+                    secondaryActionButton("Update") {
+                        appUpdater.prepare(update)
                     }
-                    releaseNotes(notice.notes)
                 }
+
+                secondaryActionButton("Check for Updates") {
+                    Task { await updateChecker.checkNow() }
+                }
+                .disabled(updateChecker.isChecking || updateChecker.state == .unsupported || isUpdaterBusy)
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     @ViewBuilder
@@ -2621,16 +2947,16 @@ private struct AboutSettingsTab: View {
                     .controlSize(.mini)
                     .tint(Palette.roleAccent)
                 Text("Checking…")
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.ink2)
             }
         } else {
             switch appUpdater.phase {
             case .downloading(let fraction):
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Downloading update…")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.ink2)
                     ProgressView(value: min(max(fraction, 0), 1))
                         .controlSize(.small)
                         .tint(Palette.roleAccent)
@@ -2642,8 +2968,8 @@ private struct AboutSettingsTab: View {
                         .controlSize(.mini)
                         .tint(Palette.roleAccent)
                     Text("Verifying update…")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.ink2)
                 }
             case .installing:
                 HStack(spacing: 6) {
@@ -2651,17 +2977,17 @@ private struct AboutSettingsTab: View {
                         .controlSize(.mini)
                         .tint(Palette.roleAccent)
                     Text("Installing update…")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.ink2)
                 }
             case .ready(let update):
                 Text("Version \(update.version.description) ready to install")
-                    .font(ThemeFont.role(.caption))
+                    .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.roleAccent)
                     .monospacedDigit()
             case .failed(let message):
                 Text(message)
-                    .font(ThemeFont.role(.caption))
+                    .font(SettingsType.rowDetail)
                     .foregroundStyle(SourceHealth.State.failed.dotColor)
                     .fixedSize(horizontal: false, vertical: true)
             case .idle:
@@ -2685,7 +3011,7 @@ private struct AboutSettingsTab: View {
                             let relative = SettingsFormatting.relativeString(
                                 for: lastCheckedAt,
                                 relativeTo: .now,
-                                locale: settings.language.locale ?? locale
+                                locale: activeLocale
                             )
                             Text("Up to date · checked \(relative)")
                         }
@@ -2693,40 +3019,29 @@ private struct AboutSettingsTab: View {
                         Text("Up to date")
                     }
                 }
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
                 .monospacedDigit()
             }
         case .available(let update):
             Text("Version \(update.version.description) available")
-                .font(ThemeFont.role(.caption))
+                .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.roleAccent)
                 .monospacedDigit()
         case .failed(let message):
             Text(message)
-                .font(ThemeFont.role(.caption))
+                .font(SettingsType.rowDetail)
                 .foregroundStyle(SourceHealth.State.failed.dotColor)
                 .fixedSize(horizontal: false, vertical: true)
         case .unsupported:
             Text("Updates are disabled in development builds")
-                .font(ThemeFont.role(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func releaseNotes(_ notes: String) -> some View {
-        ViewThatFits(in: .vertical) {
-            releaseNotesContent(notes)
-            ScrollView {
-                releaseNotesContent(notes)
-            }
-            .frame(height: 160)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func releaseNotesContent(_ notes: String) -> some View {
+    private func fallbackReleaseNotes(_ notes: String) -> some View {
         var lines = notes.split(separator: "\n", omittingEmptySubsequences: false)
         if let heading = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
            lines[heading].trimmingCharacters(in: .whitespaces).hasPrefix("## Token Taken ") {
@@ -2738,25 +3053,33 @@ private struct AboutSettingsTab: View {
                 let text = line.trimmingCharacters(in: .whitespaces)
                 if text.hasPrefix("### ") {
                     inlineReleaseText(String(text.dropFirst(4)))
-                        .font(ThemeFont.role(.sectionHeader))
+                        .font(SettingsType.releaseHeading)
+                        .foregroundStyle(Palette.ink1)
                         .padding(.top, 6)
                 } else if text.hasPrefix("## ") {
                     inlineReleaseText(String(text.dropFirst(3)))
-                        .font(ThemeFont.role(.title))
+                        .font(SettingsType.releaseHeading)
+                        .foregroundStyle(Palette.ink1)
                         .padding(.top, 6)
                 } else if text.hasPrefix("- ") {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(Palette.ink3)
+                    HStack(alignment: .top, spacing: 8) {
+                        Circle()
+                            .fill(Palette.ink3)
+                            .frame(width: 4, height: 4)
+                            .padding(.top, 7.5)
+                            .accessibilityHidden(true)
                         inlineReleaseText(String(text.dropFirst(2)))
+                            .lineSpacing(3.5)
                     }
                 } else if text.isEmpty {
                     Color.clear.frame(height: 4)
                 } else {
                     inlineReleaseText(text)
+                        .lineSpacing(3.5)
                 }
             }
         }
-        .font(ThemeFont.role(.caption, size: 12))
+        .font(SettingsType.releaseBody)
         .foregroundStyle(Palette.ink2)
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
@@ -2826,11 +3149,96 @@ private struct AboutSettingsTab: View {
     }
 }
 
+private struct ReleaseNotesDigestView: View {
+    let digest: ReleaseNotesDigest
+
+    private static let categoryOrder: [ReleaseNoteCategory] = [
+        .newFeatures,
+        .refinements,
+        .bugFixes,
+    ]
+
+    var body: some View {
+        let visibleCategories = Self.categoryOrder.filter { !digest.bullets(for: $0).isEmpty }
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(visibleCategories, id: \.self) { category in
+                let bullets = digest.bullets(for: category)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(dotColor(for: category))
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+
+                        Text(titleKey(for: category))
+                            .font(SettingsType.releaseHeading)
+                            .foregroundStyle(Palette.ink1)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
+                            HStack(alignment: .top, spacing: 8) {
+                                Circle()
+                                    .fill(Palette.ink3)
+                                    .frame(width: 4, height: 4)
+                                    .padding(.top, 7.5)
+                                    .accessibilityHidden(true)
+
+                                inlineMarkdownText(bullet)
+                                    .font(SettingsType.releaseBody)
+                                    .foregroundStyle(Palette.ink2)
+                                    .lineSpacing(3.5)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(.leading, 2)
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func dotColor(for category: ReleaseNoteCategory) -> Color {
+        switch category {
+        case .newFeatures:
+            Palette.roleAccent
+        case .refinements:
+            Palette.ink2
+        case .bugFixes:
+            Palette.healthOK
+        }
+    }
+
+    private func titleKey(for category: ReleaseNoteCategory) -> LocalizedStringKey {
+        switch category {
+        case .newFeatures:
+            "New features"
+        case .refinements:
+            "Refinements"
+        case .bugFixes:
+            "Bug fixes"
+        }
+    }
+
+    private func inlineMarkdownText(_ source: String) -> Text {
+        let attributed = (try? AttributedString(
+            markdown: source,
+            options: AttributedString.MarkdownParsingOptions(
+                interpretedSyntax: .inlineOnlyPreservingWhitespace
+            )
+        )) ?? AttributedString(source)
+        return Text(attributed)
+    }
+}
+
 private struct SettingsProminentButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RadiusRole.control.shape
         configuration.label
-            .font(ThemeFont.role(.control))
+            .font(SettingsType.control)
             .foregroundStyle(Palette.onAccent)
             .padding(.horizontal, 12)
             .frame(height: 28)
@@ -2848,17 +3256,16 @@ private struct AboutValueRow: View {
     var body: some View {
         HStack(spacing: 16) {
             Text(label)
-                .font(ThemeFont.role(.body))
+                .font(SettingsType.rowTitle)
                 .foregroundStyle(Palette.ink1)
             Spacer(minLength: 12)
             value
-                .font(ThemeFont.role(.body))
+                .font(SettingsType.rowValue)
                 .foregroundStyle(Palette.ink2)
-                .monospacedDigit()
                 .multilineTextAlignment(.trailing)
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
         .accessibilityElement(children: .combine)
     }
 }

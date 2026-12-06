@@ -4,26 +4,59 @@ All notable changes to Token Taken will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+Starting with `0.6.0`, each release provides concise, restrained, user-facing notes in both `### English` and `### 简体中文` using the fixed categories `New features` / `Refinements` / `Bug fixes` (`新功能` / `优化改进` / `问题修复`). Empty categories and internal implementation details are omitted.
+
 ## [Unreleased]
+
+### English
+
+#### Refinements
+
+- Settings now uses a larger, 15pt reading scale with flat pale-gray trays, making labels, controls, and grouped rows easier to scan.
+- Liquid Glass View pickers now use flat monochrome thumbnails matched to the App Icon tile size for a calmer appearance.
+- Release notes in Settings › About now follow the app language in English or Simplified Chinese, separating incoming updates, dismissible post-update notices, and an expandable What's New section for the installed version.
+
+### 简体中文
+
+#### 优化改进
+
+- 设置界面采用更易读的 15pt 字号与扁平淡灰托盘，各项标签、控件与分组行层次更清晰。
+- 液态玻璃的「视图」选项改用扁平单色缩略图，并与应用图标选项尺寸统一，界面更克制。
+- 「设置 › 关于」中的更新日志现按应用语言显示中英文版本，并将新版本说明、可关闭的更新后提示以及当前版本的「更新内容」清晰分离。
 
 ## [0.6.0] - 2026-12-06
 
-### Added
+### English
 
-- Added cumulative **Stable**, **Preview**, and **Beta** in-place update channels on the single `io.github.elijah7x.TokenTaken` bundle, with a local-only **Update channel** picker and inline no-downgrade guidance in **Settings › About**, SemVer prerelease ordering (`-beta.N < -preview.N < stable`) over the Stable-only `updates.json` feed and GitHub Releases (`per_page=50`), automatic cancellation of ineligible staged or in-progress updates on channel switches, and `TokenTakenReleaseVersion` build and release packaging support in `project.yml`, `TokenTaken/Info.plist`, and `scripts/release.sh` ([ADR-0026](docs/decisions/0026-update-channels.md)).
+#### New features
 
-### Changed
+- Added Stable, Preview, and Beta update channels in Settings › About so you can try earlier releases in place without leaving your local history or sync setup. Switching to a narrower channel stays on your current build without downgrading until a newer eligible release arrives.
 
-- Replaced amber **Stale** sync indicators with calm relative sync times across the macOS sidebar, **Settings › Sync**, and iOS coverage list, kept period-absent older Macs visible neutrally without raising status issues, preserved structured `partialReasons` on stale iCloud and S3 snapshots, softened minor partial-sync gaps into transport-neutral popovers, and renamed local stale harness labels to **Pending refresh** ([ADR-0025](docs/decisions/0025-calm-sync-age-presentation.md)).
-- Replaced the default application icon with the azure A1 coin (晴空同釉) from the `icon-v19` exploration, aligning it with the Tivano family glaze: the full 1024 px render feeds the 1024, 512, 256, and 128 px slots and a separately tuned small render feeds the 64, 32, and 16 px slots, while the runtime Dock icon selector, the bundled Field icon, the menu bar glyph, and the iOS icon are unchanged ([ADR-0023](docs/decisions/0023-azure-twin-default-icon.md)).
+#### Refinements
 
-### Removed
+- Replaced amber Stale warnings with calm relative sync times across the macOS sidebar, sync settings, and iPhone coverage list. Older synced Macs stay visible without raising alarms, and minor partial-sync gaps explain themselves on click.
+- Updated the default app icon to a new azure glaze tuned separately for small and large sizes, while keeping the runtime App Icon switcher and menu bar glyph intact.
+- Retired the Cosmos theme; existing Cosmos preferences switch automatically to Liquid Glass and restore your saved Light or Dark appearance.
 
-- Retired and removed the Cosmos (`cosmos` / 宇宙) black-hole theme, its Metal ray marcher, `CosmosAppIcon.icns`, menu bar glyph, share card presentation, and dark-only appearance exception; stored Cosmos theme and App Icon preferences automatically fall back and normalize to Liquid Glass with the user's saved appearance preference restored ([ADR-0024](docs/decisions/0024-retire-cosmos-theme.md)).
+#### Bug fixes
 
-### Fixed
+- Manual update checks now bypass stale caches and wait briefly when a newly published release's checksum is still pending instead of reporting up to date too early.
 
-- Manual update checks now use `.reloadIgnoringLocalAndRemoteCacheData` with standard `Cache-Control: no-cache` and `Pragma: no-cache` headers to bypass remote and proxy caches, skip invalid matching GitHub Release `.dmg` assets rather than stopping before a valid asset in the same release, and perform one short retry when a newly published release's SHA-256 digest is still pending—treating still-pending digests as inconclusive without advancing `lastCheckedAt` or falsely reporting up to date, while strictly requiring a valid 64-hex SHA-256 before accepting any update.
+### 简体中文
+
+#### 新功能
+
+- 在「设置 › 关于」中新增稳定版、预览版与测试版更新通道，可在原地体验早期版本而不影响本地数据与同步配置。切回更稳定通道时不会自动降级，将等待更新的对应版本发布后再升级。
+
+#### 优化改进
+
+- 将 macOS 侧栏、同步设置与 iPhone 覆盖列表中的琥珀色“过期”警告改为克制的相对同步时间。较久未同步的 Mac 仍会平和展示，轻度不完整同步会在点击后说明原因。
+- 默认应用图标焕新为晴空釉色，并针对小尺寸与大尺寸分别调校；应用内图标切换与菜单栏图标保持不变。
+- 正式下线宇宙主题；此前选择宇宙主题的配置会自动切换至液态玻璃，并恢复原本保存的浅色或深色外观设置。
+
+#### 问题修复
+
+- 手动检查更新现会绕过过期缓存，并在新版本校验信息尚未就绪时短暂重试，避免过早提示已是最新。
 
 ## [0.5.0] - 2026-12-02
 

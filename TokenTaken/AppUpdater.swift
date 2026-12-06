@@ -30,6 +30,7 @@ final class AppUpdater {
 
     private enum Keys {
         static let justUpdated = "appUpdater.justUpdated"
+        static let installedReleaseNotes = "appUpdater.installedReleaseNotes"
         static let pendingVersion = "appUpdater.pendingVersion"
         static let pendingBuild = "appUpdater.pendingBuild"
         static let pendingNotes = "appUpdater.pendingNotes"
@@ -45,6 +46,7 @@ final class AppUpdater {
     private(set) var phase: Phase = .idle
     var canInstallSilently: @MainActor () -> Bool = { false }
     private(set) var justUpdated: UpdateNotice?
+    private(set) var installedReleaseNotes: UpdateNotice?
 
     @ObservationIgnored private var activeChannel: UpdateChannel = UpdateChannel.resolved(
         from: UserDefaults.standard.string(forKey: UpdateChannel.defaultsKey)
@@ -62,9 +64,33 @@ final class AppUpdater {
     }
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Keys.justUpdated),
+        let defaults = UserDefaults.standard
+        let installedVersion = UpdateChecker.bundleAppVersion(.main)
+
+        if let data = defaults.data(forKey: Keys.justUpdated),
            let notice = try? JSONDecoder().decode(UpdateNotice.self, from: data) {
-            justUpdated = notice
+            if installedVersion == nil
+                || ReleaseNotesDigest.matchesInstalledVersion(notice.version, installed: installedVersion) {
+                justUpdated = notice
+            } else {
+                defaults.removeObject(forKey: Keys.justUpdated)
+            }
+        }
+
+        if let data = defaults.data(forKey: Keys.installedReleaseNotes),
+           let stored = try? JSONDecoder().decode(UpdateNotice.self, from: data) {
+            if installedVersion == nil
+                || ReleaseNotesDigest.matchesInstalledVersion(stored.version, installed: installedVersion) {
+                installedReleaseNotes = stored
+            } else {
+                defaults.removeObject(forKey: Keys.installedReleaseNotes)
+            }
+        } else if let notice = justUpdated,
+                  !notice.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            installedReleaseNotes = notice
+            if let data = try? JSONEncoder().encode(notice) {
+                defaults.set(data, forKey: Keys.installedReleaseNotes)
+            }
         }
         powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification,
@@ -263,6 +289,10 @@ final class AppUpdater {
             justUpdated = notice
             if let data = try? JSONEncoder().encode(notice) {
                 defaults.set(data, forKey: Keys.justUpdated)
+                if !pendingNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    installedReleaseNotes = notice
+                    defaults.set(data, forKey: Keys.installedReleaseNotes)
+                }
             }
         }
 

@@ -465,6 +465,22 @@
         }
       }
     },
+    "%lld fixes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld fixes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 项修复"
+          }
+        }
+      }
+    },
     "%lld harnesses pending refresh" : {
       "localizations" : {
         "en" : {
@@ -569,6 +585,38 @@
         }
       }
     },
+    "%lld new features" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld new features"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 项新功能"
+          }
+        }
+      }
+    },
+    "%lld refinements" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld refinements"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 项优化"
+          }
+        }
+      }
+    },
     "%lld tools" : {
       "localizations" : {
         "en" : {
@@ -661,6 +709,22 @@
         }
       }
     },
+    "1 fix" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 fix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 项修复"
+          }
+        }
+      }
+    },
     "1 harness pending refresh" : {
       "localizations" : {
         "en" : {
@@ -705,6 +769,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 个工具不可用"
+          }
+        }
+      }
+    },
+    "1 new feature" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 new feature"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 项新功能"
+          }
+        }
+      }
+    },
+    "1 refinement" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 refinement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 项优化"
           }
         }
       }
@@ -989,6 +1085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部模型"
+          }
+        }
+      }
+    },
+    "All release notes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All release notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部更新日志"
           }
         }
       }
@@ -1303,6 +1415,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "荞麦"
+          }
+        }
+      }
+    },
+    "Bug fixes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bug fixes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "问题修复"
           }
         }
       }
@@ -3522,6 +3650,22 @@
         }
       }
     },
+    "New features" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New features"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新功能"
+          }
+        }
+      }
+    },
     "New input" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4678,6 +4822,22 @@
         }
       }
     },
+    "Refinements" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refinements"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优化改进"
+          }
+        }
+      }
+    },
     "Refresh Now" : {
       "localizations" : {
         "en" : {
@@ -4786,6 +4946,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消固定透镜（Esc）"
+          }
+        }
+      }
+    },
+    "Release notes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新日志"
           }
         }
       }
@@ -6928,6 +7104,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的名字"
+          }
+        }
+      }
+    },
+    "about.whatsNew.view" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看"
           }
         }
       }

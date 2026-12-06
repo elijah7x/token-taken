@@ -251,8 +251,7 @@ struct MenuBarContent: View {
             Spacer(minLength: 4)
 
             Button("What's New") {
-                router.settingsSection = .about
-                router.openSettings(using: openWindow)
+                router.openWhatsNew(using: openWindow)
                 dismiss()
             }
             .buttonStyle(.plain)

@@ -1,18 +1,103 @@
 import SwiftUI
 
-/// Two selectable schematic thumbnail cards for Liquid Glass's View setting (`Confluence` vs `Lens`).
+enum SettingsVisualTileMetrics {
+    static let width: CGFloat = 76
+    static let height: CGFloat = 48
+    static let cornerRadius: CGFloat = 6
+    static let ringInset: CGFloat = 3
+    static let ringWidth: CGFloat = 2
+    static let spacing: CGFloat = 12
+    static let captionSpacing: CGFloat = 6
+}
+
+/// Reusable flat visual picker tile used for Settings choices (View thumbnails, App icon, etc.).
+struct SettingsVisualTile<Content: View>: View {
+    let title: LocalizedStringKey
+    let isSelected: Bool
+    let isHovered: Bool
+    let action: () -> Void
+    let content: Content
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    init(
+        title: LocalizedStringKey,
+        isSelected: Bool,
+        isHovered: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.isSelected = isSelected
+        self.isHovered = isHovered
+        self.action = action
+        self.content = content()
+    }
+
+    var body: some View {
+        let stageShape = RoundedRectangle(
+            cornerRadius: SettingsVisualTileMetrics.cornerRadius,
+            style: .continuous
+        )
+        let ringShape = RoundedRectangle(
+            cornerRadius: SettingsVisualTileMetrics.cornerRadius + SettingsVisualTileMetrics.ringInset,
+            style: .continuous
+        )
+
+        Button(action: action) {
+            VStack(spacing: SettingsVisualTileMetrics.captionSpacing) {
+                ZStack {
+                    content
+                }
+                .foregroundStyle(isSelected ? Palette.roleAccent : Palette.ink2)
+                .frame(
+                    width: SettingsVisualTileMetrics.width,
+                    height: SettingsVisualTileMetrics.height
+                )
+                .background {
+                    stageShape.fill(Palette.settingsTileFill(highlighted: isHovered || isSelected))
+                }
+                .overlay {
+                    if contrast == .increased && !isSelected {
+                        stageShape.strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
+                }
+                .clipShape(stageShape)
+                .padding(SettingsVisualTileMetrics.ringInset)
+                .overlay {
+                    ringShape.strokeBorder(
+                        isSelected ? Palette.roleAccent : .clear,
+                        lineWidth: SettingsVisualTileMetrics.ringWidth
+                    )
+                }
+
+                Text(title)
+                    .font(ThemeFont.make(13, weight: .regular))
+                    .foregroundStyle(isSelected ? Palette.ink1 : Palette.ink2)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: SettingsVisualTileMetrics.width)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Two selectable monochrome schematic thumbnail tiles for Liquid Glass's View setting (`Confluence` vs `Lens`).
 struct LiquidViewPicker: View {
     @Binding var selection: LiquidView
 
     @FocusState private var focusedOption: LiquidView?
     @State private var hoveredOption: LiquidView?
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: SettingsVisualTileMetrics.spacing) {
             ForEach(LiquidView.allCases) { option in
-                optionButton(option)
+                optionTile(option)
             }
         }
         .padding(.vertical, 4)
@@ -20,48 +105,23 @@ struct LiquidViewPicker: View {
         .accessibilityLabel(Text("View"))
     }
 
-    private func optionButton(_ option: LiquidView) -> some View {
+    private func optionTile(_ option: LiquidView) -> some View {
         let isSelected = selection == option
         let isHovered = hoveredOption == option
-        let cardShape = RoundedRectangle(cornerRadius: Radius.inner, style: .continuous)
 
-        return Button {
-            selection = option
-        } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    cardShape
-                        .fill(Palette.cardSurface)
-
-                    switch option {
-                    case .confluence:
-                        ConfluenceThumbnailCanvas(isDark: scheme == .dark)
-                    case .lens:
-                        LensThumbnailCanvas(
-                            isDark: scheme == .dark,
-                            reduceTransparency: reduceTransparency
-                        )
-                    }
-                }
-                .frame(width: 120, height: 76)
-                .clipShape(cardShape)
-                .overlay {
-                    cardShape.strokeBorder(
-                        isSelected
-                            ? Palette.roleAccent
-                            : (isHovered ? Palette.ink3.opacity(0.45) : Palette.hairline),
-                        lineWidth: isSelected ? 2 : 1
-                    )
-                }
-
-                Text(option.title)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Palette.ink1 : Palette.ink2)
-                    .lineLimit(1)
+        return SettingsVisualTile(
+            title: option.title,
+            isSelected: isSelected,
+            isHovered: isHovered,
+            action: { selection = option }
+        ) {
+            switch option {
+            case .confluence:
+                ConfluenceThumbnailCanvas()
+            case .lens:
+                LensThumbnailCanvas()
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .onHover { hovering in
             if hovering {
                 hoveredOption = option
@@ -80,89 +140,86 @@ struct LiquidViewPicker: View {
             focusedOption = .lens
             return .handled
         }
-        .accessibilityLabel(Text(option.title))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-/// Schematic Confluence preview: three colored ribbons converging into a rounded glass reservoir.
+/// Flat monochrome Confluence schematic: three converging Bezier ribbons flowing into a stratified vessel.
 private struct ConfluenceThumbnailCanvas: View {
-    let isDark: Bool
-
     var body: some View {
         Canvas { context, size in
-            let c1 = Palette.color(forSource: "claude")
-            let c2 = Palette.color(forSource: "codex")
-            let c3 = Palette.color(forSource: "zcode")
-
             let vesselRect = CGRect(
-                x: size.width * 0.54,
-                y: 13,
-                width: 42,
-                height: size.height - 26
+                x: size.width - 26,
+                y: 2.5,
+                width: 24,
+                height: size.height - 5
             )
-            let targetX = vesselRect.minX + 3
+            let targetX = vesselRect.minX + 0.5
 
-            // Three Bezier streams entering from the left into the reservoir wall.
-            let specs: [(y0: CGFloat, h0: CGFloat, y1: CGFloat, h1: CGFloat, color: Color)] = [
-                (15, 11, vesselRect.minY + 13, 9, c1),
-                (33, 9, vesselRect.minY + 23.5, 8, c2),
-                (49, 7, vesselRect.minY + 33, 6.5, c3),
+            // Three smooth cubic-Bezier ribbons entering from the left into the vessel wall.
+            let ribbons: [(y0: CGFloat, h0: CGFloat, y1: CGFloat, h1: CGFloat, opacity: Double)] = [
+                (5.5, 5.5, 11.6, 4.2, 0.88),
+                (14.5, 4.8, 16.8, 3.8, 0.60),
+                (22.8, 4.2, 21.6, 3.6, 0.36),
             ]
 
-            for spec in specs {
+            for ribbon in ribbons {
                 let path = ribbonPath(
-                    x0: 12,
-                    top0: spec.y0,
-                    bottom0: spec.y0 + spec.h0,
+                    x0: 2,
+                    top0: ribbon.y0,
+                    bottom0: ribbon.y0 + ribbon.h0,
                     x1: targetX,
-                    top1: spec.y1,
-                    bottom1: spec.y1 + spec.h1
+                    top1: ribbon.y1,
+                    bottom1: ribbon.y1 + ribbon.h1
                 )
-                context.fill(path, with: .color(spec.color.opacity(isDark ? 0.82 : 0.85)))
+                context.opacity = ribbon.opacity
+                context.fill(path, with: .foreground)
             }
 
-            // Rounded reservoir body + stratified liquid + meniscus + rim.
-            let vesselShape = Path(roundedRect: vesselRect, cornerRadius: 10, style: .continuous)
-            context.fill(
-                vesselShape,
-                with: .color(isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.70))
-            )
+            // Rounded rectangular vessel with stratified horizontal bands and a subtle meniscus.
+            let vesselShape = Path(roundedRect: vesselRect, cornerRadius: 5.5, style: .continuous)
+            let innerRect = vesselRect.insetBy(dx: 1.5, dy: 1.5)
+            let innerClip = Path(roundedRect: innerRect, cornerRadius: 4.0, style: .continuous)
 
-            let innerRect = vesselRect.insetBy(dx: 2.5, dy: 2.5)
-            let innerClip = Path(roundedRect: innerRect, cornerRadius: 7.5, style: .continuous)
+            context.opacity = 1
             context.drawLayer { layer in
                 layer.clip(to: innerClip)
 
-                let waterTop = innerRect.minY + innerRect.height * 0.24
+                let waterTop = innerRect.minY + innerRect.height * 0.27
                 let waterH = innerRect.maxY - waterTop
-                let band1 = CGRect(x: innerRect.minX, y: waterTop, width: innerRect.width, height: waterH * 0.34)
-                let band2 = CGRect(x: innerRect.minX, y: band1.maxY, width: innerRect.width, height: waterH * 0.34)
-                let band3 = CGRect(x: innerRect.minX, y: band2.maxY, width: innerRect.width, height: innerRect.maxY - band2.maxY)
+                let band1 = CGRect(x: innerRect.minX, y: waterTop, width: innerRect.width, height: waterH * 0.33)
+                let band2 = CGRect(x: innerRect.minX, y: band1.maxY, width: innerRect.width, height: waterH * 0.33)
+                let band3 = CGRect(
+                    x: innerRect.minX,
+                    y: band2.maxY,
+                    width: innerRect.width,
+                    height: innerRect.maxY - band2.maxY
+                )
 
-                layer.fill(Path(band1), with: .color(c3.opacity(isDark ? 0.72 : 0.76)))
-                layer.fill(Path(band2), with: .color(c2.opacity(isDark ? 0.78 : 0.82)))
-                layer.fill(Path(band3), with: .color(c1.opacity(isDark ? 0.84 : 0.88)))
+                layer.opacity = 0.24
+                layer.fill(Path(band1), with: .foreground)
+                layer.opacity = 0.44
+                layer.fill(Path(band2), with: .foreground)
+                layer.opacity = 0.68
+                layer.fill(Path(band3), with: .foreground)
 
                 var meniscus = Path()
                 meniscus.move(to: CGPoint(x: innerRect.minX, y: waterTop))
                 meniscus.addQuadCurve(
                     to: CGPoint(x: innerRect.maxX, y: waterTop),
-                    control: CGPoint(x: innerRect.midX, y: waterTop + 2.5)
+                    control: CGPoint(x: innerRect.midX, y: waterTop + 1.8)
                 )
+                layer.opacity = 0.90
                 layer.stroke(
                     meniscus,
-                    with: .color(.white.opacity(isDark ? 0.55 : 0.90)),
-                    lineWidth: 1.3
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: 1.0, lineCap: .round)
                 )
             }
 
-            context.stroke(
-                vesselShape,
-                with: .color(isDark ? Color.white.opacity(0.28) : Color(hex: "#0F172A").opacity(0.16)),
-                lineWidth: 1.1
-            )
+            context.opacity = 0.85
+            context.stroke(vesselShape, with: .foreground, lineWidth: 1.2)
         }
+        .frame(width: 60, height: 34)
         .accessibilityHidden(true)
     }
 
@@ -174,7 +231,7 @@ private struct ConfluenceThumbnailCanvas: View {
         top1: CGFloat,
         bottom1: CGFloat
     ) -> Path {
-        let midX = (x0 + x1) * 0.52
+        let midX = x0 + (x1 - x0) * 0.52
         var path = Path()
         path.move(to: CGPoint(x: x0, y: top0))
         path.addCurve(
@@ -193,176 +250,137 @@ private struct ConfluenceThumbnailCanvas: View {
     }
 }
 
-/// Schematic Lens preview: a row of mini stacked bars with a glass capsule magnifying the central bars.
+/// Flat monochrome Lens schematic: 7 vertical bars with a central capsule magnifying the center bar.
 private struct LensThumbnailCanvas: View {
-    let isDark: Bool
-    let reduceTransparency: Bool
-
-    private static let heights: [[CGFloat]] = [
-        [7, 5, 3],
-        [10, 7, 4],
-        [6, 5, 2],
-        [13, 8, 5],
-        [18, 11, 7],
-        [15, 9, 5],
-        [9, 6, 3],
-        [12, 7, 4],
-        [8, 4, 2],
-    ]
+    private static let barHeights: [CGFloat] = [9, 14, 11, 18, 15, 10, 12]
 
     var body: some View {
         Canvas { context, size in
-            let c1 = Palette.color(forSource: "claude")
-            let c2 = Palette.color(forSource: "codex")
-            let c3 = Palette.color(forSource: "zcode")
-            let colors = [c1, c2, c3]
-
-            let leftPad: CGFloat = 12
-            let rightPad: CGFloat = 12
-            let baselineY = size.height - 13
+            let leftPad: CGFloat = 4
+            let rightPad: CGFloat = 4
+            let baselineY = size.height - 4
             let plotW = size.width - leftPad - rightPad
-            let count = Self.heights.count
+            let count = Self.barHeights.count
             let slotW = plotW / CGFloat(count)
-            let barW: CGFloat = 6
+            let barW: CGFloat = 4
 
-            // Subtle baseline rule.
+            // 0.75pt horizontal baseline.
             var baseline = Path()
-            baseline.move(to: CGPoint(x: leftPad, y: baselineY + 0.5))
-            baseline.addLine(to: CGPoint(x: size.width - rightPad, y: baselineY + 0.5))
-            context.stroke(
-                baseline,
-                with: .color(isDark ? Color.white.opacity(0.10) : Color(hex: "#0F172A").opacity(0.09)),
-                lineWidth: 1
+            baseline.move(to: CGPoint(x: leftPad, y: baselineY))
+            baseline.addLine(to: CGPoint(x: size.width - rightPad, y: baselineY))
+            context.opacity = 0.35
+            context.stroke(baseline, with: .foreground, lineWidth: 0.75)
+
+            let centerIndex = 3
+            let lensCx = leftPad + (CGFloat(centerIndex) + 0.5) * slotW
+            let lensRect = CGRect(
+                x: lensCx - 9,
+                y: (size.height - 30) * 0.5,
+                width: 18,
+                height: 30
             )
+            let lensShape = Path(roundedRect: lensRect, cornerRadius: 9, style: .continuous)
 
-            let lensCenterIndex = 4
-            let lensCx = leftPad + (CGFloat(lensCenterIndex) + 0.5) * slotW
-            let lensRect = CGRect(x: lensCx - 15, y: 10, width: 30, height: baselineY - 6)
-            let lensShape = Path(roundedRect: lensRect, cornerRadius: 15, style: .continuous)
-
-            // Pass 1: Low-opacity base bars outside the lens.
-            context.drawLayer { baseLayer in
+            // Outer bars clipped outside the central lens capsule.
+            context.opacity = 1
+            context.drawLayer { outerLayer in
                 var inverseClip = Path(CGRect(origin: .zero, size: size))
                 inverseClip.addPath(lensShape)
-                baseLayer.clip(to: inverseClip, style: FillStyle(eoFill: true))
+                outerLayer.clip(to: inverseClip, style: FillStyle(eoFill: true))
+                outerLayer.opacity = 0.32
 
-                let dimAlpha = isDark ? 0.30 : 0.36
-                for (index, segs) in Self.heights.enumerated() {
+                for (index, height) in Self.barHeights.enumerated() {
                     let cx = leftPad + (CGFloat(index) + 0.5) * slotW
-                    drawStackedBar(
-                        in: &baseLayer,
+                    let barPath = roundedTopBarPath(
                         centerX: cx,
                         bottomY: baselineY,
-                        barWidth: barW,
-                        segments: segs,
-                        scale: 1.0,
-                        colors: colors,
-                        alpha: dimAlpha
+                        width: barW,
+                        height: height,
+                        topRadius: 1.6
                     )
+                    outerLayer.fill(barPath, with: .foreground)
                 }
             }
 
-            // Pass 2: Glass capsule + magnified vivid bars inside.
-            if !reduceTransparency {
-                context.drawLayer { shadowLayer in
-                    shadowLayer.addFilter(.shadow(
-                        color: .black.opacity(isDark ? 0.42 : 0.14),
-                        radius: 5,
-                        x: 0,
-                        y: 2
-                    ))
-                    shadowLayer.fill(
-                        lensShape,
-                        with: .color(isDark ? Color(hex: "#1C2638").opacity(0.88) : Color.white.opacity(0.88))
-                    )
-                }
-            } else {
-                context.fill(lensShape, with: .color(Palette.cardSurface))
-            }
+            // Flat monochrome central lens capsule fill.
+            context.opacity = 0.08
+            context.fill(lensShape, with: .foreground)
 
+            // Magnified center bar (two stacked segments with 1pt gap) and partial neighbors inside the lens.
+            context.opacity = 1
             context.drawLayer { magLayer in
                 magLayer.clip(to: lensShape)
 
-                if !reduceTransparency {
-                    magLayer.fill(
-                        Path(lensRect),
-                        with: .linearGradient(
-                            Gradient(colors: isDark
-                                ? [Color.white.opacity(0.12), Color.clear]
-                                : [Color.white.opacity(0.75), Color(hex: "#E8F1FF").opacity(0.35)]),
-                            startPoint: CGPoint(x: lensRect.midX, y: lensRect.minY),
-                            endPoint: CGPoint(x: lensRect.midX, y: lensRect.maxY)
-                        )
-                    )
-                }
-
-                for index in (lensCenterIndex - 1)...(lensCenterIndex + 1) {
-                    let segs = Self.heights[index]
-                    let isTarget = index == lensCenterIndex
-                    let slotCx = leftPad + (CGFloat(index) + 0.5) * slotW
-                    let cx = lensCx + (slotCx - lensCx) * 1.22
-                    drawStackedBar(
-                        in: &magLayer,
+                magLayer.opacity = 0.48
+                for neighborIndex in [centerIndex - 1, centerIndex + 1] {
+                    let slotCx = leftPad + (CGFloat(neighborIndex) + 0.5) * slotW
+                    let cx = lensCx + (slotCx - lensCx) * 1.14
+                    let neighborPath = roundedTopBarPath(
                         centerX: cx,
                         bottomY: baselineY,
-                        barWidth: isTarget ? barW * 1.32 : barW * 1.06,
-                        segments: segs,
-                        scale: isTarget ? 1.32 : 1.10,
-                        colors: colors,
-                        alpha: isTarget ? 0.96 : 0.48
+                        width: 4.4,
+                        height: Self.barHeights[neighborIndex] * 1.15,
+                        topRadius: 1.8
                     )
+                    magLayer.fill(neighborPath, with: .foreground)
                 }
+
+                magLayer.opacity = 0.95
+                let magBarW: CGFloat = 5.2
+                let bottomSegH: CGFloat = 13
+                let gap: CGFloat = 1
+                let topSegH: CGFloat = 8
+                let x = lensCx - magBarW * 0.5
+
+                let bottomRect = CGRect(
+                    x: x,
+                    y: baselineY - bottomSegH,
+                    width: magBarW,
+                    height: bottomSegH
+                )
+                magLayer.fill(Path(bottomRect), with: .foreground)
+
+                let topPath = roundedTopBarPath(
+                    centerX: lensCx,
+                    bottomY: baselineY - bottomSegH - gap,
+                    width: magBarW,
+                    height: topSegH,
+                    topRadius: 2.0
+                )
+                magLayer.fill(topPath, with: .foreground)
             }
 
-            if reduceTransparency {
-                context.stroke(lensShape, with: .color(Palette.roleAccent), lineWidth: 1.8)
-            } else {
-                context.stroke(
-                    lensShape,
-                    with: .color(isDark ? Color.white.opacity(0.42) : Color.white.opacity(0.95)),
-                    lineWidth: 1.2
-                )
-                context.stroke(
-                    lensShape,
-                    with: .color(Palette.roleAccent.opacity(isDark ? 0.45 : 0.28)),
-                    lineWidth: 0.8
-                )
-            }
+            // Central lens capsule outline.
+            context.opacity = 0.95
+            context.stroke(lensShape, with: .foreground, lineWidth: 1.25)
         }
+        .frame(width: 60, height: 34)
         .accessibilityHidden(true)
     }
 
-    private func drawStackedBar(
-        in context: inout GraphicsContext,
+    private func roundedTopBarPath(
         centerX: CGFloat,
         bottomY: CGFloat,
-        barWidth: CGFloat,
-        segments: [CGFloat],
-        scale: CGFloat,
-        colors: [Color],
-        alpha: Double
-    ) {
-        var currentY = bottomY
-        let x = centerX - barWidth * 0.5
-        for (idx, rawH) in segments.enumerated() {
-            let h = max(1.2, rawH * scale)
-            let nextY = currentY - h
-            let isTop = idx == segments.count - 1
-            let rect = CGRect(x: x, y: nextY, width: barWidth, height: max(0.8, h - 0.5))
-            let path = isTop
-                ? Path(
-                    roundedRect: rect,
-                    cornerRadii: RectangleCornerRadii(
-                        topLeading: min(2.5, barWidth * 0.45),
-                        bottomLeading: 0,
-                        bottomTrailing: 0,
-                        topTrailing: min(2.5, barWidth * 0.45)
-                    ),
-                    style: .continuous
-                )
-                : Path(rect)
-            context.fill(path, with: .color(colors[idx % colors.count].opacity(alpha)))
-            currentY = nextY
-        }
+        width: CGFloat,
+        height: CGFloat,
+        topRadius: CGFloat
+    ) -> Path {
+        let rect = CGRect(
+            x: centerX - width * 0.5,
+            y: bottomY - height,
+            width: width,
+            height: height
+        )
+        let r = min(topRadius, width * 0.5, height)
+        return Path(
+            roundedRect: rect,
+            cornerRadii: RectangleCornerRadii(
+                topLeading: r,
+                bottomLeading: 0,
+                bottomTrailing: 0,
+                topTrailing: r
+            ),
+            style: .continuous
+        )
     }
 }

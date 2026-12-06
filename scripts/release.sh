@@ -298,8 +298,22 @@ feed_args=(
     --base-url "$update_base_url"
     --output "$feed"
 )
+extracted_notes=""
 if [[ -n "${TOKEN_TAKEN_RELEASE_NOTES:-}" ]]; then
     feed_args+=(--notes-file "$TOKEN_TAKEN_RELEASE_NOTES")
+else
+    candidate_notes="$release_dir/release-notes-$release_version.md"
+    if python3 "$root/scripts/build-changelog.py" --section "$release_version" >"$candidate_notes" 2>/dev/null; then
+        if [[ -s "$candidate_notes" ]]; then
+            extracted_notes="$candidate_notes"
+            feed_args+=(--notes-file "$extracted_notes")
+        else
+            rm -f "$candidate_notes"
+        fi
+    else
+        rm -f "$candidate_notes"
+        echo "Note: no CHANGELOG.md section found for $release_version; continuing without extracted release notes." >&2
+    fi
 fi
 
 if [[ $wait_for_notarization -eq 1 ]]; then
@@ -334,6 +348,10 @@ else
         echo "Recommended GitHub prerelease tag: v$release_version"
         echo "Reminder: after stapling, publish this release on GitHub Releases with --prerelease."
     fi
+fi
+
+if [[ -n "$extracted_notes" ]]; then
+    echo "Release notes: $extracted_notes"
 fi
 
 echo "Release artifact: $dmg"
