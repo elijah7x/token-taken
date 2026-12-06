@@ -2520,9 +2520,9 @@ private struct AboutSettingsTab: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            // Card A: Standalone post-update banner when no newer update is pending.
-            if availableUpdate == nil, let notice = matchingJustUpdatedNotice, hasCurrentNotes {
-                justUpdatedBannerCard(notice: notice, digest: currentDigest)
+            // Card A: Standalone dismissible post-update banner independent of notes or newer updates.
+            if let notice = matchingJustUpdatedNotice {
+                justUpdatedBannerCard(notice: notice, digest: currentDigest, hasNotes: hasCurrentNotes)
             }
 
             // Card B: Standalone release notes card for an incoming available update.
@@ -2619,8 +2619,12 @@ private struct AboutSettingsTab: View {
         router.expandWhatsNewOnAppear = false
     }
 
-    private func justUpdatedBannerCard(notice: UpdateNotice, digest: ReleaseNotesDigest) -> some View {
-        let summary = categorySummary(for: digest, locale: activeLocale)
+    private func justUpdatedBannerCard(
+        notice: UpdateNotice,
+        digest: ReleaseNotesDigest,
+        hasNotes: Bool
+    ) -> some View {
+        let summary = hasNotes ? categorySummary(for: digest, locale: activeLocale) : nil
         return SettingsRowsGroup {
             HStack(spacing: 12) {
                 ZStack {
@@ -2649,15 +2653,17 @@ private struct AboutSettingsTab: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 6) {
-                    SettingsSecondaryButton("about.whatsNew.view") {
-                        let expand = {
-                            appUpdater.dismissJustUpdated()
-                            isWhatsNewExpanded = true
-                        }
-                        if reduceMotion {
-                            expand()
-                        } else {
-                            withAnimation(.easeInOut(duration: 0.18), expand)
+                    if hasNotes {
+                        SettingsSecondaryButton("about.whatsNew.view") {
+                            let expand = {
+                                appUpdater.dismissJustUpdated()
+                                isWhatsNewExpanded = true
+                            }
+                            if reduceMotion {
+                                expand()
+                            } else {
+                                withAnimation(.easeInOut(duration: 0.18), expand)
+                            }
                         }
                     }
 
@@ -2708,7 +2714,7 @@ private struct AboutSettingsTab: View {
             .frame(minHeight: SettingsMetrics.rowMinHeight)
 
             Group {
-                if !digest.isEmpty {
+                if digest.isStructuredOnly {
                     ReleaseNotesDigestView(digest: digest)
                 } else {
                     fallbackReleaseNotes(notes)
@@ -2774,7 +2780,7 @@ private struct AboutSettingsTab: View {
 
             if isWhatsNewExpanded {
                 VStack(alignment: .leading, spacing: 14) {
-                    if !digest.isEmpty {
+                    if digest.isStructuredOnly {
                         ReleaseNotesDigestView(digest: digest)
                     } else {
                         fallbackReleaseNotes(notes)
@@ -2804,6 +2810,7 @@ private struct AboutSettingsTab: View {
     }
 
     private func categorySummary(for digest: ReleaseNotesDigest, locale: Locale) -> String? {
+        guard digest.isStructuredOnly else { return nil }
         var parts: [String] = []
         let newFeatures = digest.count(for: .newFeatures)
         if newFeatures > 0 {
@@ -3047,28 +3054,36 @@ private struct AboutSettingsTab: View {
            lines[heading].trimmingCharacters(in: .whitespaces).hasPrefix("## Token Taken ") {
             lines.remove(at: heading)
         }
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeFirst()
+        }
 
         return VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 let text = line.trimmingCharacters(in: .whitespaces)
-                if text.hasPrefix("### ") {
+                if text.hasPrefix("#### ") {
+                    inlineReleaseText(String(text.dropFirst(5)))
+                        .font(SettingsType.releaseHeading)
+                        .foregroundStyle(Palette.ink1)
+                        .padding(.top, index == 0 ? 0 : 6)
+                } else if text.hasPrefix("### ") {
                     inlineReleaseText(String(text.dropFirst(4)))
                         .font(SettingsType.releaseHeading)
                         .foregroundStyle(Palette.ink1)
-                        .padding(.top, 6)
+                        .padding(.top, index == 0 ? 0 : 6)
                 } else if text.hasPrefix("## ") {
                     inlineReleaseText(String(text.dropFirst(3)))
                         .font(SettingsType.releaseHeading)
                         .foregroundStyle(Palette.ink1)
-                        .padding(.top, 6)
-                } else if text.hasPrefix("- ") {
+                        .padding(.top, index == 0 ? 0 : 6)
+                } else if let bullet = fallbackBulletText(from: text) {
                     HStack(alignment: .top, spacing: 8) {
                         Circle()
                             .fill(Palette.ink3)
                             .frame(width: 4, height: 4)
                             .padding(.top, 7.5)
                             .accessibilityHidden(true)
-                        inlineReleaseText(String(text.dropFirst(2)))
+                        inlineReleaseText(bullet)
                             .lineSpacing(3.5)
                     }
                 } else if text.isEmpty {
@@ -3084,6 +3099,15 @@ private struct AboutSettingsTab: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func fallbackBulletText(from text: String) -> String? {
+        for prefix in ["- ", "* ", "• ", "– ", "— "] {
+            if text.hasPrefix(prefix) {
+                return String(text.dropFirst(prefix.count))
+            }
+        }
+        return nil
     }
 
     private func inlineReleaseText(_ source: String) -> Text {

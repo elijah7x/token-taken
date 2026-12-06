@@ -41,13 +41,21 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
     }
 
     public let sections: [Section]
+    public let hasUnparsedContent: Bool
 
-    public init(sections: [Section]) {
+    public init(sections: [Section], hasUnparsedContent: Bool = false) {
         self.sections = sections
+        self.hasUnparsedContent = hasUnparsedContent
     }
 
     public var isEmpty: Bool {
         totalBulletCount == 0
+    }
+
+    /// True when the notes parsed into at least one recognized category without dropping
+    /// unrecognized sections or prose outside excluded metadata sections (such as Thanks).
+    public var isStructuredOnly: Bool {
+        !isEmpty && !hasUnparsedContent
     }
 
     public var totalBulletCount: Int {
@@ -112,15 +120,22 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
         var buckets: [ReleaseNoteCategory: [String]] = [:]
         var seenByCategory: [ReleaseNoteCategory: Set<String>] = [:]
         var currentCategory: ReleaseNoteCategory?
+        var inExcludedSection = false
+        var hasUnparsedContent = false
 
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
+            if isHorizontalRule(trimmed) { continue }
 
             if let bulletRaw = extractBulletText(from: trimmed) {
-                guard let category = currentCategory else { continue }
+                if inExcludedSection { continue }
                 let cleaned = cleanBulletText(bulletRaw)
                 guard !cleaned.isEmpty else { continue }
+                guard let category = currentCategory else {
+                    hasUnparsedContent = true
+                    continue
+                }
 
                 let dedupKey = cleaned.lowercased()
                 if seenByCategory[category, default: []].insert(dedupKey).inserted {
@@ -131,11 +146,21 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
 
             switch classifyHeadingLine(trimmed) {
             case .category(let category):
+                inExcludedSection = false
                 currentCategory = category
+            case .excludedHeading:
+                inExcludedSection = true
+                currentCategory = nil
+            case .ignorableMetadataHeading:
+                inExcludedSection = false
+                currentCategory = nil
             case .otherHeading:
+                inExcludedSection = false
                 currentCategory = nil
             case .notAHeading:
-                break
+                if !inExcludedSection {
+                    hasUnparsedContent = true
+                }
             }
         }
 
@@ -143,7 +168,7 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
             guard let bullets = buckets[category], !bullets.isEmpty else { return nil }
             return Section(category: category, bullets: bullets)
         }
-        return ReleaseNotesDigest(sections: orderedSections)
+        return ReleaseNotesDigest(sections: orderedSections, hasUnparsedContent: hasUnparsedContent)
     }
 
     public static func parseChangelog(_ markdown: String) -> [ChangelogEntry] {
@@ -362,6 +387,8 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
 
     private enum HeadingClassification {
         case category(ReleaseNoteCategory)
+        case excludedHeading
+        case ignorableMetadataHeading
         case otherHeading
         case notAHeading
     }
@@ -396,6 +423,12 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
             if let category = categoryLookup[normalized] {
                 return .category(category)
             }
+            if isExcludedHeadingLabel(normalized) {
+                return .excludedHeading
+            }
+            if isIgnorableMetadataHeading(normalized) {
+                return .ignorableMetadataHeading
+            }
             return .otherHeading
         }
 
@@ -403,6 +436,9 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
             let normalized = normalizeHeadingLabel(boldInner)
             if let category = categoryLookup[normalized] {
                 return .category(category)
+            }
+            if isExcludedHeadingLabel(normalized) {
+                return .excludedHeading
             }
             return .otherHeading
         }
@@ -412,10 +448,16 @@ public struct ReleaseNotesDigest: Equatable, Hashable, Sendable {
             return .category(category)
         }
         if isExcludedHeadingLabel(normalizedBare) {
-            return .otherHeading
+            return .excludedHeading
         }
 
         return .notAHeading
+    }
+
+    private static func isIgnorableMetadataHeading(_ normalized: String) -> Bool {
+        normalized == "english"
+            || normalized == "简体中文"
+            || normalized.hasPrefix("token taken ")
     }
 
     private static func isExcludedHeadingLabel(_ normalized: String) -> Bool {

@@ -321,6 +321,45 @@ final class ReleaseNotesDigestTests: XCTestCase {
         XCTAssertEqual(digest.bullets(for: .refinements), ["Flattened settings trays"])
         XCTAssertEqual(digest.bullets(for: .bugFixes), ["Fixed crash on empty notes"])
         XCTAssertEqual(digest.totalBulletCount, 3)
+        XCTAssertTrue(digest.hasUnparsedContent)
+        XCTAssertFalse(digest.isStructuredOnly)
+    }
+
+    func testUnparsedContentDistinguishesThanksFromCustomSectionsAndProse() {
+        let structuredWithThanks = """
+        ## Token Taken 0.6.0
+
+        ### New features
+        - Update channels in Settings.
+
+        ### Thanks
+        - @alice
+        """
+        let cleanDigest = ReleaseNotesDigest.parse(structuredWithThanks)
+        XCTAssertFalse(cleanDigest.hasUnparsedContent)
+        XCTAssertTrue(cleanDigest.isStructuredOnly)
+
+        let mixedHighlights = """
+        ### Highlights
+        - Major settings refresh.
+
+        ### Bug fixes
+        - Fixed cache staleness on manual checks.
+        """
+        let mixedDigest = ReleaseNotesDigest.parse(mixedHighlights)
+        XCTAssertEqual(mixedDigest.bullets(for: .bugFixes), ["Fixed cache staleness on manual checks."])
+        XCTAssertTrue(mixedDigest.hasUnparsedContent)
+        XCTAssertFalse(mixedDigest.isStructuredOnly)
+
+        let proseAndFixes = """
+        Requires macOS 26 or later.
+
+        ### Bug fixes
+        - Fixed crash on launch.
+        """
+        let proseDigest = ReleaseNotesDigest.parse(proseAndFixes)
+        XCTAssertTrue(proseDigest.hasUnparsedContent)
+        XCTAssertFalse(proseDigest.isStructuredOnly)
     }
 
     func testParseChangelogSkipsUnreleasedEmptyBodiesAndSupportsPrereleases() throws {
