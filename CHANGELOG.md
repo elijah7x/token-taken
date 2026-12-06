@@ -8,6 +8,8 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
 ### English
 
 #### Refinements
@@ -15,6 +17,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 - Settings now uses a larger, 15pt reading scale with flat pale-gray trays, making labels, controls, and grouped rows easier to scan.
 - Liquid Glass View pickers now use flat monochrome thumbnails matched to the App Icon tile size for a calmer appearance.
 - Release notes in Settings › About now follow the app language in English or Simplified Chinese, separating incoming updates, dismissible post-update notices, and an expandable What's New section for the installed version.
+- Refreshes now finish faster: local collection and remote sync run concurrently, local numbers appear before remote reads complete, and iPhone report publishing no longer blocks refresh completion. Unchanged Antigravity conversation histories and S3 sync files are also reused across refreshes instead of being re-read.
 
 ### 简体中文
 
@@ -23,6 +26,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 - 设置界面采用更易读的 15pt 字号与扁平淡灰托盘，各项标签、控件与分组行层次更清晰。
 - 液态玻璃的「视图」选项改用扁平单色缩略图，并与应用图标选项尺寸统一，界面更克制。
 - 「设置 › 关于」中的更新日志现按应用语言显示中英文版本，并将新版本说明、可关闭的更新后提示以及当前版本的「更新内容」清晰分离。
+- 刷新速度进一步提升：本地采集与远程同步改为并行执行，本地数据会在远程读取完成前先行更新，同步至 iPhone 的报告发布也不再阻塞刷新完成。未变动的 Antigravity 对话记录与 S3 同步文件会在多次刷新间直接复用，避免重复读取。
 
 ## [0.6.0] - 2026-12-06
 
