@@ -863,10 +863,30 @@ final class UpdateFeedTests: XCTestCase {
         XCTAssertEqual(AppVersion.releaseChannel(for: stableLowBuild, isGitHubPrerelease: false), .stable)
         XCTAssertNil(AppVersion.releaseChannel(for: stableLowBuild, isGitHubPrerelease: true))
         XCTAssertEqual(AppVersion.releaseChannel(for: preview1LowBuild, isGitHubPrerelease: true), .preview)
-        XCTAssertEqual(AppVersion.releaseChannel(for: preview1LowBuild, isGitHubPrerelease: false), .preview)
+        XCTAssertNil(AppVersion.releaseChannel(for: preview1LowBuild, isGitHubPrerelease: false))
         XCTAssertEqual(AppVersion.releaseChannel(for: beta1HighBuild, isGitHubPrerelease: true), .beta)
+        XCTAssertNil(AppVersion.releaseChannel(for: beta1HighBuild, isGitHubPrerelease: false))
         XCTAssertNil(AppVersion.releaseChannel(for: rc, isGitHubPrerelease: true))
         XCTAssertNil(AppVersion.releaseChannel(for: rc, isGitHubPrerelease: false))
+    }
+
+    func testAppVersionReleaseChannelRequiresSymmetricGitHubPrereleaseFlag() throws {
+        let stable = try XCTUnwrap(AppVersion(version: "0.6.0", build: "40"))
+        let preview = try XCTUnwrap(AppVersion(version: "0.6.0-preview.1", build: "41"))
+        let beta = try XCTUnwrap(AppVersion(version: "0.6.0-beta.1", build: "42"))
+        let unsupported = try XCTUnwrap(AppVersion(version: "0.6.0-rc.1", build: "43"))
+
+        XCTAssertEqual(AppVersion.releaseChannel(for: stable, isGitHubPrerelease: false), .stable)
+        XCTAssertNil(AppVersion.releaseChannel(for: stable, isGitHubPrerelease: true))
+
+        XCTAssertEqual(AppVersion.releaseChannel(for: preview, isGitHubPrerelease: true), .preview)
+        XCTAssertNil(AppVersion.releaseChannel(for: preview, isGitHubPrerelease: false))
+
+        XCTAssertEqual(AppVersion.releaseChannel(for: beta, isGitHubPrerelease: true), .beta)
+        XCTAssertNil(AppVersion.releaseChannel(for: beta, isGitHubPrerelease: false))
+
+        XCTAssertNil(AppVersion.releaseChannel(for: unsupported, isGitHubPrerelease: false))
+        XCTAssertNil(AppVersion.releaseChannel(for: unsupported, isGitHubPrerelease: true))
     }
 
     func testAppVersionFromBundleInfo() {
@@ -1211,6 +1231,100 @@ final class UpdateFeedTests: XCTestCase {
         )
         XCTAssertTrue(mixedResult.hasPendingDigestCandidate(newerThan: current, channel: .stable))
         XCTAssertFalse(mixedResult.hasPendingDigestCandidate(newerThan: current, channel: .beta))
+    }
+
+    func testGitHubReleasesParserIgnoresSymmetricPrereleaseFlagConflicts() throws {
+        let current = try XCTUnwrap(AppVersion(version: "0.5.0", build: "39"))
+        let json = """
+        [
+          {
+            "body": "Valid stable release",
+            "published_at": "2026-12-03T00:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.6.0-40.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.6.0-40.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashA)"
+              }
+            ]
+          },
+          {
+            "body": "Conflict: stable asset on prerelease: true",
+            "published_at": "2026-12-05T01:00:00Z",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "TokenTaken-0.7.0-50.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.0-50.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.7.0-51.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.0-51.dmg",
+                "size": 10000000,
+                "digest": null
+              }
+            ]
+          },
+          {
+            "body": "Conflict: preview asset on prerelease: false",
+            "published_at": "2026-12-05T02:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.7.1-preview.1-52.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.1-preview.1-52.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.7.1-preview.2-53.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.1-preview.2-53.dmg",
+                "size": 10000000,
+                "digest": null
+              }
+            ]
+          },
+          {
+            "body": "Conflict: beta asset on prerelease: false",
+            "published_at": "2026-12-05T03:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "name": "TokenTaken-0.7.2-beta.1-54.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.2-beta.1-54.dmg",
+                "size": 10000000,
+                "digest": "sha256:\(validHashB)"
+              },
+              {
+                "name": "TokenTaken-0.7.2-beta.2-55.dmg",
+                "browser_download_url": "https://updates.example.com/TokenTaken-0.7.2-beta.2-55.dmg",
+                "size": 10000000,
+                "digest": null
+              }
+            ]
+          }
+        ]
+        """
+
+        for channel in UpdateChannel.allCases {
+            let parsed = try GitHubReleasesFeedParser.parse(
+                data: Data(json.utf8),
+                allowedDownloadHosts: allowedHosts,
+                channel: channel
+            )
+            XCTAssertEqual(parsed.feeds.map(\.version), ["0.6.0"])
+            XCTAssertEqual(parsed.feeds.map(\.channel), [.stable])
+            XCTAssertTrue(parsed.pendingDigestVersions.isEmpty)
+            XCTAssertFalse(parsed.hasPendingDigestCandidate(newerThan: current, channel: channel))
+        }
     }
 
     func testEvaluateCheckFailureAndFallbackCombinations() throws {

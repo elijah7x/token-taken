@@ -15,7 +15,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-DOTTED_NUMERIC_RE = re.compile(r"\A[0-9]+(?:\.[0-9]+)*\Z")
+SEMVER_CORE_RE = re.compile(
+    r"\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z"
+)
+POSITIVE_INT_RE = re.compile(r"\A[1-9][0-9]*\Z")
+MIN_SYSTEM_VERSION_RE = re.compile(
+    r"\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?\Z"
+)
 
 
 def parse_args(argv):
@@ -29,9 +35,13 @@ def parse_args(argv):
     parser.add_argument(
         "--version",
         required=True,
-        help="Stable dotted-numeric marketing version string (no prerelease suffix).",
+        help="Stable 3-part SemVer marketing version (X.Y.Z, no prerelease suffix).",
     )
-    parser.add_argument("--build", required=True, help="Build number string.")
+    parser.add_argument(
+        "--build",
+        required=True,
+        help="Positive integer build number (no leading zeros).",
+    )
     parser.add_argument(
         "--base-url",
         required=True,
@@ -84,24 +94,30 @@ def main(argv):
     version = args.version.strip()
     build = args.build.strip()
     minimum_system_version = args.minimum_system_version.strip()
-    if not DOTTED_NUMERIC_RE.fullmatch(version):
+    if not SEMVER_CORE_RE.fullmatch(version):
         print(
-            "error: --version must be dotted numeric with no prerelease suffix "
-            "(e.g. 1.2.3); updates.json serves Stable releases only while "
-            "Preview and Beta releases ship via GitHub Prereleases: %s" % version,
+            "error: --version must be strict 3-part SemVer X.Y.Z without leading "
+            "zeros or prerelease suffix (e.g. 1.2.3); updates.json serves Stable "
+            "releases only while Preview and Beta releases ship via GitHub "
+            "Prereleases: %s" % version,
             file=sys.stderr,
         )
         return 2
-    for flag, value in (
-        ("--build", build),
-        ("--minimum-system-version", minimum_system_version),
-    ):
-        if not DOTTED_NUMERIC_RE.fullmatch(value):
-            print(
-                "error: %s must be dotted numeric (e.g. 1.2.3): %s" % (flag, value),
-                file=sys.stderr,
-            )
-            return 2
+    if not POSITIVE_INT_RE.fullmatch(build):
+        print(
+            "error: --build must be a positive integer without leading zeros "
+            "(e.g. 41): %s" % build,
+            file=sys.stderr,
+        )
+        return 2
+    if not MIN_SYSTEM_VERSION_RE.fullmatch(minimum_system_version):
+        print(
+            "error: --minimum-system-version must be a 2-or-3-part version "
+            "without leading zeros (e.g. 26.0 or 26.0.1): %s"
+            % minimum_system_version,
+            file=sys.stderr,
+        )
+        return 2
 
     notes = ""
     if args.notes_file is not None:

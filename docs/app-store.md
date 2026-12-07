@@ -113,7 +113,7 @@ To configure signing locally before archiving for TestFlight / App Store Connect
 2. Choose one of the following local-only options (do not commit your Team ID):
    - **Xcode GUI:** Open `ios/TokenTakenMobile.xcodeproj`, select the **TokenTakenMobile** target -> **Signing & Capabilities**, and pick your Team.
    - **CLI build/archive:** Pass `DEVELOPMENT_TEAM=<YOUR_TEAM_ID>` to `xcodebuild`, or supply an untracked `.xcconfig` outside git via `-xcconfig`.
-3. Confirm `MARKETING_VERSION` (`0.1.0`) and `CURRENT_PROJECT_VERSION` (`1`) in `ios/project.yml` match your App Store Connect build record before uploading.
+3. Confirm `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `ios/project.yml` match your App Store Connect build record before uploading. The iOS app is versioned independently from macOS (see [ADR-0028](decisions/0028-versioning-and-release-guards.md)): it currently starts at `0.1.0` (`1`) pre-release; update it via `scripts/bump-version.py --target ios` before each TestFlight or App Store submission.
 
 ## 9. Screenshot & Asset Checklist
 
@@ -148,7 +148,7 @@ Export a Liquid Glass summary card as an image using the system share sheet. If 
 Token Taken for iPhone does not collect local logs, calculate costs, or send data to developer servers. It reads only the aggregate report stored in your own iCloud container under the same Apple ID, with no prompts, responses, file paths, project names, or credentials. Requires Token Taken on macOS with Sync to iPhone enabled and the same Apple ID signed in to iCloud.
 ```
 
-- **What's New (Version 1.0):**
+- **What's New (Initial Release):**
 
 ```text
 Initial release of Token Taken for iPhone. View aggregate AI coding-agent token totals synced from Token Taken on your Mac via your own iCloud, inspect your 12-month chart, monthly harness breakdown, and included Macs, share a Liquid Glass summary card, or explore with built-in sample data.
@@ -174,7 +174,7 @@ Token Taken iPhone 版是 macOS 应用 Token Taken 的纯展示伴侣。它会�
 Token Taken iPhone 版不会在手机端采集日志、估算费用或向开发者服务器上传数据。它仅从同一 Apple ID 下的个人 iCloud 容器读取聚合后的用量摘要，不包含提示词、回复内容、文件路径、项目名称或任何凭据。使用真实数据需配合开启了「同步到 iPhone」且登录同一 Apple ID 的 Mac 版 Token Taken。
 ```
 
-- **What's New (Version 1.0):**
+- **What's New (Initial Release):**
 
 ```text
 Token Taken iPhone 版首个正式版本发布。通过你自己的 iCloud 查看由 Mac 版 Token Taken 同步的聚合 Token 用量，浏览近 12 个月趋势柱状图、本月工具明细与已包含的 Mac 列表，生成 Liquid Glass 分享卡片，或使用内置示例数据直接体验。

@@ -141,7 +141,7 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
         isGitHubPrerelease: Bool
     ) -> UpdateChannel? {
         guard let channel = version.channel else { return nil }
-        if channel == .stable && isGitHubPrerelease {
+        if (channel == .stable) == isGitHubPrerelease {
             return nil
         }
         return channel

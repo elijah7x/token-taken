@@ -40,3 +40,4 @@
 
 - Prepare and generate the Xcode project: `./scripts/fetch-engine.sh && xcodegen generate` (see `README.md`).
 - Run unit tests and CLI smoke checks: `xcodebuild test -project TokenTaken.xcodeproj -scheme TokenTaken` (`TokenTakenKitTests`), and `./scripts/cli-smoke.sh <path-to-token-taken>`.
+- Manage version/build bumps with `scripts/bump-version.py` and run release preflight checks with `scripts/release.sh --check-only` (see `docs/decisions/0028-versioning-and-release-guards.md`).
