@@ -8,6 +8,30 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 ## [Unreleased]
 
+## [0.6.2-beta.1] - 2026-12-07
+
+### English
+
+#### Refinements
+
+- Beta and Preview builds now default to their own update channel on a fresh setup, and update status messages in Settings › About are clearer while a new release is still finalizing its download verification.
+- Updates now automatically try backup download mirrors in order when a download source fails, with stricter verification across sources before staging an install.
+
+#### Bug fixes
+
+- Turning off automatic updates in Settings › About now immediately stops already-downloaded updates from installing on quit or during idle time.
+
+### 简体中文
+
+#### 优化改进
+
+- 全新安装测试版或预览版时，更新通道会自动匹配当前安装版本；新版本尚在生成下载校验信息时，「设置 › 关于」也会给出更清晰的状态提示。
+- 下载更新在单一地址失败后会按顺序自动尝试备用地址，并在准备安装前对多来源信息执行更严格的一致性校验。
+
+#### 问题修复
+
+- 在「设置 › 关于」中关闭自动更新后，已下载完成的更新不会再于退出应用或空闲时自动安装。
+
 ## [0.6.1] - 2026-12-06
 
 ### English
