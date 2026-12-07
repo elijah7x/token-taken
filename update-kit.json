@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "name": "Token Taken",
+  "default_target": "macos",
+  "changelog": "CHANGELOG.md",
+  "sync": {
+    "destination": "Packages/AppUpdateKit"
+  },
+  "targets": {
+    "macos": {
+      "label": "macos",
+      "project_yml": "project.yml",
+      "release_version_key": "TOKEN_TAKEN_RELEASE_VERSION",
+      "git_tag_check": true,
+      "swift_version_files": [
+        "TokenTakenCLI/main.swift"
+      ]
+    },
+    "ios": {
+      "label": "ios",
+      "project_yml": "ios/project.yml",
+      "git_tag_check": false
+    }
+  },
+  "feed": {
+    "schema": "flat-v1",
+    "url": "https://elijah.ac.cn/token-taken/updates.json",
+    "minimum_system_version": "26.0",
+    "allowed_download_hosts": [
+      "*"
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdateKit
 import SwiftUI
 import TokenTakenKit
 
@@ -28,7 +29,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if showsUpdaterUI, let notice = AppUpdater.shared.justUpdated {
+            if showsUpdaterUI, let notice = TokenTakenUpdates.shared.updater.justUpdated {
                 justUpdatedRow(version: notice.version)
             }
 
@@ -260,7 +261,7 @@ struct MenuBarContent: View {
             .fixedSize()
 
             Button {
-                AppUpdater.shared.dismissJustUpdated()
+                TokenTakenUpdates.shared.updater.dismissJustUpdated()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))
@@ -281,9 +282,9 @@ struct MenuBarContent: View {
 
     private var actionRow: some View {
         VStack(spacing: 6) {
-            if showsUpdaterUI, case .ready = AppUpdater.shared.phase {
+            if showsUpdaterUI, case .ready = TokenTakenUpdates.shared.updater.phase {
                 MenuBarPrimaryButton(title: "Restart to Update") {
-                    AppUpdater.shared.installNowAndRelaunch()
+                    TokenTakenUpdates.shared.updater.installNowAndRelaunch()
                 }
             }
 

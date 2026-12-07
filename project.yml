@@ -5,6 +5,9 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
+packages:
+  AppUpdateKit:
+    path: Packages/AppUpdateKit
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -56,6 +59,7 @@ targets:
       - target: TokenTakenCLI
         embed: false
         link: false
+      - package: AppUpdateKit
     postBuildScripts:
       - name: Bundle helper tools
         shell: /bin/bash
@@ -154,6 +158,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.elijah7x.TokenTakenKitTests
     dependencies:
       - target: TokenTakenKit
+      - package: AppUpdateKit
 schemes:
   TokenTaken:
     build:

@@ -1,5 +1,39 @@
 import XCTest
-@testable import TokenTakenKit
+import AppUpdateKit
+
+private extension UpdateChannel {
+    static let defaultsKey = "updateChannel"
+}
+
+private extension GitHubReleasesFeedParser {
+    static func parse(
+        data: Data,
+        allowedDownloadHosts: Set<String>,
+        channel: UpdateChannel = .stable
+    ) throws -> GitHubReleasesParseResult {
+        try parse(
+            data: data,
+            assetPrefix: "TokenTaken",
+            defaultMinimumSystemVersion: "26.0",
+            allowedDownloadHosts: allowedDownloadHosts,
+            channel: channel
+        )
+    }
+
+    static func parse(
+        releases: [GitHubRelease],
+        allowedDownloadHosts: Set<String>,
+        channel: UpdateChannel = .stable
+    ) -> GitHubReleasesParseResult {
+        parse(
+            releases: releases,
+            assetPrefix: "TokenTaken",
+            defaultMinimumSystemVersion: "26.0",
+            allowedDownloadHosts: allowedDownloadHosts,
+            channel: channel
+        )
+    }
+}
 
 final class UpdateFeedTests: XCTestCase {
     private let allowedHosts: Set<String> = ["updates.example.com", "cdn.example.net"]
@@ -277,6 +311,8 @@ final class UpdateFeedTests: XCTestCase {
             downloadURL: URL(string: "https://cdn.example.net/App.dmg")!,
             sha256: validHashA
         )
+        var expectedMerged = feedA
+        expectedMerged.fallbackDownloadURLs = [matchingMirror.downloadURL]
         XCTAssertEqual(
             UpdateFeedSelection.newest(
                 [feedA, matchingMirror],
@@ -284,7 +320,7 @@ final class UpdateFeedTests: XCTestCase {
                 systemVersion: system26,
                 allowedDownloadHosts: allowedHosts
             ),
-            feedA
+            expectedMerged
         )
     }
 

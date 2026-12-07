@@ -1187,30 +1187,25 @@ def cmd_make_feed(args: argparse.Namespace) -> int:
 
     feed_cfg = config.get("feed") if isinstance(config, dict) and isinstance(config.get("feed"), dict) else {}
 
-    # Resolve allowed download hosts
+    # Resolve allowed download hosts ("*" disables hostname whitelist while keeping strict HTTPS/443 checks)
+    allowed_hosts: Optional[Set[str]]
     if args.allowed_host:
-        allowed_hosts: Set[str] = set()
+        parsed_hosts: Set[str] = set()
         for raw_item in args.allowed_host:
             for part in raw_item.split(","):
                 cleaned = part.strip().lower()
                 if cleaned:
-                    allowed_hosts.add(cleaned)
+                    parsed_hosts.add(cleaned)
+        allowed_hosts = None if "*" in parsed_hosts else parsed_hosts
     elif isinstance(feed_cfg.get("allowed_download_hosts"), list) and feed_cfg["allowed_download_hosts"]:
-        allowed_hosts = {
+        cfg_hosts = {
             str(h).strip().lower()
             for h in feed_cfg["allowed_download_hosts"]
             if str(h).strip()
         }
+        allowed_hosts = None if "*" in cfg_hosts else cfg_hosts
     else:
         allowed_hosts = set(DEFAULT_ALLOWED_DOWNLOAD_HOSTS)
-
-    base_url = args.base_url.strip()
-    _, url_err = validate_clean_https_url(
-        base_url, allowed_hosts=allowed_hosts, label="--base-url"
-    )
-    if url_err is not None:
-        print("error: %s" % url_err, file=sys.stderr)
-        return 2
 
     version = args.version.strip()
     build = args.build.strip()
@@ -1244,6 +1239,14 @@ def cmd_make_feed(args: argparse.Namespace) -> int:
             "without leading zeros (e.g. 15.0 or 15.0.1): %s" % minimum_system_version,
             file=sys.stderr,
         )
+        return 2
+
+    base_url = args.base_url.strip()
+    _, url_err = validate_clean_https_url(
+        base_url, allowed_hosts=allowed_hosts, label="--base-url"
+    )
+    if url_err is not None:
+        print("error: %s" % url_err, file=sys.stderr)
         return 2
 
     if args.published_at is not None:

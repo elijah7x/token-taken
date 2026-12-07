@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdateKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ServiceManagement
@@ -2333,7 +2334,7 @@ private struct AboutSettingsTab: View {
     @State private var installationFailed = false
     @State private var isWhatsNewExpanded = false
 
-    private static let releasesURL = URL(string: "https://github.com/elijah7x/token-taken/releases")!
+    private static let releasesURL = TokenTakenUpdates.releasesPageURL
 
     private static let bundledChangelog: String? = {
         guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md") else {
@@ -2354,8 +2355,8 @@ private struct AboutSettingsTab: View {
         return Locale.preferredLanguages
     }
 
-    private var updateChecker: UpdateChecker { .shared }
-    private var appUpdater: AppUpdater { .shared }
+    private var updateChecker: UpdateChecker { TokenTakenUpdates.shared.checker }
+    private var appUpdater: AppUpdater { TokenTakenUpdates.shared.updater }
 
     private var activeLanguageCode: String {
         switch settings.language {
@@ -2953,7 +2954,7 @@ private struct AboutSettingsTab: View {
                 ProgressView()
                     .controlSize(.mini)
                     .tint(Palette.roleAccent)
-                Text("Checking…")
+                Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
                     .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.ink2)
             }
@@ -2961,7 +2962,7 @@ private struct AboutSettingsTab: View {
             switch appUpdater.phase {
             case .downloading(let fraction):
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Downloading update…")
+                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
                         .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.ink2)
                     ProgressView(value: min(max(fraction, 0), 1))
@@ -2974,7 +2975,7 @@ private struct AboutSettingsTab: View {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(Palette.roleAccent)
-                    Text("Verifying update…")
+                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
                         .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.ink2)
                 }
@@ -2983,17 +2984,17 @@ private struct AboutSettingsTab: View {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(Palette.roleAccent)
-                    Text("Installing update…")
+                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
                         .font(SettingsType.rowDetail)
                         .foregroundStyle(Palette.ink2)
                 }
-            case .ready(let update):
-                Text("Version \(update.version.description) ready to install")
+            case .ready:
+                Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
                     .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.roleAccent)
                     .monospacedDigit()
-            case .failed(let message):
-                Text(message)
+            case .failed(let error):
+                Text(verbatim: error.localizedMessage(locale: activeLocale))
                     .font(SettingsType.rowDetail)
                     .foregroundStyle(SourceHealth.State.failed.dotColor)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3023,25 +3024,30 @@ private struct AboutSettingsTab: View {
                             Text("Up to date · checked \(relative)")
                         }
                     } else {
-                        Text("Up to date")
+                        Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
                     }
                 }
                 .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.ink2)
                 .monospacedDigit()
             }
-        case .available(let update):
-            Text("Version \(update.version.description) available")
+        case .available:
+            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
                 .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.roleAccent)
                 .monospacedDigit()
-        case .failed(let message):
-            Text(message)
+        case .pendingDigest:
+            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(SourceHealth.State.failed.dotColor)
+                .fixedSize(horizontal: false, vertical: true)
+        case .failed(let error):
+            Text(verbatim: error.localizedMessage(locale: activeLocale))
                 .font(SettingsType.rowDetail)
                 .foregroundStyle(SourceHealth.State.failed.dotColor)
                 .fixedSize(horizontal: false, vertical: true)
         case .unsupported:
-            Text("Updates are disabled in development builds")
+            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
                 .font(SettingsType.rowDetail)
                 .foregroundStyle(Palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)

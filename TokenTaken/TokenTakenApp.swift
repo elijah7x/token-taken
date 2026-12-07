@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdateKit
 import Darwin
 import SwiftUI
 import TokenTakenKit
@@ -225,7 +226,7 @@ private struct CheckForUpdatesCommand: View {
             #if DEBUG
             guard SyntheticLaunchOptions.current == nil else { return }
             #endif
-            Task { await UpdateChecker.shared.checkNow() }
+            Task { await TokenTakenUpdates.shared.checker.checkNow() }
         }
         #if DEBUG
         .disabled(SyntheticLaunchOptions.current != nil)
@@ -285,8 +286,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !didStartUpdater, let settings else { return }
         didStartUpdater = true
 
-        AppUpdater.shared.consumeLaunchMarker()
-        AppUpdater.shared.canInstallSilently = { [weak refreshCoordinator] in
+        let updates = TokenTakenUpdates.shared
+        updates.bind(settings: settings)
+        updates.updater.consumeLaunchMarker()
+        updates.updater.canInstallSilently = { [weak refreshCoordinator] in
             if refreshCoordinator?.isRefreshing == true {
                 return false
             }
@@ -298,10 +301,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return true
         }
-        settings.onUpdateChannelChange = { newChannel in
-            UpdateChecker.shared.channelChanged(to: newChannel)
+        settings.onAutoUpdateEnabledChange = { enabled in
+            updates.updater.automaticUpdatePreferenceChanged(enabled: enabled)
         }
-        UpdateChecker.shared.start(
+        settings.onUpdateChannelChange = { newChannel in
+            updates.checker.channelChanged(to: newChannel)
+        }
+        updates.checker.start(
             automatic: { settings.autoUpdateEnabled },
             channel: settings.updateChannel
         )
@@ -311,6 +317,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         guard !isSynthetic else { return }
         #endif
-        _ = AppUpdater.shared.installStagedOnQuit()
+        _ = TokenTakenUpdates.shared.updater.installStagedOnQuit()
     }
 }

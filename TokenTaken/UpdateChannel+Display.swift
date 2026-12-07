@@ -1,6 +1,6 @@
+import AppUpdateKit
 import Foundation
 import SwiftUI
-import TokenTakenKit
 
 extension UpdateChannel {
     var titleKey: LocalizedStringKey {

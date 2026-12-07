@@ -5934,6 +5934,22 @@
         }
       }
     },
+    "The update could not be installed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update could not be installed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法安装更新。"
+          }
+        }
+      }
+    },
     "The update could not restart Token Taken." : {
       "localizations" : {
         "en" : {
@@ -5946,6 +5962,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新无法重新启动 Token Taken。"
+          }
+        }
+      }
+    },
+    "The update download redirected to an untrusted host." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update download redirected to an untrusted host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新下载重定向到了不受信任的主机。"
+          }
+        }
+      }
+    },
+    "The update download URL is not allowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update download URL is not allowed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允许使用此更新下载地址。"
           }
         }
       }
@@ -6628,6 +6676,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载更新失败（HTTP %lld）。"
+          }
+        }
+      }
+    },
+    "Update download failed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update download failed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载更新失败。"
           }
         }
       }

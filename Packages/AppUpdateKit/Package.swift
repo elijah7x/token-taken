@@ -1,5 +1,29 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let hasLocalTests = FileManager.default.fileExists(
+    atPath: URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .appendingPathComponent("Tests/AppUpdateKitTests")
+        .path
+)
+
+var packageTargets: [Target] = [
+    .target(
+        name: "AppUpdateKit",
+        path: "Sources/AppUpdateKit"
+    ),
+]
+if hasLocalTests {
+    packageTargets.append(
+        .testTarget(
+            name: "AppUpdateKitTests",
+            dependencies: ["AppUpdateKit"],
+            path: "Tests/AppUpdateKitTests"
+        )
+    )
+}
 
 let package = Package(
     name: "AppUpdateKit",
@@ -10,15 +34,5 @@ let package = Package(
             targets: ["AppUpdateKit"]
         ),
     ],
-    targets: [
-        .target(
-            name: "AppUpdateKit",
-            path: "Sources/AppUpdateKit"
-        ),
-        .testTarget(
-            name: "AppUpdateKitTests",
-            dependencies: ["AppUpdateKit"],
-            path: "Tests/AppUpdateKitTests"
-        ),
-    ]
+    targets: packageTargets
 )

@@ -503,6 +503,10 @@ class ReleaseCheckOnlyTests(unittest.TestCase):
         scripts.mkdir(parents=True)
         for src in (RELEASE_SCRIPT, CHANGELOG_SCRIPT, PRICES_SCRIPT):
             shutil.copy2(src, scripts / src.name)
+        kit_cli = REPO_ROOT / "Packages" / "AppUpdateKit" / "CLI" / "update_kit.py"
+        dest_kit_cli = root / "Packages" / "AppUpdateKit" / "CLI" / "update_kit.py"
+        dest_kit_cli.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(kit_cli, dest_kit_cli)
 
         (root / "TokenTakenCLI").mkdir(parents=True)
         (root / "TokenTakenKit").mkdir(parents=True)

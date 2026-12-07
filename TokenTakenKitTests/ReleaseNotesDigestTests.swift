@@ -1,5 +1,5 @@
 import XCTest
-@testable import TokenTakenKit
+import AppUpdateKit
 
 final class ReleaseNotesDigestTests: XCTestCase {
     func testMatchesInstalledVersionGuardsAgainstStaleNotices() {

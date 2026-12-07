@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdateKit
 import Foundation
 import Observation
 import ServiceManagement
@@ -252,6 +253,7 @@ final class AppSettings {
         didSet {
             guard autoUpdateEnabled != oldValue else { return }
             defaults.set(autoUpdateEnabled, forKey: Keys.autoUpdateEnabled)
+            onAutoUpdateEnabledChange?(autoUpdateEnabled)
         }
     }
 
@@ -308,6 +310,7 @@ final class AppSettings {
     @ObservationIgnored var onSyncConfigChange: (() -> Void)?
     @ObservationIgnored var onCursorAccountCollectionChange: (() -> Void)?
     @ObservationIgnored var onMobileReportEnabledChange: (() -> Void)?
+    @ObservationIgnored var onAutoUpdateEnabledChange: ((Bool) -> Void)?
     @ObservationIgnored var onUpdateChannelChange: ((UpdateChannel) -> Void)?
 
     init(defaults: UserDefaults = .standard) {
@@ -325,7 +328,6 @@ final class AppSettings {
             Keys.cursorAccountCollection: false,
             Keys.mobileReportEnabled: false,
             Keys.autoUpdateEnabled: true,
-            Keys.updateChannel: UpdateChannel.stable.rawValue,
         ])
 
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
@@ -373,7 +375,14 @@ final class AppSettings {
         cursorAccountCollection = defaults.bool(forKey: Keys.cursorAccountCollection)
         mobileReportEnabled = defaults.bool(forKey: Keys.mobileReportEnabled)
         autoUpdateEnabled = defaults.bool(forKey: Keys.autoUpdateEnabled)
-        updateChannel = UpdateChannel.resolved(from: defaults.string(forKey: Keys.updateChannel))
+        let defaultUpdateChannel = UpdateChecker.bundleAppVersion(
+            .main,
+            releaseVersionInfoKey: TokenTakenUpdates.releaseVersionInfoKey
+        )?.channel ?? .stable
+        updateChannel = UpdateChannel.resolved(
+            from: defaults.string(forKey: Keys.updateChannel),
+            fallback: defaultUpdateChannel
+        )
         launchAtLoginStatus = SMAppService.mainApp.status
         applyUnitStyle(bumpRevision: false)
         // NSApp is not up yet while the app's state is built; apply once launch finishes so a session
@@ -437,6 +446,6 @@ final class AppSettings {
         static let cursorAccountCollection = "cursorAccountCollection"
         static let mobileReportEnabled = "mobileReportEnabled"
         static let autoUpdateEnabled = "autoUpdateEnabled"
-        static let updateChannel = UpdateChannel.defaultsKey
+        static let updateChannel = TokenTakenUpdates.defaultsKeys.channel
     }
 }
