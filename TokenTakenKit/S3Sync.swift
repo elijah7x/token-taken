@@ -55,6 +55,9 @@ public enum S3CredentialStore {
 }
 
 public final class S3RemotePayloadCache: @unchecked Sendable {
+    public static let defaultMaxEntries = 128
+    public static let defaultMaxCachedRecords = 50_000
+
     struct Key: Hashable, Sendable {
         let deviceID: String
         let fileName: String
@@ -66,29 +69,94 @@ public final class S3RemotePayloadCache: @unchecked Sendable {
         case hourly([HourlyUsage])
         case accountDaily(accountDeviceID: String, records: [UsageRecord])
         case accountHourly(accountDeviceID: String, records: [HourlyUsage])
+
+        var recordCount: Int {
+            switch self {
+            case .daily(let records), .accountDaily(_, let records):
+                return records.count
+            case .hourly(let records), .accountHourly(_, let records):
+                return records.count
+            }
+        }
     }
 
-    private let lock = NSLock()
-    private var storage: [Key: Value] = [:]
+    private struct Entry {
+        var value: Value
+        var recordCount: Int
+        var lastAccessTick: UInt64
+    }
 
-    public init() {}
+    let maxEntries: Int
+    let maxCachedRecords: Int
+
+    private let lock = NSLock()
+    private var storage: [Key: Entry] = [:]
+    private var totalCachedRecords = 0
+    private var accessCounter: UInt64 = 0
+    private let memoryPressureSource: any DispatchSourceMemoryPressure
+
+    public init(
+        maxEntries: Int = S3RemotePayloadCache.defaultMaxEntries,
+        maxCachedRecords: Int = S3RemotePayloadCache.defaultMaxCachedRecords
+    ) {
+        self.maxEntries = max(0, maxEntries)
+        self.maxCachedRecords = max(0, maxCachedRecords)
+        let source = DispatchSource.makeMemoryPressureSource(
+            eventMask: [.warning, .critical],
+            queue: .global(qos: .utility)
+        )
+        self.memoryPressureSource = source
+        source.setEventHandler { [weak self] in
+            self?.clear()
+        }
+        source.resume()
+    }
+
+    deinit {
+        memoryPressureSource.cancel()
+    }
 
     public func clear() {
         lock.lock()
         defer { lock.unlock() }
         storage.removeAll()
+        totalCachedRecords = 0
     }
 
     func value(for key: Key) -> Value? {
         lock.lock()
         defer { lock.unlock() }
-        return storage[key]
+        guard var entry = storage[key] else { return nil }
+        accessCounter &+= 1
+        entry.lastAccessTick = accessCounter
+        storage[key] = entry
+        return entry.value
     }
 
     func setValue(_ value: Value, for key: Key) {
         lock.lock()
         defer { lock.unlock() }
-        storage[key] = value
+        guard maxEntries > 0, maxCachedRecords > 0 else {
+            storage.removeAll()
+            totalCachedRecords = 0
+            return
+        }
+        if let existing = storage.removeValue(forKey: key) {
+            totalCachedRecords -= existing.recordCount
+        }
+        let newRecordCount = value.recordCount
+        guard newRecordCount <= maxCachedRecords else {
+            return
+        }
+        while !storage.isEmpty,
+              storage.count >= maxEntries || totalCachedRecords + newRecordCount > maxCachedRecords,
+              let victimKey = storage.min(by: { $0.value.lastAccessTick < $1.value.lastAccessTick })?.key,
+              let evicted = storage.removeValue(forKey: victimKey) {
+            totalCachedRecords -= evicted.recordCount
+        }
+        accessCounter &+= 1
+        storage[key] = Entry(value: value, recordCount: newRecordCount, lastAccessTick: accessCounter)
+        totalCachedRecords += newRecordCount
     }
 
     func prune(listedDeviceIDs: Set<String>, manifestLiveKeys: [String: Set<Key>]) {
@@ -99,12 +167,19 @@ public final class S3RemotePayloadCache: @unchecked Sendable {
             guard let liveKeys = manifestLiveKeys[key.deviceID] else { return true }
             return liveKeys.contains(key)
         }
+        totalCachedRecords = storage.values.reduce(0) { $0 + $1.recordCount }
     }
 
     var count: Int {
         lock.lock()
         defer { lock.unlock() }
         return storage.count
+    }
+
+    var cachedRecordCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return totalCachedRecords
     }
 
     var cachedKeys: Set<Key> {

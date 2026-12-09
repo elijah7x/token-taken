@@ -3,7 +3,7 @@ import Foundation
 
 @MainActor
 enum CLIInstaller {
-    enum Status: Equatable {
+    enum Status: Equatable, Sendable {
         case installed(URL)
         case broken(URL)
         case notInstalled
@@ -14,9 +14,9 @@ enum CLIInstaller {
         let exportPATHLine: String?
     }
 
-    private static let installedPathDefaultsKey = "cliInstalledSymlinkPath"
+    private nonisolated static let installedPathDefaultsKey = "cliInstalledSymlinkPath"
 
-    static func currentStatus(
+    nonisolated static func detectStatus(
         fileManager: FileManager = .default,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         defaults: UserDefaults = .standard
@@ -39,6 +39,14 @@ enum CLIInstaller {
             return .broken(firstBroken)
         }
         return .notInstalled
+    }
+
+    static func currentStatus(
+        fileManager: FileManager = .default,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        defaults: UserDefaults = .standard
+    ) -> Status {
+        detectStatus(fileManager: fileManager, environment: environment, defaults: defaults)
     }
 
     static func install() throws -> InstallResult? {
@@ -109,7 +117,7 @@ enum CLIInstaller {
         }
     }
 
-    private static func candidateDestinations(
+    private nonisolated static func candidateDestinations(
         fileManager: FileManager,
         environment: [String: String],
         defaults: UserDefaults
@@ -142,7 +150,7 @@ enum CLIInstaller {
         return destinations
     }
 
-    private static func pointsIntoTokenTakenApp(_ symlinkURL: URL, fileManager: FileManager) -> Bool {
+    private nonisolated static func pointsIntoTokenTakenApp(_ symlinkURL: URL, fileManager: FileManager) -> Bool {
         guard let rawTarget = try? fileManager.destinationOfSymbolicLink(atPath: symlinkURL.path) else {
             return false
         }
@@ -154,7 +162,7 @@ enum CLIInstaller {
         return isInsideTokenTakenBundle(resolvedTarget)
     }
 
-    private static func isInsideTokenTakenBundle(_ url: URL) -> Bool {
+    private nonisolated static func isInsideTokenTakenBundle(_ url: URL) -> Bool {
         let components = url.pathComponents
         guard let appIndex = components.firstIndex(of: "Token Taken.app") else {
             return false

@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import TokenTakenKit
 
@@ -1106,6 +1107,116 @@ final class TokscaleCollectorTests: XCTestCase {
 
         let negative = Data(#"{"entries":[{"hour":"2026-11-10 08:00","input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":-1,"messageCount":1}]}"#.utf8)
         XCTAssertThrowsError(try TokscaleCollector.parseHourly(data: negative, client: "claude", deviceID: "test", timeZone: utc, now: now))
+    }
+
+    func testTimeoutTerminatesEntireProcessGroupIncludingGrandchildren() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let grandchildPIDURL = dir.appendingPathComponent("grandchild.pid")
+        let scriptURL = dir.appendingPathComponent("process-group-tokscale.sh")
+        let script = """
+            #!/bin/sh
+            if [ "$1" = "--version" ]; then
+              echo "tokscale \(TokscaleCollector.engineVersion)"
+              exit 0
+            elif [ "$1" = "graph" ]; then
+              sleep 60 </dev/null >/dev/null 2>&1 &
+              child_pid="$!"
+              echo "$child_pid" > "\(grandchildPIDURL.path).tmp"
+              mv "\(grandchildPIDURL.path).tmp" "\(grandchildPIDURL.path)"
+              sleep 60
+              exit 0
+            else
+              printf '%s' '{"entries":[]}'
+              exit 0
+            fi
+            """
+        try Data(script.utf8).write(to: scriptURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+        let collector = TokscaleCollector(
+            executableURL: scriptURL,
+            configDirectory: dir.appendingPathComponent("config", isDirectory: true),
+            clients: ["claude"],
+            deviceID: "device-a",
+            timeoutSeconds: 0.2,
+            isClientAvailable: { _ in true },
+            killGraceSeconds: 0.2
+        )
+
+        do {
+            _ = try await collector.collect()
+            XCTFail("Expected a timeout")
+        } catch CollectorError.process(let message) {
+            XCTAssertEqual(message, "tokscale timed out")
+        }
+
+        let pidString = try String(contentsOf: grandchildPIDURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let grandchildPID = try XCTUnwrap(pid_t(pidString))
+        XCTAssertGreaterThan(grandchildPID, 1)
+        defer { _ = kill(grandchildPID, SIGKILL) }
+
+        var grandchildTerminated = false
+        for _ in 0..<50 {
+            errno = 0
+            if kill(grandchildPID, 0) != 0, errno == ESRCH {
+                grandchildTerminated = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(grandchildTerminated, "Expected grandchild PID \(grandchildPID) to be terminated")
+    }
+
+    func testRejectsSubprocessOutputExceedingMaxOutputBytes() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let oversizedPayload = String(repeating: "a", count: 512)
+        let scriptURL = dir.appendingPathComponent("oversized-tokscale.sh")
+        let script = """
+            #!/bin/sh
+            if [ "$1" = "--version" ]; then
+              echo "tokscale \(TokscaleCollector.engineVersion)"
+              exit 0
+            elif [ "$1" = "graph" ]; then
+              out=""
+              while [ $# -gt 0 ]; do
+                if [ "$1" = "--output" ]; then
+                  shift
+                  out="$1"
+                fi
+                shift
+              done
+              printf '%s' "\(oversizedPayload)" > "$out"
+              exit 0
+            else
+              printf '%s' "\(oversizedPayload)"
+              exit 0
+            fi
+            """
+        try Data(script.utf8).write(to: scriptURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+        let collector = TokscaleCollector(
+            executableURL: scriptURL,
+            configDirectory: dir.appendingPathComponent("config", isDirectory: true),
+            clients: ["claude"],
+            deviceID: "device-a",
+            isClientAvailable: { _ in true },
+            maxOutputBytes: 256
+        )
+
+        do {
+            _ = try await collector.collect()
+            XCTFail("Expected invalidOutput for oversized subprocess output")
+        } catch CollectorError.invalidOutput(let message) {
+            XCTAssertEqual(message, "tokscale output exceeded 256 bytes")
+        }
     }
 }
 

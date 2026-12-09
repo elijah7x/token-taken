@@ -6,7 +6,7 @@ import Observation
 import OSLog
 import TokenTakenKit
 
-enum EngineStatus: Equatable {
+enum EngineStatus: Equatable, Sendable {
     case found(path: String)
     case missing
     case invalidOverride(path: String)
@@ -18,7 +18,7 @@ final class RefreshCoordinator {
     /// Refresh is manual-first to keep background cost near zero (owner decision 2026-11-10);
     /// a 4-hour fallback only keeps long-running sessions from going stale.
     static let fallbackRefreshInterval: TimeInterval = 4 * 60 * 60
-    static let fallbackRefreshTolerance: TimeInterval = 15 * 60
+    static let fallbackRefreshTolerance: TimeInterval = 45 * 60
     /// A launch sooner than this after the last successful collection reuses the stored numbers;
     /// re-reading every log seconds after the previous read cannot find new data.
     static let launchRefreshFreshness: TimeInterval = 15 * 60
@@ -29,7 +29,7 @@ final class RefreshCoordinator {
     /// Opt-in hourly republication keeps the iPhone report at most one refresh cycle old (ADR-0011);
     /// it is the only periodic work beyond the 4-hour fallback and stops when the setting is off.
     static let mobileReportInterval: TimeInterval = 60 * 60
-    static let mobileReportTolerance: TimeInterval = 5 * 60
+    static let mobileReportTolerance: TimeInterval = 12 * 60
 
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "refresh")
 
@@ -74,7 +74,11 @@ final class RefreshCoordinator {
     @ObservationIgnored private var syncReadErrorSummary: String?
     @ObservationIgnored private var syncWriteErrorSummary: String?
     @ObservationIgnored private var didObserveWake = false
+    @ObservationIgnored private var isSystemSleeping = false
+    @ObservationIgnored private var hadPendingRemoteRetryBeforeSleep = false
     @ObservationIgnored private var didObserveUbiquityIdentity = false
+    @ObservationIgnored private var engineStatusGeneration: UInt64 = 0
+    @ObservationIgnored private var engineStatusTask: Task<EngineStatus, Never>?
     @ObservationIgnored private let observerTokens = ObserverTokens()
     @ObservationIgnored private var lastUbiquityIdentityToken: (any NSCoding & NSCopying & NSObjectProtocol)?
     @ObservationIgnored private var lastAttempt: Date?
@@ -87,20 +91,31 @@ final class RefreshCoordinator {
     @ObservationIgnored private var stateRevision = 0
     @ObservationIgnored private var notifiedRevision = 0
 
-    init(settings: AppSettings) throws {
+    init(settings: AppSettings, store: SQLiteUsageStore, initialHealth: [SourceHealth]) {
         self.settings = settings
-        store = try SQLiteUsageStore(url: AppPaths.databaseURL)
+        self.store = store
         deviceID = LocalDevice.current().id
         let token = FileManager.default.ubiquityIdentityToken
         lastUbiquityIdentityToken = token
         iCloudSignedIn = token != nil
-        health = try store.health().map { $0.markingStale() }
-        lastRefresh = health.compactMap(\.lastSuccess).max()
-        lastCompletedScan = lastRefresh ?? health.compactMap(\.lastAttempt).max()
+        let resolvedHealth = initialHealth.map { $0.markingStale() }
+        health = resolvedHealth
+        lastRefresh = resolvedHealth.compactMap(\.lastSuccess).max()
+        lastCompletedScan = lastRefresh ?? resolvedHealth.compactMap(\.lastAttempt).max()
         activeMobileReportTarget = settings.mobileReportEnabled
             ? Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
             : nil
+        configureSettingsCallbacks()
         updateEngineStatus()
+    }
+
+    convenience init(settings: AppSettings) throws {
+        let store = try SQLiteUsageStore(url: AppPaths.databaseURL)
+        let initialHealth = try store.health()
+        self.init(settings: settings, store: store, initialHealth: initialHealth)
+    }
+
+    private func configureSettingsCallbacks() {
         settings.onSyncEnabledChange = { [weak self] in
             self?.handleSyncConfigurationChange()
         }
@@ -158,27 +173,75 @@ final class RefreshCoordinator {
         return Date.now.timeIntervalSince(lastScan) >= Self.launchRefreshFreshness
     }
 
-    func updateEngineStatus() {
-        let override = settings.tokscalePathOverride?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    nonisolated private static func resolveEngineStatus(override rawOverride: String?) -> EngineStatus {
+        let override = rawOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let override, !override.isEmpty {
             let path = NSString(string: override).expandingTildeInPath
             let url = URL(fileURLWithPath: path)
             if let executable = TokscaleCollector.locateExecutable(override: url) {
-                engineStatus = .found(path: executable.path)
+                return .found(path: executable.path)
             } else {
-                engineStatus = .invalidOverride(path: path)
+                return .invalidOverride(path: path)
             }
         } else if let executable = TokscaleCollector.locateExecutable(override: nil) {
-            engineStatus = .found(path: executable.path)
+            return .found(path: executable.path)
         } else {
-            engineStatus = .missing
+            return .missing
+        }
+    }
+
+    func updateEngineStatus() {
+        _ = beginEngineStatusCheck()
+    }
+
+    @discardableResult
+    private func beginEngineStatusCheck() -> (generation: UInt64, task: Task<EngineStatus, Never>) {
+        engineStatusGeneration &+= 1
+        let generation = engineStatusGeneration
+        let override = settings.tokscalePathOverride
+        engineStatusTask?.cancel()
+        let checkTask = Task.detached(priority: .userInitiated) {
+            Self.resolveEngineStatus(override: override)
+        }
+        engineStatusTask = checkTask
+        Task { @MainActor [weak self] in
+            let resolved = await checkTask.value
+            guard let self, self.engineStatusGeneration == generation else { return }
+            self.applyEngineStatus(resolved, notify: true)
+        }
+        return (generation, checkTask)
+    }
+
+    private func refreshEngineStatusForCollection() async {
+        _ = beginEngineStatusCheck()
+        while !Task.isCancelled {
+            let generation = engineStatusGeneration
+            guard let activeTask = engineStatusTask else { return }
+            let resolved = await activeTask.value
+            if engineStatusGeneration == generation {
+                applyEngineStatus(resolved, notify: false)
+                return
+            }
+        }
+    }
+
+    private func applyEngineStatus(_ status: EngineStatus, notify: Bool) {
+        guard engineStatus != status else { return }
+        engineStatus = status
+        markChanged()
+        if notify && !isRefreshing {
+            notifyIfChanged()
         }
     }
 
     func refresh(userInitiated: Bool = false) async {
-        updateEngineStatus()
-        guard !isRefreshing else { return }
+        if !userInitiated && isSystemSleeping {
+            return
+        }
+        guard !isRefreshing else {
+            updateEngineStatus()
+            return
+        }
 
         let start = ContinuousClock.now
         let trigger = userInitiated ? "manual" : "background"
@@ -191,6 +254,7 @@ final class RefreshCoordinator {
         cancelRemoteRetry()
         readRemotesTask?.cancel()
         readRemotesTask = nil
+        await refreshEngineStatusForCollection()
         guard !Task.isCancelled else { return }
 
         let remotesDuration = ElapsedMilliseconds()
@@ -464,7 +528,12 @@ final class RefreshCoordinator {
             $0.status.state == .unavailable || $0.status.state == .partial
         }
         guard needsRetry, settings.syncEnabled else {
+            hadPendingRemoteRetryBeforeSleep = false
             remoteRetryAttempt = 0
+            return
+        }
+        if isSystemSleeping {
+            hadPendingRemoteRetryBeforeSleep = true
             return
         }
         if isRetry {
@@ -486,10 +555,13 @@ final class RefreshCoordinator {
         }
     }
 
-    private func cancelRemoteRetry() {
+    private func cancelRemoteRetry(clearSleepResume: Bool = true) {
         remoteRetryTask?.cancel()
         remoteRetryTask = nil
         remoteRetryAttempt = 0
+        if clearSleepResume {
+            hadPendingRemoteRetryBeforeSleep = false
+        }
     }
 
     private func markRemotesUnavailable() {
@@ -723,11 +795,45 @@ final class RefreshCoordinator {
         }
     }
 
-    private func removeMobileReport() async {
+    func reconcileStartupMobileReportState(
+        hadMobileReportEnabled: Bool,
+        observedConfigurations: [(mode: SyncMode, s3Config: S3SyncConfig?)]
+    ) {
+        guard hadMobileReportEnabled else { return }
+        var observedTargets: [MobileReportTarget] = []
+        for item in observedConfigurations {
+            if let target = Self.resolveMobileReportTarget(mode: item.mode, s3Config: item.s3Config),
+               !observedTargets.contains(target)
+            {
+                observedTargets.append(target)
+            }
+        }
+        if !settings.mobileReportEnabled {
+            runMobileReportAction { coordinator in
+                await coordinator.removeMobileReport(additionalTargets: observedTargets)
+            }
+        } else {
+            let currentTarget = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config)
+            let retiredTargets = observedTargets.filter { $0 != currentTarget }
+            guard !retiredTargets.isEmpty else { return }
+            let deviceID = deviceID
+            let worker = mobileReportWorker
+            Task {
+                for retired in retiredTargets {
+                    await worker.invalidate(deviceId: deviceID, retiring: retired)
+                }
+            }
+        }
+    }
+
+    private func removeMobileReport(additionalTargets: [MobileReportTarget] = []) async {
         guard !settings.mobileReportEnabled else { return }
         var targets: [MobileReportTarget] = []
         if let active = activeMobileReportTarget {
             targets.append(active)
+        }
+        for target in additionalTargets where !targets.contains(target) {
+            targets.append(target)
         }
         if let resolved = Self.resolveMobileReportTarget(mode: settings.syncMode, s3Config: settings.s3Config),
            !targets.contains(resolved) {
@@ -757,6 +863,7 @@ final class RefreshCoordinator {
                     break
                 }
                 guard let self, !Task.isCancelled, self.settings.mobileReportEnabled else { break }
+                guard !self.isSystemSleeping else { continue }
                 await self.refresh()
             }
         }
@@ -817,7 +924,17 @@ final class RefreshCoordinator {
         guard !didObserveWake else { return }
         didObserveWake = true
         let center = NSWorkspace.shared.notificationCenter
-        let token = center.addObserver(
+        let sleepToken = center.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleWillSleep()
+            }
+        }
+        observerTokens.add(sleepToken, center: center)
+        let wakeToken = center.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main
@@ -826,7 +943,7 @@ final class RefreshCoordinator {
                 self?.handleWake()
             }
         }
-        observerTokens.add(token, center: center)
+        observerTokens.add(wakeToken, center: center)
     }
 
     private func observeUbiquityIdentityIfNeeded() {
@@ -887,11 +1004,27 @@ final class RefreshCoordinator {
         }
     }
 
+    private func handleWillSleep() {
+        isSystemSleeping = true
+        let hasPendingRetry = remoteRetryTask != nil
+            || syncReadFailed
+            || remoteSnapshots.contains { $0.status.state == .unavailable || $0.status.state == .partial }
+        if hasPendingRetry && settings.syncEnabled {
+            hadPendingRemoteRetryBeforeSleep = true
+        }
+        cancelRemoteRetry(clearSleepResume: false)
+    }
+
     private func handleWake() {
+        isSystemSleeping = false
+        let shouldResumeRemoteRetry = hadPendingRemoteRetryBeforeSleep
+        hadPendingRemoteRetryBeforeSleep = false
         guard !isRefreshing else { return }
         if let reference = lastCompletedScan ?? lastRefresh ?? lastAttempt,
            Date.now.timeIntervalSince(reference) > Self.fallbackRefreshInterval {
             scheduleLoop(refreshImmediately: true)
+        } else if shouldResumeRemoteRetry, settings.syncEnabled {
+            updateRemoteRetry(isRetry: false, readFailed: syncReadFailed)
         }
     }
 
@@ -899,7 +1032,7 @@ final class RefreshCoordinator {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             guard let self else { return }
-            if refreshImmediately, !self.isRefreshing {
+            if refreshImmediately, !self.isSystemSleeping, !self.isRefreshing {
                 await self.refresh()
             }
             while !Task.isCancelled {
@@ -919,7 +1052,7 @@ final class RefreshCoordinator {
                     break
                 }
                 guard !Task.isCancelled else { break }
-                guard !self.isRefreshing else { continue }
+                guard !self.isSystemSleeping, !self.isRefreshing else { continue }
                 if let lastScan = self.lastCompletedScan ?? self.lastRefresh,
                    Date.now.timeIntervalSince(lastScan) < Self.fallbackRefreshInterval {
                     continue

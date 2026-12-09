@@ -8,6 +8,40 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-09
+
+### English
+
+#### Refinements
+
+- Settings now adopts a calmer, more compact reading scale across the sidebar, section headers, rows, visual picker tiles, and the About header, with cleaner divider-free trays and quiet secondary ink for healthy harness and sync states.
+- The menu bar popover now opens immediately without stealing focus from your active app, and closing the main window releases its interface resources so background menu-bar sessions stay quiet at idle.
+- Detail popovers across the dashboard, breakdown list, and Settings stay anchored cleanly to their triggers and dismiss on Escape or clicking outside.
+- Launching the app and browsing Settings stay responsive while local usage history, harness detection, command-line tool status, and release notes load in the background.
+- Beta and Preview builds default to their own update channel on a fresh setup, update status messages in Settings › About are clearer while verification is still finalizing, and downloads try backup mirrors in order with stricter cross-source verification.
+
+#### Bug fixes
+
+- Turning off automatic updates in Settings › About immediately stops already-downloaded updates from installing on quit or during idle time.
+- Timed-out or cancelled usage scans now stop their entire background worker process group and guard against unexpectedly large output files.
+- Remote sync retries interrupted by Mac sleep now resume cleanly after waking up, and turning off Sync to iPhone right after launch reliably removes the published mobile report.
+
+### 简体中文
+
+#### 优化改进
+
+- 设置界面现采用更克制、紧凑的阅读字号比例，覆盖侧栏、分组标题、设置行、视觉选择磁贴与「关于」页头；同时去掉托盘内多余横线，并将正常的工具健康与同步状态统一调整为平静的次要文字色。
+- 菜单栏弹窗点击即开且不抢占当前应用焦点；关闭主窗口后会彻底释放界面资源，常驻菜单栏空闲时保持更低占用。
+- 概览、明细列表与设置中的详情浮层改为稳定锚定到触发控件，不再随视图刷新漂移，按 Esc 或点击外部即可收起。
+- 启动应用与浏览设置页时不再因读取本地记录、扫描工具目录、检查命令行状态或读取更新日志而阻塞界面响应。
+- 全新安装测试版或预览版时更新通道会自动匹配当前版本，下载更新会在单一地址失败后按顺序尝试备用地址并在安装前执行更严格的一致性校验。
+
+#### 问题修复
+
+- 在「设置 › 关于」中关闭自动更新后，已下载完成的更新不会再于退出应用或空闲时自动安装。
+- 采集引擎超时或取消时会一并清理其派生的后台子进程，并拦截异常超大的输出文件。
+- 因 Mac 休眠而中止的远程同步重试会在唤醒后自动恢复；刚启动时关闭「同步至 iPhone」也能可靠清理已发布的手机端报告。
+
 ## [0.6.2-beta.1] - 2026-12-07
 
 ### English
@@ -38,19 +72,19 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### Refinements
 
-- Settings now uses a larger, 15pt reading scale with flat pale-gray trays, making labels, controls, and grouped rows easier to scan.
+- Settings uses a more comfortable reading scale and flat pale-gray trays, making labels, controls, and grouped rows easier to scan.
 - Liquid Glass View pickers now use flat monochrome thumbnails matched to the App Icon tile size for a calmer appearance.
 - Release notes in Settings › About now follow the app language in English or Simplified Chinese, separating incoming updates, dismissible post-update notices, and an expandable What's New section for the installed version.
-- Refreshes now finish faster: local collection and remote sync run concurrently, local numbers appear before remote reads complete, and iPhone report publishing no longer blocks refresh completion. Unchanged Antigravity conversation histories and S3 sync files are also reused across refreshes instead of being re-read.
+- Refreshes finish faster as local numbers appear before remote sync completes and Sync to iPhone publishing runs in the background. Unchanged Antigravity conversations and S3 sync files are reused across refreshes instead of being re-read.
 
 ### 简体中文
 
 #### 优化改进
 
-- 设置界面采用更易读的 15pt 字号与扁平淡灰托盘，各项标签、控件与分组行层次更清晰。
+- 设置界面采用更舒展的阅读比例与平铺浅灰托盘，标签、控件与分组行的层次更清晰。
 - 液态玻璃的「视图」选项改用扁平单色缩略图，并与应用图标选项尺寸统一，界面更克制。
 - 「设置 › 关于」中的更新日志现按应用语言显示中英文版本，并将新版本说明、可关闭的更新后提示以及当前版本的「更新内容」清晰分离。
-- 刷新速度进一步提升：本地采集与远程同步改为并行执行，本地数据会在远程读取完成前先行更新，同步至 iPhone 的报告发布也不再阻塞刷新完成。未变动的 Antigravity 对话记录与 S3 同步文件会在多次刷新间直接复用，避免重复读取。
+- 刷新响应更快，本地数据会在远程同步完成前先行呈现，「同步至 iPhone」也在后台独立发布。未变动的 Antigravity 对话记录与 S3 同步文件会在刷新间直接复用，无需重复读取。
 
 ## [0.6.0] - 2026-12-06
 
@@ -58,13 +92,13 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### New features
 
-- Added Stable, Preview, and Beta update channels in Settings › About so you can try earlier releases in place without leaving your local history or sync setup. Switching to a narrower channel stays on your current build without downgrading until a newer eligible release arrives.
+- Stable, Preview, and Beta update channels in Settings › About let you try earlier releases in place while keeping your local history and sync setup. Switching back to a more stable channel stays on your current build until a newer eligible release arrives.
 
 #### Refinements
 
-- Replaced amber Stale warnings with calm relative sync times across the macOS sidebar, sync settings, and iPhone coverage list. Older synced Macs stay visible without raising alarms, and minor partial-sync gaps explain themselves on click.
-- Updated the default app icon to a new azure glaze tuned separately for small and large sizes, while keeping the runtime App Icon switcher and menu bar glyph intact.
-- Retired the Cosmos theme; existing Cosmos preferences switch automatically to Liquid Glass and restore your saved Light or Dark appearance.
+- Calm relative sync times replace amber Stale warnings across the macOS sidebar, sync settings, and iPhone coverage list. Older synced Macs stay visible without raising alarms, and minor partial-sync gaps explain themselves on click.
+- The default app icon wears a new azure glaze tuned separately for small and large sizes, while the in-app App Icon switcher and menu bar icon remain unchanged.
+- The Cosmos theme has been retired, and existing Cosmos setups switch automatically to Liquid Glass with their saved Light or Dark appearance restored.
 
 #### Bug fixes
 
@@ -74,13 +108,13 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### 新功能
 
-- 在「设置 › 关于」中新增稳定版、预览版与测试版更新通道，可在原地体验早期版本而不影响本地数据与同步配置。切回更稳定通道时不会自动降级，将等待更新的对应版本发布后再升级。
+- 「设置 › 关于」现提供稳定版、预览版与测试版更新通道，可在保留本地记录与同步配置的前提下原地体验早期版本。切回更稳定通道时不会降级，待该通道有更新版本发布后再平滑升级。
 
 #### 优化改进
 
-- 将 macOS 侧栏、同步设置与 iPhone 覆盖列表中的琥珀色“过期”警告改为克制的相对同步时间。较久未同步的 Mac 仍会平和展示，轻度不完整同步会在点击后说明原因。
-- 默认应用图标焕新为晴空釉色，并针对小尺寸与大尺寸分别调校；应用内图标切换与菜单栏图标保持不变。
-- 正式下线宇宙主题；此前选择宇宙主题的配置会自动切换至液态玻璃，并恢复原本保存的浅色或深色外观设置。
+- macOS 侧栏、同步设置与 iPhone 覆盖列表改以平静的相对同步时间呈现设备状态，不再显示琥珀色「过期」警告。较久未同步的 Mac 仍会清晰保留，轻度不完整同步可在点击后查看原因。
+- 默认应用图标焕新为晴空釉色，针对小尺寸与大尺寸分别调校，应用内图标切换与菜单栏图标保持不变。
+- 宇宙主题现已下线，此前使用该主题的配置会自动切换至液态玻璃，并恢复原本保存的浅色或深色外观。
 
 #### 问题修复
 

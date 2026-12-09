@@ -27,11 +27,16 @@ public struct TokscaleCollector: UsageCollector {
         return defaultClients.compactMap { sourceMap[$0] }.filter { seen.insert($0).inserted }
     }
 
+    public static let defaultMaxOutputBytes = 64 * 1024 * 1024
+    public static let defaultKillGraceSeconds: TimeInterval = 5
+
     private let executableURL: URL
     private let configDirectory: URL
     private let clients: [String]
     private let deviceID: String
     private let timeoutSeconds: TimeInterval
+    private let maxOutputBytes: Int
+    private let killGraceSeconds: TimeInterval
     private let isClientAvailable: @Sendable (String) -> Bool
     private let stateFile: CollectorStateFile<State>?
     private let fingerprint: @Sendable (String) -> ClientFingerprint
@@ -57,7 +62,13 @@ public struct TokscaleCollector: UsageCollector {
     }
 
     public init(
-        executableURL: URL, configDirectory: URL, clients: [String], deviceID: String, stateDirectory: URL? = nil
+        executableURL: URL,
+        configDirectory: URL,
+        clients: [String],
+        deviceID: String,
+        stateDirectory: URL? = nil,
+        maxOutputBytes: Int = 64 * 1024 * 1024,
+        killGraceSeconds: TimeInterval = 5
     ) {
         self.init(
             executableURL: executableURL,
@@ -66,7 +77,9 @@ public struct TokscaleCollector: UsageCollector {
             deviceID: deviceID,
             timeoutSeconds: 300,
             isClientAvailable: { Self.sourceAvailable(client: $0) },
-            stateDirectory: stateDirectory
+            stateDirectory: stateDirectory,
+            maxOutputBytes: maxOutputBytes,
+            killGraceSeconds: killGraceSeconds
         )
     }
 
@@ -78,13 +91,17 @@ public struct TokscaleCollector: UsageCollector {
         timeoutSeconds: TimeInterval = 300,
         isClientAvailable: @escaping @Sendable (String) -> Bool = { Self.sourceAvailable(client: $0) },
         stateDirectory: URL? = nil,
-        fingerprint: @escaping @Sendable (String) -> ClientFingerprint = { Self.fingerprint(client: $0) }
+        fingerprint: @escaping @Sendable (String) -> ClientFingerprint = { Self.fingerprint(client: $0) },
+        maxOutputBytes: Int = 64 * 1024 * 1024,
+        killGraceSeconds: TimeInterval = 5
     ) {
         self.executableURL = executableURL
         self.configDirectory = configDirectory
         self.clients = clients
         self.deviceID = deviceID
         self.timeoutSeconds = timeoutSeconds
+        self.maxOutputBytes = maxOutputBytes
+        self.killGraceSeconds = killGraceSeconds
         self.isClientAvailable = isClientAvailable
         self.stateFile = stateDirectory.map { CollectorStateFile<State>(directory: $0, name: "tokscale") }
         self.fingerprint = fingerprint
@@ -621,47 +638,53 @@ public struct TokscaleCollector: UsageCollector {
             throw CollectorError.process("Could not create tokscale output")
         }
         let outputURL = temporaryDirectory.appendingPathComponent("output.json")
-
-        let process = Process()
-        process.executableURL = executableURL
-        process.arguments = arguments + (usesOutputFlag ? ["--output", outputURL.path] : [])
-        process.environment = environment
+        let fullArguments = arguments + (usesOutputFlag ? ["--output", outputURL.path] : [])
         guard manager.createFile(atPath: outputURL.path, contents: nil),
               let stdoutHandle = try? FileHandle(forWritingTo: outputURL) else {
             try? manager.removeItem(at: temporaryDirectory)
             throw CollectorError.process("Could not create tokscale output")
         }
-        process.standardOutput = usesOutputFlag ? FileHandle.nullDevice : stdoutHandle
-        process.standardError = FileHandle.nullDevice
-        let sendableProcess = SendableProcess(value: process, stdoutHandle: stdoutHandle)
+
+        let execution = ProcessGroupExecution(
+            executablePath: executableURL.path,
+            arguments: fullArguments,
+            environment: environment,
+            stdoutHandle: stdoutHandle,
+            usesOutputFlag: usesOutputFlag,
+            killGraceSeconds: killGraceSeconds
+        )
+        let maxOutputBytes = maxOutputBytes
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
                 DispatchQueue.global(qos: .utility).async {
                     defer {
-                        try? sendableProcess.stdoutHandle.close()
+                        try? execution.stdoutHandle.close()
                         try? FileManager.default.removeItem(at: temporaryDirectory)
                     }
                     do {
-                        try sendableProcess.start()
+                        let pid = try execution.start()
                         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-                        timer.schedule(deadline: .now() + timeout)
-                        timer.setEventHandler { sendableProcess.timeOut() }
+                        timer.schedule(deadline: .now() + max(0, timeout))
+                        timer.setEventHandler { execution.timeOut() }
                         timer.resume()
-                        sendableProcess.value.waitUntilExit()
+
+                        let outcome = execution.waitForExit(pid: pid)
                         timer.cancel()
-                        sendableProcess.finish()
-                        let state = sendableProcess.outcomeState()
-                        if state.timedOut {
+                        execution.drainProcessGroupIfTerminated(pid: pid, outcome: outcome)
+
+                        if outcome.timedOut {
                             throw CollectorError.process("tokscale timed out")
                         }
-                        if state.cancelled { throw CancellationError() }
-                        guard sendableProcess.value.terminationStatus == 0 else {
-                            throw CollectorError.process("tokscale exited with status \(sendableProcess.value.terminationStatus)")
+                        if outcome.cancelled {
+                            throw CancellationError()
                         }
-                        guard let output = try? Data(contentsOf: outputURL) else {
-                            throw CollectorError.invalidOutput("tokscale output was invalid")
+                        guard outcome.terminationStatus == 0 else {
+                            throw CollectorError.process("tokscale exited with status \(outcome.terminationStatus)")
                         }
+
+                        try? execution.stdoutHandle.close()
+                        let output = try Self.readBoundedOutput(from: outputURL, maxBytes: maxOutputBytes)
                         continuation.resume(returning: output)
                     } catch {
                         continuation.resume(throwing: error)
@@ -669,60 +692,239 @@ public struct TokscaleCollector: UsageCollector {
                 }
             }
         } onCancel: {
-            sendableProcess.cancel()
+            execution.cancel()
         }
     }
 
-    private final class SendableProcess: @unchecked Sendable {
-        /// A child that ignores SIGTERM would otherwise block `waitUntilExit` forever: the continuation never
-        /// resumes, `isRefreshing` stays true, and every later refresh becomes a no-op.
-        private static let killGrace: TimeInterval = 5
+    private static func readBoundedOutput(from outputURL: URL, maxBytes: Int) throws -> Data {
+        guard maxBytes >= 0 else {
+            throw CollectorError.invalidOutput("tokscale output exceeded \(maxBytes) bytes")
+        }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
+        } catch {
+            throw CollectorError.invalidOutput("tokscale output was invalid")
+        }
+        if let fileSize = (attributes[.size] as? NSNumber)?.int64Value, fileSize > Int64(maxBytes) {
+            throw CollectorError.invalidOutput("tokscale output exceeded \(maxBytes) bytes")
+        }
 
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: outputURL)
+        } catch {
+            throw CollectorError.invalidOutput("tokscale output was invalid")
+        }
+        defer { try? handle.close() }
+
+        let readLimit = maxBytes < Int.max ? maxBytes + 1 : Int.max
+        let data: Data
+        do {
+            data = try handle.read(upToCount: readLimit) ?? Data()
+        } catch {
+            throw CollectorError.invalidOutput("tokscale output was invalid")
+        }
+        if data.count > maxBytes {
+            throw CollectorError.invalidOutput("tokscale output exceeded \(maxBytes) bytes")
+        }
+        return data
+    }
+
+    private final class ProcessGroupExecution: @unchecked Sendable {
         private enum Phase {
             case pending
             case running
             case exited
         }
 
-        let value: Process
+        struct Outcome {
+            let terminationStatus: Int32
+            let timedOut: Bool
+            let cancelled: Bool
+            let graceDeadline: ContinuousClock.Instant?
+        }
+
+        private let executablePath: String
+        private let arguments: [String]
+        private let environment: [String: String]
         let stdoutHandle: FileHandle
+        private let usesOutputFlag: Bool
+        /// A child or grandchild that ignores SIGTERM would otherwise block wait forever: the continuation
+        /// never resumes, `isRefreshing` stays true, and every later refresh becomes a no-op.
+        private let killGraceSeconds: TimeInterval
+
         private let lock = NSLock()
         private var phase: Phase = .pending
+        private var pid: pid_t = 0
         private var timedOut = false
         private var cancelled = false
         private var terminating = false
+        private var graceDeadline: ContinuousClock.Instant?
         private var killWorkItem: DispatchWorkItem?
 
-        init(value: Process, stdoutHandle: FileHandle) {
-            self.value = value
+        init(
+            executablePath: String,
+            arguments: [String],
+            environment: [String: String],
+            stdoutHandle: FileHandle,
+            usesOutputFlag: Bool,
+            killGraceSeconds: TimeInterval
+        ) {
+            self.executablePath = executablePath
+            self.arguments = arguments
+            self.environment = environment
             self.stdoutHandle = stdoutHandle
+            self.usesOutputFlag = usesOutputFlag
+            self.killGraceSeconds = max(0, killGraceSeconds)
         }
 
-        func start() throws {
+        func start() throws -> pid_t {
             try lock.withLock {
                 guard !cancelled else { throw CancellationError() }
-                do {
-                    try value.run()
-                } catch {
+
+                var fileActions: posix_spawn_file_actions_t? = nil
+                guard Darwin.posix_spawn_file_actions_init(&fileActions) == 0 else {
                     throw CollectorError.process("Could not run tokscale")
                 }
+                defer { _ = Darwin.posix_spawn_file_actions_destroy(&fileActions) }
+
+                var attr: posix_spawnattr_t? = nil
+                guard Darwin.posix_spawnattr_init(&attr) == 0 else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+                defer { _ = Darwin.posix_spawnattr_destroy(&attr) }
+
+                let spawnFlags = Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)
+                guard Darwin.posix_spawnattr_setflags(&attr, spawnFlags) == 0,
+                      Darwin.posix_spawnattr_setpgroup(&attr, 0) == 0 else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+
+                guard Darwin.posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
+                      Darwin.posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0 else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+
+                if usesOutputFlag {
+                    guard Darwin.posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0 else {
+                        throw CollectorError.process("Could not run tokscale")
+                    }
+                } else {
+                    guard Darwin.posix_spawn_file_actions_adddup2(&fileActions, stdoutHandle.fileDescriptor, STDOUT_FILENO) == 0 else {
+                        throw CollectorError.process("Could not run tokscale")
+                    }
+                }
+
+                let argvStrings = [executablePath] + arguments
+                var cArgv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) }
+                defer {
+                    for pointer in cArgv {
+                        if let pointer { free(pointer) }
+                    }
+                }
+                guard !cArgv.contains(where: { $0 == nil }) else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+                cArgv.append(nil)
+
+                let envStrings = environment.map { "\($0.key)=\($0.value)" }
+                var cEnvp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) }
+                defer {
+                    for pointer in cEnvp {
+                        if let pointer { free(pointer) }
+                    }
+                }
+                guard !cEnvp.contains(where: { $0 == nil }) else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+                cEnvp.append(nil)
+
+                var spawnedPID: pid_t = 0
+                let spawnError = withUnsafePointer(to: fileActions) { fileActionsPointer in
+                    withUnsafePointer(to: attr) { attrPointer in
+                        cArgv.withUnsafeBufferPointer { argvBuffer in
+                            cEnvp.withUnsafeBufferPointer { envpBuffer in
+                                executablePath.withCString { pathPointer in
+                                    Darwin.posix_spawn(
+                                        &spawnedPID,
+                                        pathPointer,
+                                        fileActionsPointer,
+                                        attrPointer,
+                                        argvBuffer.baseAddress!,
+                                        envpBuffer.baseAddress!
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                guard spawnError == 0, spawnedPID > 0 else {
+                    throw CollectorError.process("Could not run tokscale")
+                }
+
+                pid = spawnedPID
                 phase = .running
                 if timedOut || cancelled {
                     terminateLocked()
                 }
+                return spawnedPID
             }
         }
 
-        func finish() {
-            lock.withLock {
+        func waitForExit(pid: pid_t) -> Outcome {
+            var info = siginfo_t()
+            var waitIDResult: Int32
+            repeat {
+                waitIDResult = Darwin.waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT)
+            } while waitIDResult < 0 && errno == EINTR
+
+            if waitIDResult == 0 {
+                return lock.withLock {
+                    phase = .exited
+                    killWorkItem?.cancel()
+                    killWorkItem = nil
+                    var rawStatus: Int32 = 0
+                    var waited: pid_t
+                    repeat {
+                        waited = Darwin.waitpid(pid, &rawStatus, 0)
+                    } while waited < 0 && errno == EINTR
+                    let exitStatus = Self.decodeTerminationStatus(rawStatus: rawStatus, waitedPID: waited)
+                    return Outcome(
+                        terminationStatus: exitStatus,
+                        timedOut: timedOut,
+                        cancelled: cancelled,
+                        graceDeadline: graceDeadline
+                    )
+                }
+            }
+
+            var rawStatus: Int32 = 0
+            var waited: pid_t
+            repeat {
+                waited = Darwin.waitpid(pid, &rawStatus, 0)
+            } while waited < 0 && errno == EINTR
+            let exitStatus = Self.decodeTerminationStatus(rawStatus: rawStatus, waitedPID: waited)
+            return lock.withLock {
                 phase = .exited
                 killWorkItem?.cancel()
                 killWorkItem = nil
+                return Outcome(
+                    terminationStatus: exitStatus,
+                    timedOut: timedOut,
+                    cancelled: cancelled,
+                    graceDeadline: graceDeadline
+                )
             }
         }
 
-        func outcomeState() -> (timedOut: Bool, cancelled: Bool) {
-            lock.withLock { (timedOut, cancelled) }
+        private static func decodeTerminationStatus(rawStatus: Int32, waitedPID: pid_t) -> Int32 {
+            guard waitedPID > 0 else { return -1 }
+            let signalNumber = rawStatus & 0x7f
+            if signalNumber == 0 {
+                return (rawStatus >> 8) & 0xff
+            }
+            return signalNumber
         }
 
         func timeOut() {
@@ -740,22 +942,48 @@ public struct TokscaleCollector: UsageCollector {
             }
         }
 
-        /// SIGTERM, then SIGKILL once the grace period passes with the child still alive. SIGKILL cannot be
-        /// ignored, so `waitUntilExit` always returns and the continuation always resumes.
+        /// SIGTERM to the entire process group, then SIGKILL once the grace period passes with the group
+        /// still alive. SIGKILL cannot be ignored, so `waitpid` always returns and no grandchild leaks.
         private func terminateLocked() {
-            guard phase == .running, !terminating else { return }
+            guard phase == .running, !terminating, pid > 0 else { return }
             terminating = true
-            guard value.isRunning else { return }
-            value.terminate()
-            let pid = value.processIdentifier
+            let targetPID = pid
+            let graceNanoseconds = Int64((killGraceSeconds * 1_000_000_000).rounded())
+            graceDeadline = ContinuousClock.now.advanced(by: .nanoseconds(max(0, graceNanoseconds)))
+
+            _ = Darwin.kill(-targetPID, SIGTERM)
+            _ = Darwin.kill(targetPID, SIGTERM)
+
             let workItem = DispatchWorkItem { [weak self] in
                 self?.lock.withLock {
-                    guard let self, self.phase == .running, self.value.isRunning, pid > 0 else { return }
-                    _ = kill(pid, SIGKILL)
+                    guard let self, self.phase == .running, self.pid == targetPID, targetPID > 0 else { return }
+                    _ = Darwin.kill(-targetPID, SIGKILL)
+                    _ = Darwin.kill(targetPID, SIGKILL)
                 }
             }
             killWorkItem = workItem
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.killGrace, execute: workItem)
+            DispatchQueue.global(qos: .utility).asyncAfter(
+                deadline: .now() + killGraceSeconds,
+                execute: workItem
+            )
+        }
+
+        func drainProcessGroupIfTerminated(pid: pid_t, outcome: Outcome) {
+            guard (outcome.timedOut || outcome.cancelled), pid > 0 else { return }
+            guard Darwin.kill(-pid, 0) == 0 else { return }
+
+            let deadline = outcome.graceDeadline ?? ContinuousClock.now
+            while Darwin.kill(-pid, 0) == 0 {
+                if ContinuousClock.now >= deadline {
+                    _ = Darwin.kill(-pid, SIGKILL)
+                    _ = Darwin.kill(pid, SIGKILL)
+                    break
+                }
+                Darwin.usleep(5_000)
+            }
+            for _ in 0..<20 where Darwin.kill(-pid, 0) == 0 {
+                Darwin.usleep(5_000)
+            }
         }
     }
 

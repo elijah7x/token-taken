@@ -6,13 +6,19 @@ import TokenTakenKit
 /// Atmosphere menu bar panel: today's total and cost estimate, top sources with thin bars and shares,
 /// collection/sync status, and actions for opening the dashboard, Settings, or quitting.
 struct MenuBarContent: View {
+    var isPanelVisible: Bool
+    var onDismiss: () -> Void
+
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    init(isPanelVisible: Bool = true, onDismiss: @escaping () -> Void = {}) {
+        self.isPanelVisible = isPanelVisible
+        self.onDismiss = onDismiss
+    }
 
     private var today: UsageSummary { model.todaySummary }
 
@@ -58,11 +64,10 @@ struct MenuBarContent: View {
                 Palette.solid
             }
         }
-        .onAppear { model.refresh() }
     }
 
     private var headerRow: some View {
-        TimelineView(.everyMinute) { _ in
+        VisibleMinuteTimeline(paused: !isPanelVisible) { _ in
             let hasIssue = model.hasStatusIssue && refreshCoordinator?.isRefreshing != true
             let hasSevereIssue = hasIssue && model.hasSevereStatusIssue
             let hasSyncIssue = settings.syncEnabled
@@ -80,10 +85,9 @@ struct MenuBarContent: View {
                     Button {
                         router.openSettings(
                             for: hasIssue ? model.dataIssues : nil,
-                            syncIssue: hasIssue && hasSyncIssue,
-                            using: openWindow
+                            syncIssue: hasIssue && hasSyncIssue
                         )
-                        dismiss()
+                        onDismiss()
                     } label: {
                         HStack(spacing: 5) {
                             if hasSevereIssue {
@@ -252,8 +256,8 @@ struct MenuBarContent: View {
             Spacer(minLength: 4)
 
             Button("What's New") {
-                router.openWhatsNew(using: openWindow)
-                dismiss()
+                router.openWhatsNew()
+                onDismiss()
             }
             .buttonStyle(.plain)
             .font(ThemeFont.role(.sectionHeader))
@@ -290,15 +294,13 @@ struct MenuBarContent: View {
 
             HStack(spacing: 6) {
                 MenuBarPrimaryButton(title: "Open Token Taken") {
-                    router.route = .dashboard
-                    openWindow(id: MainWindowView.windowID)
-                    NSApplication.shared.activate()
-                    dismiss()
+                    router.openDashboard()
+                    onDismiss()
                 }
 
                 MenuBarSecondaryButton(title: "Settings…", foreground: Palette.ink1) {
-                    router.openSettings(using: openWindow)
-                    dismiss()
+                    router.openSettings()
+                    onDismiss()
                 }
 
                 MenuBarSecondaryButton(title: "Quit", foreground: Palette.ink2) {

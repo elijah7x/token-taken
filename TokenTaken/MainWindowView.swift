@@ -11,6 +11,18 @@ final class MainWindowRouter {
     var route: Route = .dashboard
     var settingsSection: SettingsSection = .general
     var expandWhatsNewOnAppear = false
+    @ObservationIgnored var presentMainWindow: (() -> Void)?
+
+    /// Shows the dashboard inside the main window.
+    func openDashboard(using openWindow: OpenWindowAction? = nil) {
+        route = .dashboard
+        if let presentMainWindow {
+            presentMainWindow()
+        } else {
+            openWindow?(id: MainWindowView.windowID)
+            NSApplication.shared.activate()
+        }
+    }
 
     /// Shows Settings inside the main window, at the section that explains `issues` when present.
     func openSettings(
@@ -25,8 +37,12 @@ final class MainWindowRouter {
             settingsSection = .sync
         }
         route = .settings
-        openWindow?(id: MainWindowView.windowID)
-        NSApplication.shared.activate()
+        if let presentMainWindow {
+            presentMainWindow()
+        } else {
+            openWindow?(id: MainWindowView.windowID)
+            NSApplication.shared.activate()
+        }
     }
 
     /// Shows Settings › About and requests expanding the What's New section on appear.
@@ -614,8 +630,8 @@ private struct TrayFooter: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            TimelineView(.everyMinute) { context in
-                modeIndicator(now: context.date)
+            VisibleMinuteTimeline { now in
+                modeIndicator(now: now)
             }
             Spacer(minLength: 4)
             RefreshNowButton(refreshCoordinator: refreshCoordinator)
@@ -828,6 +844,7 @@ struct RefreshNowButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isSpinning = false
+    @State private var isWindowVisible = true
 
     private var isRefreshing: Bool {
         refreshCoordinator?.isRefreshing == true
@@ -835,6 +852,10 @@ struct RefreshNowButton: View {
 
     private var showsUpdatingText: Bool {
         isRefreshing && reduceMotion
+    }
+
+    private var shouldSpin: Bool {
+        isRefreshing && !reduceMotion && isWindowVisible
     }
 
     var body: some View {
@@ -846,7 +867,9 @@ struct RefreshNowButton: View {
                     .font(.system(size: 13, weight: .medium))
                     .rotationEffect(.degrees(isSpinning ? 360 : 0))
                     .animation(
-                        isSpinning ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
+                        isSpinning
+                            ? .linear(duration: 0.9).repeatForever(autoreverses: false)
+                            : (isWindowVisible && !reduceMotion ? .default : nil),
                         value: isSpinning
                     )
                     .accessibilityHidden(true)
@@ -867,11 +890,16 @@ struct RefreshNowButton: View {
         .opacity(refreshCoordinator == nil ? 0.45 : 1)
         .help(Text(isRefreshing ? "Updating…" : "Refresh now"))
         .accessibilityLabel(Text(isRefreshing ? "Updating…" : "Refresh now"))
-        .onChange(of: isRefreshing, initial: true) { _, refreshing in
-            isSpinning = refreshing && !reduceMotion
+        .background {
+            WindowVisibilityProbe { isWindowVisible = $0 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .onChange(of: reduceMotion) { _, reduced in
-            isSpinning = isRefreshing && !reduced
+        .onChange(of: shouldSpin, initial: true) { _, spinning in
+            isSpinning = spinning
+        }
+        .onDisappear {
+            isSpinning = false
         }
     }
 }

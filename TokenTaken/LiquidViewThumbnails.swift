@@ -72,7 +72,7 @@ struct SettingsVisualTile<Content: View>: View {
                 }
 
                 Text(title)
-                    .font(ThemeFont.make(13, weight: .regular))
+                    .font(ThemeFont.make(12, weight: .regular))
                     .foregroundStyle(isSelected ? Palette.ink1 : Palette.ink2)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)

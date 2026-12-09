@@ -197,7 +197,7 @@ final class AppModel {
     private var selectedPeriod: Period
     @ObservationIgnored private let settings: AppSettings?
     @ObservationIgnored private let fixedStore: (any UsageStore)?
-    @ObservationIgnored private let realStore: SQLiteUsageStore?
+    @ObservationIgnored private var realStore: SQLiteUsageStore?
     @ObservationIgnored private let emptyStore: EmptyUsageStore
     @ObservationIgnored private weak var refreshCoordinator: RefreshCoordinator?
     @ObservationIgnored private var refreshGeneration: UInt64 = 0
@@ -231,6 +231,10 @@ final class AppModel {
     }
     #endif
 
+    convenience init(settings: AppSettings, period: Period = .month) {
+        self.init(settings: settings, store: nil, period: period, storageError: nil)
+    }
+
     init(settings: AppSettings, store: SQLiteUsageStore?, period: Period = .month, storageError: String? = nil) {
         self.settings = settings
         fixedStore = nil
@@ -250,6 +254,69 @@ final class AppModel {
         lensBuckets = loaded.snapshot.lensBuckets
         cachedLensBuckets = loaded.snapshot.lensBucketsByPeriod
         isEmpty = loaded.snapshot.isEmpty
+    }
+
+    nonisolated static func openInitialState(
+        databaseURL: URL,
+        settingsSnapshotSyncEnabled: Bool,
+        syncMode: SyncMode,
+        s3Config: S3SyncConfig?,
+        period: Period
+    ) throws -> (store: SQLiteUsageStore, health: [SourceHealth], snapshot: LoadedSnapshot) {
+        _ = s3Config
+        let store = try SQLiteUsageStore(url: databaseURL)
+        let health = try store.health().map { $0.markingStale() }
+        let initialStore: any UsageStore = (settingsSnapshotSyncEnabled || syncMode != .off)
+            ? MergedUsageStore(local: store, remote: [])
+            : store
+        let loaded = load(initialStore, period: period)
+        let snapshot = LoadedSnapshot(
+            summary: loaded.snapshot.summary,
+            today: loaded.snapshot.today,
+            lensBuckets: loaded.snapshot.lensBuckets,
+            lensBucketsByPeriod: loaded.snapshot.lensBucketsByPeriod,
+            isEmpty: loaded.snapshot.isEmpty,
+            readError: loaded.error
+        )
+        return (store, health, snapshot)
+    }
+
+    @MainActor
+    func applyInitialLoadedStore(
+        _ store: SQLiteUsageStore,
+        snapshot: LoadedSnapshot,
+        coordinator: RefreshCoordinator
+    ) {
+        refreshGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        realStore = store
+        storageError = nil
+        attach(to: coordinator)
+        if selectedPeriod == snapshot.summary.period {
+            summary = snapshot.summary
+            todaySummary = snapshot.today
+            lensBuckets = snapshot.lensBuckets
+            cachedLensBuckets = snapshot.lensBucketsByPeriod
+            isEmpty = snapshot.isEmpty
+            readError = snapshot.readError
+        } else {
+            todaySummary = snapshot.today
+            cachedLensBuckets = snapshot.lensBucketsByPeriod
+            lensBuckets = snapshot.lensBucketsByPeriod[selectedPeriod] ?? []
+            isEmpty = snapshot.isEmpty
+            readError = snapshot.readError
+            refresh()
+        }
+    }
+
+    @MainActor
+    func applyStorageError(_ message: String) {
+        refreshGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        realStore = nil
+        storageError = message
     }
 
     /// The store is read once per refresh; emptiness is judged from those same rows.
@@ -301,12 +368,13 @@ final class AppModel {
         }
     }
 
-    private struct LoadedSnapshot: Sendable {
+    struct LoadedSnapshot: Sendable {
         let summary: UsageSummary
         let today: UsageSummary
         let lensBuckets: [LensBucket]
         let lensBucketsByPeriod: [Period: [LensBucket]]
         let isEmpty: Bool
+        var readError: String? = nil
     }
 
     nonisolated private static func computeSnapshot(

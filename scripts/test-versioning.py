@@ -420,7 +420,15 @@ class MakeUpdateFeedTests(unittest.TestCase):
         out = work / "updates.json"
         return dmg, out
 
-    def run_feed(self, dmg, out, version="0.6.1", build="41", min_os="26.0"):
+    def run_feed(
+        self,
+        dmg,
+        out,
+        version="0.6.1",
+        build="41",
+        min_os="26.0",
+        base_url="https://elijah.ac.cn/token-taken/releases/v0.6.1-41",
+    ):
         return run_cmd(
             [
                 sys.executable,
@@ -434,7 +442,7 @@ class MakeUpdateFeedTests(unittest.TestCase):
                 "--minimum-system-version",
                 min_os,
                 "--base-url",
-                "https://example.com/releases/v0.6.1-41",
+                base_url,
                 "--output",
                 str(out),
             ]
@@ -461,6 +469,16 @@ class MakeUpdateFeedTests(unittest.TestCase):
             json.loads(out.read_text(encoding="utf-8"))["minimum_system_version"],
             "26.0.1",
         )
+
+    def test_rejects_unlisted_download_host(self):
+        dmg, out = self.make_feed_inputs()
+        proc = self.run_feed(
+            dmg,
+            out,
+            base_url="https://example.com/releases/v0.6.1-41",
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("allowed download hosts", proc.stderr)
 
     def test_rejects_invalid_versions(self):
         dmg, out = self.make_feed_inputs()

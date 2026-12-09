@@ -8,16 +8,16 @@ import TokenTakenKit
 
 /// Shared typography scale for Settings, built on `ThemeFont.make` so Field stays serif and Liquid Glass stays sans.
 private enum SettingsType {
-    static var navRegular: Font { ThemeFont.make(15, weight: .regular) }
-    static var navStrong: Font { ThemeFont.make(15, weight: .medium) }
-    static var sectionHeader: Font { ThemeFont.make(15, weight: .semibold) }
-    static var rowTitle: Font { ThemeFont.make(15, weight: .regular) }
-    static var rowValue: Font { ThemeFont.make(14, weight: .regular, numeric: true) }
-    static var rowDetail: Font { ThemeFont.make(13, weight: .regular) }
+    static var navRegular: Font { ThemeFont.make(14, weight: .regular) }
+    static var navStrong: Font { ThemeFont.make(14, weight: .medium) }
+    static var sectionHeader: Font { ThemeFont.make(14, weight: .semibold) }
+    static var rowTitle: Font { ThemeFont.make(14, weight: .regular) }
+    static var rowValue: Font { ThemeFont.make(13, weight: .regular, numeric: true) }
+    static var rowDetail: Font { ThemeFont.make(12, weight: .regular) }
     static var control: Font { ThemeFont.make(13.5, weight: .medium) }
-    static var caption: Font { ThemeFont.make(12, weight: .regular) }
-    static var releaseHeading: Font { ThemeFont.make(14, weight: .semibold) }
-    static var releaseBody: Font { ThemeFont.make(13.5, weight: .regular) }
+    static var caption: Font { ThemeFont.make(11, weight: .regular) }
+    static var releaseHeading: Font { ThemeFont.make(13, weight: .semibold) }
+    static var releaseBody: Font { ThemeFont.make(13, weight: .regular) }
 }
 
 private enum SettingsMetrics {
@@ -78,7 +78,7 @@ struct SettingsSidebar: View {
                 router.route = .dashboard
             }
 
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 ForEach(Array(SettingsSection.allCases.enumerated()), id: \.element.id) { index, section in
                     SettingsNavigationButton(
                         section: section,
@@ -105,7 +105,7 @@ struct SettingsSidebar: View {
 
             HStack(spacing: 6) {
                 Circle()
-                    .fill(Palette.healthOK)
+                    .fill(Palette.ink3)
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
                 Text("Local data · Read-only")
@@ -211,7 +211,7 @@ private struct SettingsBackRow: View {
                     .accessibilityHidden(true)
 
                 Text("Overview")
-                    .font(SettingsType.navStrong)
+                    .font(isHovered ? SettingsType.navStrong : SettingsType.navRegular)
                     .foregroundStyle(isHovered ? Palette.ink1 : Palette.ink2)
                     .lineLimit(1)
 
@@ -219,7 +219,7 @@ private struct SettingsBackRow: View {
             }
             .padding(.trailing, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 34)
+            .frame(height: 30)
             .background {
                 shape.fill(isHovered ? Palette.ink1.opacity(0.06) : .clear)
             }
@@ -322,7 +322,7 @@ private struct SettingsNavigationButton: View {
             .foregroundStyle(foregroundColor)
             .padding(.leading, 20)
             .padding(.trailing, 8)
-            .frame(height: 32)
+            .frame(height: 28)
             .background {
                 shape.fill(backgroundFill)
             }
@@ -465,7 +465,7 @@ private struct GlassMenuPicker<SelectionValue: Hashable, CurrentLabel: View, Opt
                     .foregroundStyle(Palette.ink1)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(Palette.ink2)
                     .accessibilityHidden(true)
             }
@@ -508,7 +508,7 @@ private struct SettingsGroupCaption<Trailing: View>: View {
                 trailing
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
     }
 }
 
@@ -529,13 +529,6 @@ private struct SettingsRowsGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { subviews in
                 ForEach(subviews) { subview in
-                    if subview.id != subviews.first?.id {
-                        Rectangle()
-                            .fill(Palette.hairline)
-                            .frame(height: ThemeChrome.ruleWidth)
-                            .padding(.leading, SettingsMetrics.cardLeading)
-                            .accessibilityHidden(true)
-                    }
                     subview
                         .padding(.leading, SettingsMetrics.cardLeading)
                         .padding(.trailing, SettingsMetrics.cardTrailing)
@@ -552,9 +545,14 @@ private struct SettingsScanActionPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isSpinning = false
+    @State private var windowVisible = true
 
     private var isRefreshing: Bool {
         refreshCoordinator?.isRefreshing == true
+    }
+
+    private var shouldSpin: Bool {
+        isRefreshing && !reduceMotion && windowVisible
     }
 
     var body: some View {
@@ -562,7 +560,7 @@ private struct SettingsScanActionPill: View {
             Task { await refreshCoordinator?.refresh(userInitiated: true) }
         } label: {
             HStack(spacing: 6) {
-                if isRefreshing && reduceMotion {
+                if isRefreshing && reduceMotion && windowVisible {
                     ProgressView()
                         .controlSize(.small)
                         .tint(Palette.roleAccent)
@@ -572,7 +570,9 @@ private struct SettingsScanActionPill: View {
                         .foregroundStyle(Palette.ink2)
                         .rotationEffect(.degrees(isSpinning ? 360 : 0))
                         .animation(
-                            isSpinning ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
+                            isSpinning
+                                ? .linear(duration: 0.9).repeatForever(autoreverses: false)
+                                : (windowVisible ? .default : .linear(duration: 0)),
                             value: isSpinning
                         )
                         .accessibilityHidden(true)
@@ -592,11 +592,16 @@ private struct SettingsScanActionPill: View {
         .disabled(refreshCoordinator == nil || isRefreshing)
         .opacity(refreshCoordinator == nil ? 0.45 : 1)
         .accessibilityLabel(Text(isRefreshing ? "Scanning…" : "Scan now"))
-        .onChange(of: isRefreshing, initial: true) { _, refreshing in
-            isSpinning = refreshing && !reduceMotion
+        .background {
+            WindowVisibilityProbe { visible in
+                windowVisible = visible
+            }
         }
-        .onChange(of: reduceMotion) { _, reduced in
-            isSpinning = isRefreshing && !reduced
+        .onChange(of: shouldSpin, initial: true) { _, spinning in
+            isSpinning = spinning
+        }
+        .onDisappear {
+            isSpinning = false
         }
     }
 }
@@ -627,7 +632,7 @@ private struct SettingsControlRow<Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 if showsTitle {
                     Text(title)
                         .font(SettingsType.rowTitle)
@@ -820,13 +825,13 @@ private struct GeneralSettingsTab: View {
                     }
 
 
-                    TimelineView(.everyMinute) { context in
+                    VisibleMinuteTimeline(paused: model.lastUpdated == nil || refreshCoordinator?.isRefreshing == true) { now in
                         HStack(spacing: 16) {
                             Text("Last updated")
                                 .font(SettingsType.rowTitle)
                                 .foregroundStyle(Palette.ink1)
                             Spacer(minLength: 12)
-                            lastUpdatedText(now: context.date)
+                            lastUpdatedText(now: now)
                                 .font(SettingsType.rowValue)
                                 .foregroundStyle(Palette.ink2)
                         }
@@ -986,7 +991,7 @@ private struct InterfaceTransparencySlider: View {
                 .help(reduceTransparency ? Text(reduceTransparencyHelp) : Text("Transparent"))
                 .accessibilityHidden(true)
             Text(value, format: .percent.precision(.fractionLength(0)))
-                .font(ThemeFont.make(12.5, numeric: true))
+                .font(ThemeFont.make(12, numeric: true))
                 .foregroundStyle(Palette.ink2)
                 .frame(width: 44, alignment: .trailing)
                 .accessibilityHidden(true)
@@ -1013,11 +1018,13 @@ private struct SourcesSettingsTab: View {
     @State private var detectedOnDiskSourceIDs: Set<String> = []
     @State private var localMonthReloadTask: Task<Void, Never>?
     @State private var localMonthReloadGeneration: UInt64 = 0
+    @State private var detectedSourcesTask: Task<Set<String>, Never>?
+    @State private var detectedSourcesGeneration: UInt64 = 0
 
     /// Account-scoped sources have no local log folder, so they never enter the installed/not-installed ledger.
-    private static let accountSourceIDs = SourceCatalog.accountSourceIDs
+    private nonisolated static let accountSourceIDs = SourceCatalog.accountSourceIDs
 
-    private static let dataLocations = [
+    private nonisolated static let dataLocations = [
         "claude": [".claude"],
         "codex": [".codex"],
         "zcode": [".zcode/cli/db/db.sqlite"],
@@ -1039,74 +1046,77 @@ private struct SourcesSettingsTab: View {
 
     var body: some View {
         @Bindable var settings = settings
-        TimelineView(.everyMinute) { context in
-            let ledger = makeLedger(now: context.date)
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
-                VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                    SettingsGroupCaption(title: "Installed harnesses") {
-                        SettingsScanActionPill()
-                    }
-
-                    SettingsRowsGroup {
-                        if ledger.installed.isEmpty {
-                            Text("No installed harnesses found")
-                                .font(SettingsType.rowTitle)
-                                .foregroundStyle(Palette.ink3)
-                                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-                                .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
-                        } else {
-                            ForEach(ledger.installed) { item in
-                                sourceRow(item, now: context.date)
-                            }
-                        }
-
-                        if !ledger.notInstalled.isEmpty {
-                            notInstalledRow(ledger.notInstalled)
-                        }
-                    }
+        let ledger = makeLedger()
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                SettingsGroupCaption(title: "Installed harnesses") {
+                    SettingsScanActionPill()
                 }
 
-                VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                    SettingsGroupCaption(title: "Account harnesses")
-
-                    SettingsRowsGroup {
-                        cursorAccountRow(isOn: $settings.cursorAccountCollection, now: context.date)
-                    }
-                }
-
-                if let override = settings.tokscalePathOverride, !override.isEmpty {
-                    VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                        SettingsGroupCaption(title: "Advanced")
-
-                        SettingsRowsGroup {
-                            SettingsControlRow(title: "tokscale path override") {
-                                HStack(spacing: 10) {
-                                    Text(verbatim: override)
-                                        .font(.system(size: 12.5, design: .monospaced))
-                                        .foregroundStyle(Palette.ink2)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                        .textSelection(.enabled)
-                                        .help(override)
-
-                                    SettingsSecondaryButton("Reset") {
-                                        settings.tokscalePathOverride = nil
-                                        refreshCoordinator?.updateEngineStatus()
-                                    }
+                SettingsRowsGroup {
+                    if ledger.installed.isEmpty {
+                        Text("No installed harnesses found")
+                            .font(SettingsType.rowTitle)
+                            .foregroundStyle(Palette.ink3)
+                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
+                    } else {
+                        VisibleMinuteTimeline { now in
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(ledger.installed) { item in
+                                    sourceRow(item, now: now)
                                 }
-                                .accessibilityElement(children: .contain)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    if !ledger.notInstalled.isEmpty {
+                        notInstalledRow(ledger.notInstalled)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                SettingsGroupCaption(title: "Account harnesses")
+
+                SettingsRowsGroup {
+                    cursorAccountRow(isOn: $settings.cursorAccountCollection)
+                }
+            }
+
+            if let override = settings.tokscalePathOverride, !override.isEmpty {
+                VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                    SettingsGroupCaption(title: "Advanced")
+
+                    SettingsRowsGroup {
+                        SettingsControlRow(title: "tokscale path override") {
+                            HStack(spacing: 10) {
+                                Text(verbatim: override)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(Palette.ink2)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .textSelection(.enabled)
+                                    .help(override)
+
+                                SettingsSecondaryButton("Reset") {
+                                    settings.tokscalePathOverride = nil
+                                    refreshCoordinator?.updateEngineStatus()
+                                }
+                            }
+                            .accessibilityElement(children: .contain)
                         }
                     }
                 }
-
-                Text("Harnesses are identified automatically from local logs; no manual setup is needed.")
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsNotInstalled)
+
+            Text("Harnesses are identified automatically from local logs; no manual setup is needed.")
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsNotInstalled)
         .onAppear(perform: reloadSourcesState)
         .onChange(of: model.lastUpdated) { _, _ in reloadSourcesState() }
         .onChange(of: refreshCoordinator?.isRefreshing) { _, refreshing in
@@ -1117,6 +1127,8 @@ private struct SourcesSettingsTab: View {
         .onDisappear {
             localMonthReloadTask?.cancel()
             localMonthReloadTask = nil
+            detectedSourcesTask?.cancel()
+            detectedSourcesTask = nil
         }
     }
 
@@ -1126,16 +1138,34 @@ private struct SourcesSettingsTab: View {
     }
 
     private func reloadDetectedSources() {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        detectedOnDiskSourceIDs = Set(
-            SourceCatalog.all.compactMap { source in
-                guard !Self.accountSourceIDs.contains(source.id) else { return nil }
-                let exists = Self.dataLocations[source.id, default: []].contains { path in
-                    FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path)
-                }
-                return exists ? source.id : nil
+        detectedSourcesGeneration &+= 1
+        let generation = detectedSourcesGeneration
+        detectedSourcesTask?.cancel()
+        let task = Task.detached(priority: .userInitiated) {
+            SourcesSettingsTab.detectOnDiskSourceIDs()
+        }
+        detectedSourcesTask = task
+        Task { @MainActor in
+            let detected = await task.value
+            guard !task.isCancelled, detectedSourcesGeneration == generation else { return }
+            detectedOnDiskSourceIDs = detected
+        }
+    }
+
+    private nonisolated static func detectOnDiskSourceIDs() -> Set<String> {
+        let fileManager = FileManager.default
+        let home = fileManager.homeDirectoryForCurrentUser
+        var detected = Set<String>()
+        for source in SourceCatalog.all where !accountSourceIDs.contains(source.id) {
+            if Task.isCancelled { return detected }
+            let exists = dataLocations[source.id, default: []].contains { path in
+                fileManager.fileExists(atPath: home.appendingPathComponent(path).path)
             }
-        )
+            if exists {
+                detected.insert(source.id)
+            }
+        }
+        return detected
     }
 
     private func reloadLocalMonthUsage() {
@@ -1170,7 +1200,7 @@ private struct SourcesSettingsTab: View {
         }
     }
 
-    private func makeLedger(now: Date) -> (installed: [SourceLedgerEntry], notInstalled: [SourceInfo]) {
+    private func makeLedger() -> (installed: [SourceLedgerEntry], notInstalled: [SourceInfo]) {
         let healthByID = Dictionary(
             (refreshCoordinator?.health ?? []).map { ($0.sourceID, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -1181,11 +1211,10 @@ private struct SourcesSettingsTab: View {
         for (index, source) in SourceCatalog.all.enumerated() {
             if Self.accountSourceIDs.contains(source.id) { continue }
             if let health = healthByID[source.id] {
-                let currentHealth = health.markingStale(now: now)
-                if currentHealth.state == .notInstalled {
+                if health.state == .notInstalled {
                     notInstalled.append(source)
                 } else {
-                    installed.append((index, SourceLedgerEntry(source: source, health: currentHealth)))
+                    installed.append((index, SourceLedgerEntry(source: source, health: health)))
                 }
             } else if detectedOnDiskSourceIDs.contains(source.id) {
                 installed.append((index, SourceLedgerEntry(
@@ -1220,9 +1249,10 @@ private struct SourcesSettingsTab: View {
     }
 
     private func sourceRow(_ entry: SourceLedgerEntry, now: Date) -> some View {
+        let health = entry.health.markingStale(now: now)
         let monthTokens = localMonthBySource[entry.id] ?? 0
-        let errorMessage = visibleErrorMessage(for: entry.health)
-        let showsSkippedInfo = entry.health.state == .ok && entry.health.skippedRecords > 0
+        let errorMessage = visibleErrorMessage(for: health)
+        let showsSkippedInfo = health.state == .ok && health.skippedRecords > 0
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 HStack(spacing: 9) {
@@ -1250,7 +1280,7 @@ private struct SourcesSettingsTab: View {
 
                 HStack(spacing: 8) {
                     HStack(spacing: 4) {
-                        SourceHealthLabel(state: entry.health.state)
+                        SourceHealthLabel(state: health.state)
                         if showsSkippedInfo {
                             DataHoverPopover(width: 280) {
                                 Image(systemName: "info.circle")
@@ -1263,7 +1293,7 @@ private struct SourcesSettingsTab: View {
                             .accessibilityLabel(Text("Collection details"))
                         }
                     }
-                    Text(verbatim: entry.health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
+                    Text(verbatim: health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
                         .font(ThemeFont.make(12, numeric: true))
                         .foregroundStyle(Palette.ink3)
                         .lineLimit(1)
@@ -1274,7 +1304,7 @@ private struct SourcesSettingsTab: View {
             if let errorMessage {
                 Text(verbatim: errorMessage)
                     .font(SettingsType.rowDetail)
-                    .foregroundStyle(entry.health.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
+                    .foregroundStyle(health.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1285,10 +1315,10 @@ private struct SourcesSettingsTab: View {
     }
 
     /// Cursor has no local log folder to detect: it reads Cursor's own sign-in and the account's export.
-    private func cursorAccountRow(isOn: Binding<Bool>, now: Date) -> some View {
+    private func cursorAccountRow(isOn: Binding<Bool>) -> some View {
         let source = SourceCatalog.info(for: "cursor")
-        let health = refreshCoordinator?.health.first(where: { $0.sourceID == source.id })?.markingStale(now: now)
-        let errorMessage = health.flatMap { visibleErrorMessage(for: $0) }
+        let rawHealth = refreshCoordinator?.health.first(where: { $0.sourceID == source.id })
+        let errorMessage = rawHealth.flatMap { visibleErrorMessage(for: $0) }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 HStack(spacing: 9) {
@@ -1302,13 +1332,18 @@ private struct SourcesSettingsTab: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 8) {
-                    HStack(spacing: 8) {
+                    Group {
                         if isOn.wrappedValue {
-                            if let health {
-                                SourceHealthLabel(state: health.state)
-                                Text(verbatim: health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
-                                    .font(ThemeFont.make(12, numeric: true))
-                                    .foregroundStyle(Palette.ink3)
+                            if let rawHealth {
+                                VisibleMinuteTimeline { now in
+                                    let health = rawHealth.markingStale(now: now)
+                                    HStack(spacing: 8) {
+                                        SourceHealthLabel(state: health.state)
+                                        Text(verbatim: health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
+                                            .font(ThemeFont.make(12, numeric: true))
+                                            .foregroundStyle(Palette.ink3)
+                                    }
+                                }
                             } else {
                                 Text("Not collected yet")
                                     .font(SettingsType.caption)
@@ -1338,7 +1373,7 @@ private struct SourcesSettingsTab: View {
             if isOn.wrappedValue, let errorMessage {
                 Text(verbatim: errorMessage)
                     .font(SettingsType.rowDetail)
-                    .foregroundStyle(health?.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
+                    .foregroundStyle(rawHealth?.state == .failed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1452,7 +1487,7 @@ private struct SourceHealthLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
         }
-        .font(ThemeFont.make(12, weight: state == .ok || state == .failed ? .semibold : .medium))
+        .font(ThemeFont.make(12, weight: state.fontWeight))
         .foregroundStyle(state.textColor)
         .accessibilityElement(children: .combine)
     }
@@ -1469,14 +1504,21 @@ private extension SourceHealth.State {
         }
     }
 
+    var fontWeight: Font.Weight {
+        switch self {
+        case .unavailable, .failed:
+            .medium
+        case .ok, .stale, .notInstalled:
+            .regular
+        }
+    }
+
     var dotColor: Color {
         switch self {
-        case .ok:
-            Palette.healthOK
+        case .ok, .stale, .notInstalled:
+            Palette.ink3
         case .unavailable:
             Palette.healthWarn
-        case .stale, .notInstalled:
-            Palette.ink3
         case .failed:
             Palette.healthFailed
         }
@@ -1485,13 +1527,13 @@ private extension SourceHealth.State {
     var textColor: Color {
         switch self {
         case .ok:
-            Palette.healthOK
+            Palette.ink2
         case .unavailable:
             Palette.healthWarn
         case .stale, .notInstalled:
             Palette.ink3
         case .failed:
-            dotColor
+            Palette.healthFailed
         }
     }
 }
@@ -1519,6 +1561,8 @@ private struct SyncSettingsTab: View {
     @State private var copyResetTask: Task<Void, Never>?
     @State private var isShowingQRPopover = false
     @State private var probeTask: Task<Void, Never>?
+    @State private var iCloudCheckTask: Task<Bool, Never>?
+    @State private var iCloudCheckGeneration: UInt64 = 0
 
     private var syncMethodHelp: LocalizedStringKey? {
         switch settings.syncMode {
@@ -1682,8 +1726,10 @@ private struct SyncSettingsTab: View {
                     }
 
                     if settings.mobileReportEnabled {
-                        TimelineView(.everyMinute) { _ in
-                            mobileReportStatusRow(refreshCoordinator?.mobileReportStatus ?? .disabled)
+                        let mobileStatus = refreshCoordinator?.mobileReportStatus ?? .disabled
+                        let isPublished: Bool = if case .published = mobileStatus { true } else { false }
+                        VisibleMinuteTimeline(paused: !isPublished) { now in
+                            mobileReportStatusRow(mobileStatus, now: now)
                         }
                     }
                 }
@@ -1721,10 +1767,10 @@ private struct SyncSettingsTab: View {
                         .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowMinHeight, alignment: .leading)
                     }
                 } else {
-                    TimelineView(.everyMinute) { context in
+                    VisibleMinuteTimeline { now in
                         SettingsRowsGroup {
                             ForEach(model.remoteDevices, id: \.deviceID) { device in
-                                remoteRow(device, now: context.date)
+                                remoteRow(device, now: now)
                             }
                         }
                     }
@@ -1767,6 +1813,8 @@ private struct SyncSettingsTab: View {
             probeTask = nil
             copyResetTask?.cancel()
             copyResetTask = nil
+            iCloudCheckTask?.cancel()
+            iCloudCheckTask = nil
         }
     }
 
@@ -1826,7 +1874,7 @@ private struct SyncSettingsTab: View {
                 .disabled(isProbingS3)
         }
         .padding(.vertical, 9)
-        .frame(minHeight: 46)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     private var s3FormFooterRow: some View {
@@ -1950,7 +1998,7 @@ private struct SyncSettingsTab: View {
                 SettingsSecondaryButton("Show QR Code") {
                     isShowingQRPopover = true
                 }
-                .popover(isPresented: $isShowingQRPopover, arrowEdge: .bottom) {
+                .anchoredPopover(isPresented: $isShowingQRPopover, arrowEdge: .bottom, width: 242) {
                     S3SyncQRPopover(syncKey: try? config.encodedSyncKey())
                 }
             }
@@ -2100,7 +2148,18 @@ private struct SyncSettingsTab: View {
     }
 
     private func refreshICloudRootAvailability() {
-        iCloudRootAvailable = ICloudSync.defaultRoot != nil
+        iCloudCheckGeneration &+= 1
+        let generation = iCloudCheckGeneration
+        iCloudCheckTask?.cancel()
+        let task = Task.detached(priority: .utility) {
+            ICloudSync.defaultRoot != nil
+        }
+        iCloudCheckTask = task
+        Task { @MainActor in
+            let available = await task.value
+            guard !task.isCancelled, iCloudCheckGeneration == generation else { return }
+            iCloudRootAvailable = available
+        }
     }
 
     private func remoteRow(_ device: RemoteDeviceStatus, now: Date) -> some View {
@@ -2144,7 +2203,7 @@ private struct SyncSettingsTab: View {
     }
 
     @ViewBuilder
-    private func mobileReportStatusRow(_ status: MobileReportPublishStatus) -> some View {
+    private func mobileReportStatusRow(_ status: MobileReportPublishStatus, now: Date) -> some View {
         switch status {
         case .unavailable:
             if settings.syncMode == .s3 {
@@ -2164,7 +2223,7 @@ private struct SyncSettingsTab: View {
         case .published(let date):
             let relative = SettingsFormatting.relativeString(
                 for: date,
-                relativeTo: .now,
+                relativeTo: now,
                 locale: settings.language.locale ?? locale
             )
             statusLine(Text("Last published \(relative)"), isWarning: false)
@@ -2267,13 +2326,13 @@ private struct RemoteStatusLabel: View {
         switch state {
         case .ok:
             HStack(spacing: 5) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11.5, weight: .semibold))
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 11.5, weight: .regular))
                     .accessibilityHidden(true)
                 Text("Synced")
             }
-            .font(ThemeFont.make(12, weight: .semibold))
-            .foregroundStyle(Palette.healthOK)
+            .font(ThemeFont.make(12, weight: .regular))
+            .foregroundStyle(Palette.ink2)
             .accessibilityElement(children: .combine)
         case .stale:
             DataHoverPopover(width: 280) {
@@ -2323,25 +2382,63 @@ private struct RemoteStatusLabel: View {
 
 // MARK: - About
 
+private struct BundledAboutResources: Sendable {
+    let changelogText: String?
+    let thirdPartyNoticesURL: URL?
+}
+
+private final class BundledAboutResourcesCache: @unchecked Sendable {
+    static let shared = BundledAboutResourcesCache()
+
+    private let lock = NSLock()
+    private var cached: BundledAboutResources?
+
+    nonisolated func cachedValue() -> BundledAboutResources? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cached
+    }
+
+    nonisolated func loadIfNeeded() -> BundledAboutResources {
+        if let existing = cachedValue() {
+            return existing
+        }
+        let changelogText: String? = if let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md") {
+            try? String(contentsOf: url, encoding: .utf8)
+        } else {
+            nil
+        }
+        let noticesURL = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
+        let loaded = BundledAboutResources(
+            changelogText: changelogText,
+            thirdPartyNoticesURL: noticesURL
+        )
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = cached {
+            return existing
+        }
+        cached = loaded
+        return loaded
+    }
+}
+
 private struct AboutSettingsTab: View {
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cliStatus: CLIInstaller.Status = .notInstalled
-    @State private var thirdPartyNoticesURL: URL?
+    @State private var bundledChangelogText: String? = BundledAboutResourcesCache.shared.cachedValue()?.changelogText
+    @State private var thirdPartyNoticesURL: URL? = BundledAboutResourcesCache.shared.cachedValue()?.thirdPartyNoticesURL
     @State private var installationMessage: String?
     @State private var installationFailed = false
     @State private var isWhatsNewExpanded = false
+    @State private var cliStatusTask: Task<CLIInstaller.Status, Never>?
+    @State private var cliStatusGeneration: UInt64 = 0
+    @State private var bundledResourcesTask: Task<BundledAboutResources, Never>?
 
     private static let releasesURL = TokenTakenUpdates.releasesPageURL
-
-    private static let bundledChangelog: String? = {
-        guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md") else {
-            return nil
-        }
-        return try? String(contentsOf: url, encoding: .utf8)
-    }()
 
     private static var systemPreferredLanguages: [String] {
         if let global = CFPreferencesCopyValue(
@@ -2468,7 +2565,7 @@ private struct AboutSettingsTab: View {
     private var currentVersionNotes: String {
         ReleaseNotesDigest.resolvedNotes(
             remoteNotes: persistedInstalledNotes,
-            bundledChangelog: Self.bundledChangelog,
+            bundledChangelog: bundledChangelogText,
             versionText: installedVersionText,
             languageCode: activeLanguageCode
         ) ?? ""
@@ -2499,17 +2596,16 @@ private struct AboutSettingsTab: View {
                     .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: "Token Taken")
-                        .font(ThemeFont.make(20, weight: .bold))
-                        .tracking(-0.2)
+                        .font(ThemeFont.make(16, weight: .semibold))
                         .foregroundStyle(Palette.ink1)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("Local Agent token usage")
-                            .font(SettingsType.rowDetail)
+                            .font(ThemeFont.make(13, weight: .regular))
                             .foregroundStyle(Palette.ink2)
                         Text(verbatim: "·")
-                            .font(SettingsType.rowDetail)
+                            .font(ThemeFont.make(13, weight: .regular))
                             .foregroundStyle(Palette.ink3)
                             .accessibilityHidden(true)
                         Text(verbatim: versionText)
@@ -2593,7 +2689,7 @@ private struct AboutSettingsTab: View {
 
                 if let installationMessage {
                     Text(installationMessage)
-                        .font(.system(size: 12.5, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(installationFailed ? SourceHealth.State.failed.dotColor : Palette.ink2)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2604,13 +2700,19 @@ private struct AboutSettingsTab: View {
         }
         .onAppear {
             refreshCLIStatus()
-            thirdPartyNoticesURL = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
+            loadBundledResources()
             consumeExpandWhatsNewIfNeeded()
         }
         .onChange(of: router.expandWhatsNewOnAppear) { _, shouldExpand in
             if shouldExpand {
                 consumeExpandWhatsNewIfNeeded()
             }
+        }
+        .onDisappear {
+            cliStatusTask?.cancel()
+            cliStatusTask = nil
+            bundledResourcesTask?.cancel()
+            bundledResourcesTask = nil
         }
     }
 
@@ -3010,15 +3112,15 @@ private struct AboutSettingsTab: View {
         case .idle, .checking:
             EmptyView()
         case .upToDate:
-            TimelineView(.everyMinute) { _ in
+            VisibleMinuteTimeline(paused: updateChecker.lastCheckedAt == nil) { now in
                 Group {
                     if let lastCheckedAt = updateChecker.lastCheckedAt {
-                        if Date.now.timeIntervalSince(lastCheckedAt) < 60 {
+                        if now.timeIntervalSince(lastCheckedAt) < 60 {
                             Text("Up to date · checked just now")
                         } else {
                             let relative = SettingsFormatting.relativeString(
                                 for: lastCheckedAt,
-                                relativeTo: .now,
+                                relativeTo: now,
                                 locale: activeLocale
                             )
                             Text("Up to date · checked \(relative)")
@@ -3087,7 +3189,7 @@ private struct AboutSettingsTab: View {
                         Circle()
                             .fill(Palette.ink3)
                             .frame(width: 4, height: 4)
-                            .padding(.top, 7.5)
+                            .padding(.top, 7)
                             .accessibilityHidden(true)
                         inlineReleaseText(bullet)
                             .lineSpacing(3.5)
@@ -3136,7 +3238,37 @@ private struct AboutSettingsTab: View {
     }
 
     private func refreshCLIStatus() {
-        cliStatus = CLIInstaller.currentStatus()
+        cliStatusGeneration &+= 1
+        let generation = cliStatusGeneration
+        cliStatusTask?.cancel()
+        let task = Task.detached(priority: .utility) {
+            CLIInstaller.detectStatus()
+        }
+        cliStatusTask = task
+        Task { @MainActor in
+            let detected = await task.value
+            guard !task.isCancelled, cliStatusGeneration == generation else { return }
+            cliStatus = detected
+        }
+    }
+
+    private func loadBundledResources() {
+        if let cached = BundledAboutResourcesCache.shared.cachedValue() {
+            bundledChangelogText = cached.changelogText
+            thirdPartyNoticesURL = cached.thirdPartyNoticesURL
+            return
+        }
+        bundledResourcesTask?.cancel()
+        let task = Task.detached(priority: .utility) {
+            BundledAboutResourcesCache.shared.loadIfNeeded()
+        }
+        bundledResourcesTask = task
+        Task { @MainActor in
+            let resources = await task.value
+            guard !task.isCancelled else { return }
+            bundledChangelogText = resources.changelogText
+            thirdPartyNoticesURL = resources.thirdPartyNoticesURL
+        }
     }
 
     private func install() {
@@ -3211,7 +3343,7 @@ private struct ReleaseNotesDigestView: View {
                                 Circle()
                                     .fill(Palette.ink3)
                                     .frame(width: 4, height: 4)
-                                    .padding(.top, 7.5)
+                                    .padding(.top, 7)
                                     .accessibilityHidden(true)
 
                                 inlineMarkdownText(bullet)

@@ -27,7 +27,10 @@
     "url": "https://elijah.ac.cn/token-taken/updates.json",
     "minimum_system_version": "26.0",
     "allowed_download_hosts": [
-      "*"
+      "elijah.ac.cn",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com"
     ]
   }
 }

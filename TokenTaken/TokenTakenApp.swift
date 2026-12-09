@@ -1,22 +1,49 @@
 import AppKit
 import AppUpdateKit
 import Darwin
-import SwiftUI
+import Foundation
 import TokenTakenKit
 
 #if DEBUG
 struct SyntheticLaunchOptions {
     static let current: SyntheticLaunchOptions? = {
         let arguments = Set(CommandLine.arguments)
-        let flags = ["-synthetic", "-synthetic-partial", "-synthetic-lens", "-synthetic-dark", "-synthetic-zh", "-synthetic-field", "-synthetic-settings"]
+        let flags = [
+            "-synthetic",
+            "-synthetic-partial",
+            "-synthetic-lens",
+            "-synthetic-dark",
+            "-synthetic-zh",
+            "-synthetic-field",
+            "-synthetic-settings",
+            "-synthetic-settings-sources",
+            "-synthetic-settings-sync",
+            "-synthetic-settings-about",
+            "-synthetic-menubar",
+        ]
         guard flags.contains(where: arguments.contains) else { return nil }
+        let section: SettingsSection = if arguments.contains("-synthetic-settings-sources") {
+            .sources
+        } else if arguments.contains("-synthetic-settings-sync") {
+            .sync
+        } else if arguments.contains("-synthetic-settings-about") {
+            .about
+        } else {
+            .general
+        }
+        let opensSettings = arguments.contains("-synthetic-settings")
+            || arguments.contains("-synthetic-settings-sources")
+            || arguments.contains("-synthetic-settings-sync")
+            || arguments.contains("-synthetic-settings-about")
         return SyntheticLaunchOptions(
             partial: arguments.contains("-synthetic-partial"),
             lens: arguments.contains("-synthetic-lens"),
             dark: arguments.contains("-synthetic-dark"),
             simplifiedChinese: arguments.contains("-synthetic-zh"),
             field: arguments.contains("-synthetic-field"),
-            settings: arguments.contains("-synthetic-settings")
+            settings: opensSettings,
+            settingsSection: section,
+            menuBar: arguments.contains("-synthetic-menubar")
         )
     }()
 
@@ -26,6 +53,8 @@ struct SyntheticLaunchOptions {
     let simplifiedChinese: Bool
     let field: Bool
     let settings: Bool
+    let settingsSection: SettingsSection
+    let menuBar: Bool
 
     var remoteDevices: [RemoteDeviceStatus] {
         guard partial else { return [] }
@@ -81,164 +110,32 @@ struct SyntheticLaunchOptions {
 #endif
 
 @main
-struct TokenTakenApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var settings: AppSettings
-    @State private var model: AppModel
-    @State private var refreshCoordinator: RefreshCoordinator?
-    @State private var router = MainWindowRouter()
-
-    init() {
+@MainActor
+enum TokenTakenMain {
+    static func main() {
+        let application = NSApplication.shared
         #if DEBUG
-        if let synthetic = SyntheticLaunchOptions.current {
-            synthetic.isolateProcessPaths()
-            let settings = AppSettings(defaults: synthetic.makeDefaults())
-            let model = AppModel(
-                store: SyntheticUsageStore(),
-                syntheticRemoteDevices: synthetic.remoteDevices
-            )
-            _settings = State(initialValue: settings)
-            _model = State(initialValue: model)
-            _refreshCoordinator = State(initialValue: nil)
-            let router = MainWindowRouter()
-            if synthetic.settings { router.route = .settings }
-            _router = State(initialValue: router)
-            appDelegate.configureSynthetic(settings: settings, model: model)
-            return
+        if SyntheticLaunchOptions.current?.menuBar == true {
+            application.setActivationPolicy(.accessory)
         }
         #endif
-
-        let settings = AppSettings()
-        let coordinator: RefreshCoordinator?
-        do {
-            let refreshCoordinator = try RefreshCoordinator(settings: settings)
-            let model = AppModel(settings: settings, store: refreshCoordinator.store)
-            refreshCoordinator.onChange = { [weak model] in
-                model?.refresh()
-            }
-            model.attach(to: refreshCoordinator)
-            _settings = State(initialValue: settings)
-            _model = State(initialValue: model)
-            _refreshCoordinator = State(initialValue: refreshCoordinator)
-            coordinator = refreshCoordinator
-        } catch {
-            let model = AppModel(
-                settings: settings,
-                store: nil,
-                storageError: String(localized: "Could not open the local usage store.")
-            )
-            _settings = State(initialValue: settings)
-            _model = State(initialValue: model)
-            _refreshCoordinator = State(initialValue: nil)
-            coordinator = nil
+        let delegate = AppDelegate()
+        application.delegate = delegate
+        withExtendedLifetime(delegate) {
+            application.run()
         }
-        appDelegate.configure(settings: settings, model: model, refreshCoordinator: coordinator)
-    }
-
-    var body: some Scene {
-        // A single-instance Window, so openWindow from the menu bar focuses it instead of adding another.
-        Window(Text(verbatim: "Token Taken"), id: MainWindowView.windowID) {
-            withEnvironment(MainWindowView().id(settings.formatRevision))
-                .frame(minWidth: 900, minHeight: 620)
-                .task { refreshCoordinator?.start() }
-        }
-        .windowStyle(.hiddenTitleBar)
-        .windowBackgroundDragBehavior(.enabled)
-        .defaultSize(width: 1100, height: 720)
-        .windowResizability(.contentMinSize)
-        .commands {
-            CommandGroup(after: .appInfo) {
-                CheckForUpdatesCommand(router: router)
-            }
-            CommandGroup(replacing: .appSettings) {
-                SettingsCommand(router: router)
-            }
-            CommandGroup(after: .newItem) {
-                Button("Refresh Now") {
-                    Task { await refreshCoordinator?.refresh(userInitiated: true) }
-                }
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(refreshCoordinator == nil || refreshCoordinator?.isRefreshing == true)
-            }
-        }
-
-        MenuBarExtra {
-            withEnvironment(MenuBarContent().id(settings.formatRevision))
-                .onAppear { refreshCoordinator?.start() }
-        } label: {
-            Label {
-                Text(TokenFormat.short(model.todaySummary.total.total))
-                    .font(ThemeFont.make(12, weight: .medium, numeric: true))
-            } icon: {
-                Image("MenuBarGlyph")
-                    .accessibilityHidden(true)
-            }
-            .id(settings.formatRevision)
-            .labelStyle(.titleAndIcon)
-            .monospacedDigit()
-        }
-        .menuBarExtraStyle(.window)
-    }
-
-    @ViewBuilder
-    private func withEnvironment<Content: View>(_ content: Content) -> some View {
-        let locale = settings.language.locale ?? .autoupdatingCurrent
-        if let refreshCoordinator {
-            content
-                .environment(settings)
-                .environment(model)
-                .environment(refreshCoordinator)
-                .environment(router)
-                .environment(\.locale, locale)
-                .fontDesign(settings.theme == .field ? .serif : nil)
-        } else {
-            content
-                .environment(settings)
-                .environment(model)
-                .environment(router)
-                .environment(\.locale, locale)
-                .fontDesign(settings.theme == .field ? .serif : nil)
-        }
-    }
-}
-
-/// ⌘, shows Settings inside the main window instead of a separate Settings scene.
-private struct SettingsCommand: View {
-    let router: MainWindowRouter
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button("Settings…") {
-            router.openSettings(using: openWindow)
-        }
-        .keyboardShortcut(",", modifiers: .command)
-    }
-}
-
-private struct CheckForUpdatesCommand: View {
-    let router: MainWindowRouter
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button("Check for Updates…") {
-            router.settingsSection = .about
-            router.openSettings(using: openWindow)
-            #if DEBUG
-            guard SyntheticLaunchOptions.current == nil else { return }
-            #endif
-            Task { await TokenTakenUpdates.shared.checker.checkNow() }
-        }
-        #if DEBUG
-        .disabled(SyntheticLaunchOptions.current != nil)
-        #endif
     }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var settings: AppSettings?
-    private weak var model: AppModel?
+    private var model: AppModel?
+    private var router: MainWindowRouter?
     private var refreshCoordinator: RefreshCoordinator?
+    private var mainWindowCoordinator: MainWindowCoordinator?
+    private var menuBarController: MenuBarController?
+    private var startupLoadTask: Task<Void, Never>?
     private var didStartUpdater = false
     #if DEBUG
     private var isSynthetic = false
@@ -251,46 +148,216 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func configure(settings: AppSettings, model: AppModel, refreshCoordinator: RefreshCoordinator?) {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let synthetic = SyntheticLaunchOptions.current {
+            launchSynthetic(synthetic)
+            return
+        }
+        #endif
+
+        let settings = AppSettings()
+        let model = AppModel(settings: settings)
+        let router = MainWindowRouter()
+        let mainWindowCoordinator = MainWindowCoordinator(
+            settings: settings,
+            model: model,
+            router: router,
+            refreshCoordinator: nil
+        )
+        router.presentMainWindow = { [weak mainWindowCoordinator] in
+            mainWindowCoordinator?.presentWindow()
+        }
+        let menuBarController = MenuBarController(
+            settings: settings,
+            model: model,
+            router: router,
+            refreshCoordinator: nil
+        )
+
         self.settings = settings
         self.model = model
-        self.refreshCoordinator = refreshCoordinator
+        self.router = router
+        self.mainWindowCoordinator = mainWindowCoordinator
+        self.menuBarController = menuBarController
+
+        installMainMenu()
+        settings.applyAppearance()
+        ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+
+        menuBarController.install()
+        mainWindowCoordinator.presentWindow()
+
+        installDayChangedObserverIfNeeded()
+        startUpdaterIfNeeded(settings: settings)
+        startInitialStoreLoad(settings: settings, model: model)
     }
 
-    #if DEBUG
-    func configureSynthetic(settings: AppSettings, model: AppModel) {
-        configure(settings: settings, model: model, refreshCoordinator: nil)
-        isSynthetic = true
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
     }
-    #endif
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        settings?.applyAppearance()
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag || mainWindowCoordinator?.isWindowVisible != true {
+            menuBarController?.dismissPanel()
+            mainWindowCoordinator?.presentWindow()
+        }
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        startupLoadTask?.cancel()
+        startupLoadTask = nil
+        if let dayChangedObserver {
+            NotificationCenter.default.removeObserver(dayChangedObserver)
+            self.dayChangedObserver = nil
+        }
+        menuBarController?.teardown()
         #if DEBUG
         guard !isSynthetic else { return }
         #endif
-        if let settings {
-            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+        _ = TokenTakenUpdates.shared.updater.installStagedOnQuit()
+    }
+
+    // MARK: - Startup Helpers
+
+    #if DEBUG
+    private func launchSynthetic(_ synthetic: SyntheticLaunchOptions) {
+        isSynthetic = true
+        synthetic.isolateProcessPaths()
+
+        let settings = AppSettings(defaults: synthetic.makeDefaults())
+        let model = AppModel(
+            store: SyntheticUsageStore(),
+            syntheticRemoteDevices: synthetic.remoteDevices
+        )
+        let router = MainWindowRouter()
+        if synthetic.settings {
+            router.route = .settings
+            router.settingsSection = synthetic.settingsSection
         }
-        if dayChangedObserver == nil {
-            dayChangedObserver = NotificationCenter.default.addObserver(
-                forName: .NSCalendarDayChanged,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.model?.refresh()
+        let mainWindowCoordinator = MainWindowCoordinator(
+            settings: settings,
+            model: model,
+            router: router,
+            refreshCoordinator: nil
+        )
+        router.presentMainWindow = { [weak mainWindowCoordinator] in
+            mainWindowCoordinator?.presentWindow()
+        }
+        let menuBarController = MenuBarController(
+            settings: settings,
+            model: model,
+            router: router,
+            refreshCoordinator: nil
+        )
+
+        self.settings = settings
+        self.model = model
+        self.router = router
+        self.mainWindowCoordinator = mainWindowCoordinator
+        self.menuBarController = menuBarController
+
+        installMainMenu()
+        settings.applyAppearance()
+        menuBarController.install()
+
+        if synthetic.menuBar {
+            NSApp.setActivationPolicy(.accessory)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak menuBarController] in
+                menuBarController?.presentPanelForTesting()
+            }
+        } else {
+            mainWindowCoordinator.presentWindow()
+        }
+    }
+    #endif
+
+    private func startInitialStoreLoad(settings: AppSettings, model: AppModel) {
+        let databaseURL = AppPaths.databaseLocation
+        let tracker = StartupSettingsTracker(settings: settings)
+        let initialPeriod = model.period
+
+        startupLoadTask = Task { @MainActor [weak self, weak model] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    try AppModel.openInitialState(
+                        databaseURL: databaseURL,
+                        settingsSnapshotSyncEnabled: tracker.initialSyncEnabled,
+                        syncMode: tracker.initialSyncMode,
+                        s3Config: tracker.initialS3Config,
+                        period: initialPeriod
+                    )
                 }
+            }.value
+
+            guard let self, let model, !Task.isCancelled else { return }
+            switch result {
+            case .success(let initial):
+                let coordinator = RefreshCoordinator(
+                    settings: settings,
+                    store: initial.store,
+                    initialHealth: initial.health
+                )
+                coordinator.onChange = { [weak model] in
+                    model?.refresh()
+                }
+                self.refreshCoordinator = coordinator
+                model.applyInitialLoadedStore(
+                    initial.store,
+                    snapshot: initial.snapshot,
+                    coordinator: coordinator
+                )
+                if settings.syncEnabled != tracker.initialSyncEnabled
+                    || settings.syncMode != tracker.initialSyncMode
+                    || settings.s3Config != tracker.initialS3Config
+                {
+                    model.refresh()
+                }
+                self.mainWindowCoordinator?.updateRefreshCoordinator(coordinator)
+                self.menuBarController?.updateRefreshCoordinator(coordinator)
+                coordinator.reconcileStartupMobileReportState(
+                    hadMobileReportEnabled: tracker.hadMobileReportEnabled,
+                    observedConfigurations: tracker.observedSyncConfigurations
+                )
+                coordinator.start()
+            case .failure:
+                settings.onMobileReportEnabledChange = nil
+                settings.onSyncConfigChange = nil
+                model.applyStorageError(String(localized: "Could not open the local usage store."))
             }
         }
-        guard !didStartUpdater, let settings else { return }
+    }
+
+    private func installDayChangedObserverIfNeeded() {
+        guard dayChangedObserver == nil else { return }
+        dayChangedObserver = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.model?.refresh()
+            }
+        }
+    }
+
+    private func startUpdaterIfNeeded(settings: AppSettings) {
+        guard !didStartUpdater else { return }
         didStartUpdater = true
 
         let updates = TokenTakenUpdates.shared
         updates.bind(settings: settings)
         updates.updater.consumeLaunchMarker()
-        updates.updater.canInstallSilently = { [weak refreshCoordinator] in
-            if refreshCoordinator?.isRefreshing == true {
+        updates.updater.canInstallSilently = { [weak self] in
+            guard let self else { return false }
+            if self.refreshCoordinator?.isRefreshing == true {
+                return false
+            }
+            if self.menuBarController?.isPanelVisible == true {
+                return false
+            }
+            if self.mainWindowCoordinator?.isWindowVisible == true {
                 return false
             }
             if NSApp.modalWindow != nil {
@@ -313,10 +380,253 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
+    // MARK: - Native Main Menu & Actions
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        // Application Menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Token Taken")
+
+        let aboutItem = NSMenuItem(
+            title: String(localized: "About Token Taken"),
+            action: #selector(handleOpenAbout(_:)),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        appMenu.addItem(aboutItem)
+
+        let checkForUpdatesItem = NSMenuItem(
+            title: String(localized: "Check for Updates…"),
+            action: #selector(handleCheckForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        checkForUpdatesItem.target = self
+        appMenu.addItem(checkForUpdatesItem)
+
+        appMenu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(
+            title: String(localized: "Settings…"),
+            action: #selector(handleOpenSettings(_:)),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+
+        appMenu.addItem(.separator())
+
+        let servicesItem = NSMenuItem(
+            title: String(localized: "Services"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let servicesMenu = NSMenu(title: String(localized: "Services"))
+        servicesItem.submenu = servicesMenu
+        appMenu.addItem(servicesItem)
+        NSApp.servicesMenu = servicesMenu
+
+        appMenu.addItem(.separator())
+
+        let hideItem = NSMenuItem(
+            title: String(localized: "Hide Token Taken"),
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        hideItem.target = NSApp
+        appMenu.addItem(hideItem)
+
+        let hideOthersItem = NSMenuItem(
+            title: String(localized: "Hide Others"),
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        hideOthersItem.target = NSApp
+        appMenu.addItem(hideOthersItem)
+
+        let showAllItem = NSMenuItem(
+            title: String(localized: "Show All"),
+            action: #selector(NSApplication.unhideAllApplications(_:)),
+            keyEquivalent: ""
+        )
+        showAllItem.target = NSApp
+        appMenu.addItem(showAllItem)
+
+        appMenu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: String(localized: "Quit Token Taken"),
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quitItem.target = NSApp
+        appMenu.addItem(quitItem)
+
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // File Menu
+        let fileMenuItem = NSMenuItem()
+        let fileMenu = NSMenu(title: String(localized: "File"))
+
+        let refreshItem = NSMenuItem(
+            title: String(localized: "Refresh Now"),
+            action: #selector(handleRefreshNow(_:)),
+            keyEquivalent: "r"
+        )
+        refreshItem.target = self
+        fileMenu.addItem(refreshItem)
+
+        fileMenu.addItem(.separator())
+
+        fileMenu.addItem(
+            withTitle: String(localized: "Close Window"),
+            action: #selector(NSWindow.performClose(_:)),
+            keyEquivalent: "w"
+        )
+
+        fileMenuItem.submenu = fileMenu
+        mainMenu.addItem(fileMenuItem)
+
+        // Edit Menu
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: String(localized: "Edit"))
+        editMenu.addItem(
+            withTitle: String(localized: "Undo"),
+            action: Selector(("undo:")),
+            keyEquivalent: "z"
+        )
+        let redoItem = NSMenuItem(
+            title: String(localized: "Redo"),
+            action: Selector(("redo:")),
+            keyEquivalent: "z"
+        )
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redoItem)
+        editMenu.addItem(.separator())
+        editMenu.addItem(
+            withTitle: String(localized: "Cut"),
+            action: #selector(NSText.cut(_:)),
+            keyEquivalent: "x"
+        )
+        editMenu.addItem(
+            withTitle: String(localized: "Copy"),
+            action: #selector(NSText.copy(_:)),
+            keyEquivalent: "c"
+        )
+        editMenu.addItem(
+            withTitle: String(localized: "Paste"),
+            action: #selector(NSText.paste(_:)),
+            keyEquivalent: "v"
+        )
+        editMenu.addItem(
+            withTitle: String(localized: "Select All"),
+            action: #selector(NSText.selectAll(_:)),
+            keyEquivalent: "a"
+        )
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        // Window Menu
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: String(localized: "Window"))
+        windowMenu.addItem(
+            withTitle: String(localized: "Minimize"),
+            action: #selector(NSWindow.performMiniaturize(_:)),
+            keyEquivalent: "m"
+        )
+        windowMenu.addItem(
+            withTitle: String(localized: "Zoom"),
+            action: #selector(NSWindow.performZoom(_:)),
+            keyEquivalent: ""
+        )
+        windowMenu.addItem(.separator())
+        let bringAllToFrontItem = NSMenuItem(
+            title: String(localized: "Bring All to Front"),
+            action: #selector(NSApplication.arrangeInFront(_:)),
+            keyEquivalent: ""
+        )
+        bringAllToFrontItem.target = NSApp
+        windowMenu.addItem(bringAllToFrontItem)
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        NSApp.windowsMenu = windowMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(handleRefreshNow(_:)):
+            return refreshCoordinator != nil && refreshCoordinator?.isRefreshing == false
+        case #selector(handleCheckForUpdates(_:)):
+            #if DEBUG
+            if isSynthetic { return false }
+            #endif
+            return true
+        case #selector(handleOpenAbout(_:)), #selector(handleOpenSettings(_:)):
+            return router != nil
+        default:
+            return true
+        }
+    }
+
+    @objc private func handleOpenAbout(_ sender: Any?) {
+        menuBarController?.dismissPanel()
+        router?.settingsSection = .about
+        router?.openSettings()
+    }
+
+    @objc private func handleCheckForUpdates(_ sender: Any?) {
+        menuBarController?.dismissPanel()
+        router?.settingsSection = .about
+        router?.openSettings()
         #if DEBUG
         guard !isSynthetic else { return }
         #endif
-        _ = TokenTakenUpdates.shared.updater.installStagedOnQuit()
+        Task { await TokenTakenUpdates.shared.checker.checkNow() }
+    }
+
+    @objc private func handleOpenSettings(_ sender: Any?) {
+        menuBarController?.dismissPanel()
+        router?.openSettings()
+    }
+
+    @objc private func handleRefreshNow(_ sender: Any?) {
+        guard let refreshCoordinator, !refreshCoordinator.isRefreshing else { return }
+        Task { await refreshCoordinator.refresh(userInitiated: true) }
+    }
+}
+
+@MainActor
+private final class StartupSettingsTracker {
+    let initialSyncEnabled: Bool
+    let initialSyncMode: SyncMode
+    let initialS3Config: S3SyncConfig?
+    private(set) var hadMobileReportEnabled: Bool
+    private(set) var observedSyncConfigurations: [(mode: SyncMode, s3Config: S3SyncConfig?)]
+
+    init(settings: AppSettings) {
+        initialSyncEnabled = settings.syncEnabled
+        initialSyncMode = settings.syncMode
+        initialS3Config = settings.s3Config
+        hadMobileReportEnabled = settings.mobileReportEnabled
+        observedSyncConfigurations = [(settings.syncMode, settings.s3Config)]
+
+        settings.onMobileReportEnabledChange = { [weak self, weak settings] in
+            guard let self, let settings else { return }
+            if settings.mobileReportEnabled {
+                self.hadMobileReportEnabled = true
+                self.observedSyncConfigurations.append((settings.syncMode, settings.s3Config))
+            }
+        }
+        settings.onSyncConfigChange = { [weak self, weak settings] in
+            guard let self, let settings else { return }
+            if self.hadMobileReportEnabled {
+                self.observedSyncConfigurations.append((settings.syncMode, settings.s3Config))
+            }
+        }
     }
 }

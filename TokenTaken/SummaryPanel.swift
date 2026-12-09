@@ -122,7 +122,7 @@ struct TrayDevices: View {
     }
 
     private var deviceTimeline: some View {
-        TimelineView(.everyMinute) { context in
+        VisibleMinuteTimeline { now in
             if isCollecting {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .center, spacing: 6) {
@@ -147,12 +147,12 @@ struct TrayDevices: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(summary.byDevice) { device in
-                        deviceBlock(device, now: context.date)
+                        deviceBlock(device, now: now)
                     }
 
                     // A remote Mac whose snapshot could not be read adds no rows; keep it visible, not silently absent.
-                    ForEach(missingRemoteDevices(now: context.date), id: \.deviceID) { remote in
-                        missingRemoteDeviceBlock(remote, now: context.date)
+                    ForEach(missingRemoteDevices(now: now), id: \.deviceID) { remote in
+                        missingRemoteDeviceBlock(remote, now: now)
                     }
                 }
             }
@@ -832,7 +832,7 @@ struct BreakdownCard: View {
         .accessibilityValue(rowAccessibilityValue(item, secondary: secondary))
         .accessibilityHint(Text("Shows cache details"))
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: cacheDetailPresented(for: item.id), arrowEdge: .trailing) {
+        .anchoredPopover(isPresented: cacheDetailPresented(for: item.id), arrowEdge: .trailing) {
             ModelCacheDetail(item: item, color: color, dimension: dimension)
         }
     }
@@ -1059,6 +1059,7 @@ struct ModelCacheDetail: View {
         }
         .padding(Self.popoverPadding)
         .frame(width: Self.popoverWidth, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: true)
         .modifier(ThemedPopoverBackground())
     }
 
@@ -1096,7 +1097,7 @@ private struct ThemedPopoverBackground: ViewModifier {
     func body(content: Content) -> some View {
         switch ThemeKind.current {
         case .field:
-            content.presentationBackground(Palette.cardSurface)
+            content.background(Palette.cardSurface)
         case .liquidGlass:
             content
         }
