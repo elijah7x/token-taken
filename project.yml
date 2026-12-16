@@ -1,0 +1,176 @@
+name: TokenTaken
+options:
+  bundleIdPrefix: io.github.elijah7x
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  AppUpdateKit:
+    path: Packages/AppUpdateKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0.0"
+    TOKEN_TAKEN_RELEASE_VERSION: "$(MARKETING_VERSION)"
+    CURRENT_PROJECT_VERSION: "47"
+    ENABLE_HARDENED_RUNTIME: "YES"
+    # Apple silicon only: no Intel slice is built in any configuration.
+    ARCHS: arm64
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  TokenTakenKit:
+    type: framework
+    platform: macOS
+    sources: [TokenTakenKit, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.elijah7x.TokenTakenKit
+        GENERATE_INFOPLIST_FILE: "YES"
+        SKIP_INSTALL: "YES"
+      configs:
+        Release:
+          # The framework must keep its exported symbols; only local symbols go.
+          STRIP_STYLE: non-global
+          STRIP_INSTALLED_PRODUCT: "YES"
+          DEPLOYMENT_POSTPROCESSING: "YES"
+          DEAD_CODE_STRIPPING: "YES"
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+  TokenTaken:
+    type: application
+    platform: macOS
+    sources:
+      - path: TokenTaken
+        excludes:
+          - Info.plist
+          - TokenTaken.entitlements
+          - TokenTakenDebug.entitlements
+      - path: LICENSE
+        buildPhase: resources
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+      - path: CHANGELOG.md
+        buildPhase: resources
+    dependencies:
+      - target: TokenTakenKit
+        embed: true
+      - target: TokenTakenCLI
+        embed: false
+        link: false
+      - package: AppUpdateKit
+    postBuildScripts:
+      - name: Bundle helper tools
+        shell: /bin/bash
+        showEnvVars: false
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          helpers="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          resources="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Resources"
+          mkdir -p "$helpers" "$resources" "${DERIVED_FILE_DIR}"
+          # Hardened runtime enables library validation, which rejects ad-hoc frameworks; use it only with a real identity.
+          identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          identity_key="$(printf '%s' "$identity" | shasum -a 256 | awk '{print $1}')"
+          # The current-identity key ensures switching back to a previous configuration also re-signs.
+          bundle_tool() {
+            local source="$1" name="$2" entitlements="${3:-}"
+            local target="$helpers/$name" stamp="${DERIVED_FILE_DIR}/helper-$name.source"
+            local key="${DERIVED_FILE_DIR}/helper-$name.key" signed_key=""
+            if [[ -f "$key" ]]; then signed_key="$(cat "$key")"; fi
+            if [[ -f "$target" && -f "$stamp" && "$signed_key" == "$identity_key" ]] && cmp -s "$source" "$stamp"; then return; fi
+            cp "$source" "$target"; chmod 755 "$target"
+            if [[ "$identity" == "-" ]]; then
+              if [[ -n "$entitlements" ]]; then
+                codesign --force --timestamp=none --entitlements "$entitlements" --sign "$identity" "$target"
+              else
+                codesign --force --timestamp=none --sign "$identity" "$target"
+              fi
+            elif [[ -n "$entitlements" ]]; then
+              codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$target"
+            else
+              codesign --force --options runtime --timestamp --sign "$identity" "$target"
+            fi
+            cp "$source" "$stamp"
+            printf '%s\n' "$identity_key" > "$key"
+          }
+          bundle_tool "${BUILT_PRODUCTS_DIR}/token-taken" token-taken "${SRCROOT}/TokenTakenCLI/TokenTakenCLI.entitlements"
+          if [[ -f "${SRCROOT}/Vendor/engine/tokscale" ]]; then bundle_tool "${SRCROOT}/Vendor/engine/tokscale" tokscale; fi
+          cmp -s "${SRCROOT}/engine/engine.lock.json" "$resources/engine.lock.json" || cp "${SRCROOT}/engine/engine.lock.json" "$resources/engine.lock.json"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.elijah7x.TokenTaken
+        PRODUCT_NAME: Token Taken
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Token Taken
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_APP_SANDBOX: "NO"
+        INFOPLIST_FILE: TokenTaken/Info.plist
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: TokenTaken/TokenTakenDebug.entitlements
+          PROVISIONING_PROFILE_SPECIFIER: ""
+        Release:
+          CODE_SIGN_ENTITLEMENTS: TokenTaken/TokenTaken.entitlements
+          PROVISIONING_PROFILE_SPECIFIER: "TokenTaken Developer ID"
+          STRIP_STYLE: all
+          STRIP_INSTALLED_PRODUCT: "YES"
+          DEPLOYMENT_POSTPROCESSING: "YES"
+          DEAD_CODE_STRIPPING: "YES"
+          # Stripping is only safe while dSYMs are still emitted for symbolication.
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+  TokenTakenCLI:
+    type: tool
+    platform: macOS
+    sources: [TokenTakenCLI]
+    dependencies:
+      - target: TokenTakenKit
+    settings:
+      base:
+        PRODUCT_NAME: token-taken
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.elijah7x.TokenTaken.CLI
+        CODE_SIGN_ENTITLEMENTS: TokenTakenCLI/TokenTakenCLI.entitlements
+        # A command-line tool cannot embed the framework; find it beside the tool or in an app bundle.
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path @executable_path/../Frameworks @loader_path/../Frameworks"
+      configs:
+        Release:
+          STRIP_STYLE: all
+          STRIP_INSTALLED_PRODUCT: "YES"
+          DEPLOYMENT_POSTPROCESSING: "YES"
+          DEAD_CODE_STRIPPING: "YES"
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+  TokenTakenKitTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: TokenTakenKitTests
+        excludes: ["Fixtures/**"]
+      - path: TokenTakenKitTests/Fixtures
+        optional: true
+        buildPhase: resources
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.elijah7x.TokenTakenKitTests
+    dependencies:
+      - target: TokenTakenKit
+      - package: AppUpdateKit
+schemes:
+  TokenTaken:
+    build:
+      targets:
+        TokenTaken: all
+    test:
+      targets: [TokenTakenKitTests]
+  token-taken:
+    build:
+      targets:
+        TokenTakenCLI: all
+    run:
+      executable: TokenTakenCLI
+      commandLineArguments:
+        "summary": true

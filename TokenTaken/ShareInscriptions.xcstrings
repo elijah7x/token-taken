@@ -1,0 +1,3032 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "share.copy.dev.big_scale.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token count says I rewrote an OS; the commit log says I changed a button."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看用量像重写了操作系统，看提交记录其实就改了个按钮。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I would rather spend 100K tokens arguing with it than type those three lines myself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宁可花十万 Token 跟它讲道理，也不肯自己敲那三行。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A monumental token tally on the card, for a final git diff of plus one, minus one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账面用量浩浩荡荡，最后 git diff 只有加一减一。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It read the entire repository dozens of times just to flip a single boolean."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把整个仓库翻来覆去读了几十遍，最后只把布尔值取了个反。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burned all this to refactor and revert; the codebase looks almost the same as before."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绕了一大圈重构完又改回去，代码库和出发前几乎一样。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An industrial-scale investigation, all to find one missing letter in a config file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排查阵容堪比国家级科研，病根其实是配置少写个字母。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All this compute behind the scenes, condensed into minor bug fixes in the changelog."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台烧出这么大阵仗，写进更新日志也就一句修复已知问题。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amortized across the few lines that actually survived, every single line is artisanal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把这笔用量平摊到最后留下的几行代码上，每行都很名贵。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Millions of tokens went into polishing a detail no user will ever consciously notice."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跑掉这么多用量调出来的细节，用户大概率一眼都看不出。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stacked up mountains of context, only to solve it by deleting the function outright."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下文滚了这么厚一摞，最后的解法是把那段代码直接删了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traced concurrency across half the repository, and the final commit added one await."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追了半个仓库的并发时序，最后提交只补了一个 await。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.big_scale.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burned all this compute on performance tuning to shave two milliseconds off a script."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "烧了这么多算力做性能优化，成功让脚本每次省下两毫秒。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So many tokens spent, with no telling how many new bugs went in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "花了这么多 Token，不知道又写了多少个 Bug。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Half the tokens wrote the code; the other half fixed what the first half broke."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一半用量在写代码，另一半在修上半场写出来的 Bug。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fair chunk of this output found its final home in a single git reset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其中相当一部分成果，最后归宿是一行 git reset。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code worked fine yesterday; today I finally refactored it until it broke."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天明明还能跑的代码，今天终于被我重构坏了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generating the patch took thirty seconds; understanding the diff took all afternoon."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成代码只要三十秒，看懂它到底改了啥要一下午。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unit tests are all green; I'm just afraid to check if it deleted the assertions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单测倒是全绿了，就是不敢细看它是不是把断言删了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every polite apology in the chat was followed by a brand-new way to break the build."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它每次诚恳认错之后，都能换一种全新的方式写挂。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasted the error five times before finally reading the first line myself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报错贴给它修了五轮，第六轮才自己看了一眼第一行。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked for a quick variable rename; it helpfully rewrote the working module next door."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只让它改个变量名，它顺手把隔壁没坏的模块也重写了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What needed a single if-statement somehow turned into a pluggable framework."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本来一个判断就能解决，硬是聊出了一整套抽象框架。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cleanest API call in the entire patch turned out to be completely invented."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整段代码最优雅的那个接口，查了文档发现是它编的。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The prompt constraints keeping it on track are now longer than the code itself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给它定的边界约束，写着写着已经比业务代码本身还长。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The architecture looked solid, right up to the TODO inside the core function."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "架构铺得挺像回事，点进核心函数只有一行 TODO。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran git blame to see who wrote that mess, and it was me from yesterday."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跑了 git blame 想找人背锅，结果是昨天的我。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened three parallel sessions for speed, and got blocked on three fronts at once."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时开三个会话并行写，成功在三个方向同时卡住。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.16": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It ping-ponged between two broken fixes, pitching each one like a fresh breakthrough."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在两个错误方案之间来回切换，每次都像第一次想到。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.17": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started by nudging two pixels of padding; somehow knocked the whole layout crooked."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本来只想调两像素间距，改完发现整个页面都歪了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.18": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sat down to fix a minor issue and somehow built a companion CLI tool first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原本只是修个小问题，写着写着先造了个配套命令行。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.19": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hundreds of new lines compiled on the first try, which felt scarier than an error."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "几百行改动一次编译通过，心里反而比报错还慌。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.20": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paragraphs of comments on a trivial setter, and complete silence on the gnarly part."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简单赋值写了大段注释，真正绕的那段一个字没留。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.21": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rock solid on my local machine; red in twelve seconds the moment it hit CI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地跑得稳如泰山，一推上 CI 十二秒就红了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.22": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the first twenty lines word for word; approved the next four hundred on faith."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前二十行逐字审阅，后四百行基本全凭信任放行。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.23": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patched it four times with zero effect before realizing another directory was running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改了四版都没生效，最后发现跑的根本不是这个目录。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.24": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarded against one obscure edge case and broke the main happy path in the process."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为了兜住一个极端边界，把原本跑通的主流程改挂了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.25": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Called it a temporary workaround in the commit, and nobody has dared touch it since."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说好只是临时兜底方案，合进去之后就再也没人敢动了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.26": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bumped one minor dependency and spent the rest of the session chasing breakage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本来只想升一个小版本，结果在修兼容里耗完了整场。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.general.27": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It built a brand-new helper from scratch, right next to the one the repo already had."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它花大力气新写了一套工具函数，其实仓库里早有了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thinking indicator spun for ages, and then two lines of code landed in the file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进度条在思考阶段转了半天，真正写进文件的就两行。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked for some basic CRUD, and it reasoned through it like an open math conjecture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明明只是写个普通增删改查，思考深度像在证明数学猜想。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peeked inside the reasoning trace and watched it talk itself out of the right answer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开思考过程看了一眼，它硬是把原本对的思路想歪了。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not much code actually hit disk; most of the budget went into silent overthinking."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真正落盘的代码没几行，光在脑子里推演就烧掉一大截。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I used to stare at the screen without typing; now my model mostly overthinks too."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前是我对着屏幕发呆不动手，现在连模型也学会了光想不写。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A big chunk of this bill paid for the model to second-guess itself over legacy code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这笔账单里有一大块，是付给它对着旧代码反复自我怀疑的。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By the time it finished thinking everything through, I had forgotten what I asked."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等它把前因后果都推演明白，我已经忘了刚才让它改啥。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bugs used to come from carelessness; now every wrong answer has a rigorous derivation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前写挂是因为粗心，现在每个错误都有严密的推理过程。"
+          }
+        }
+      }
+    },
+    "share.copy.dev.reasoning.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten pages of internal monologue hit the scratchpad before line one of code appeared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一行代码还没落笔，草稿纸上的内心戏已经写满十页。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If that reread stack of context were paper, every page corner would be curled soft."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反复翻阅的那叠上下文，换成纸质页角都翻卷边了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulted this often, a printed manual falls open to that exact spread on its own."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一份背景翻太勤，换成纸书往桌上一搁就自动摊开那页。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisit pages this often and the sticky index tabs along the margin lose grip."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来回查同一套资料，贴在页侧的索引签早捏得褪色失粘了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flip a ring binder back to the same sheets all day and the holes need patches."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一册活页资料来回翻，装订孔怕是早扯大得贴补强圈了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulled back to the same pages this often, a cloth bookmark ribbon frays at the tip."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来回对照同一段前文，夹里头的书签丝带尾端都捻散了线。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut flat, the page edges would show a dark thumb-band like an old dictionary."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合上这册常翻的上下文，书口准像旧词典般翻出一道深印。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even inside clear plastic sleeves, pages checked this often scuff to a haze."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪怕套上透明护页袋天天查，常看那几面也早蹭得发雾了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.context.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unfolded and refolded like a pocket map, this context wears soft at every crease."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一张参考底稿展开又折回，折痕处早磨得发软透光了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed by hand, this would have worn the legends right off your home row."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全靠自己敲，键盘上那排字母早磨没影了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Printed on receipt tape, it would trail from your desk all the way out the door."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按超市小票打出来，怕是能从桌边一路拖到门外。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read all of this out loud and you would go through two tins of throat lozenges."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照这个字量念出声，润喉糖得吃空两铁盒。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrolling this output screen by screen would buff a glossy ring into the trackpad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把这堆输出逐屏滑到底，触控板正中能磨亮一圈。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied out by hand, this would drain a handful of clear gel-pen refills dry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真用中性笔一行行抄下来，透明笔芯早空了好几支。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stapling all these packets together would empty strip after strip of staples."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打印出来分册装订，订书机里的钉条得换上好几排。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hammered out on an old typewriter, this would pound a fresh ink ribbon pale gray."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搁在老式打字机上敲，一条黑墨色带早打得发白了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight the key lines by hand and the marker tip goes dry and frayed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿荧光笔从头划一遍重点，笔头早蹭干起毛了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fed through a desk shredder, these pages would lift the lid right off the bin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印出来再塞回碎纸机，底下那只废纸篓早顶起盖子了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folded like a morning paper, this edition would never clear the mail slot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排成晨报版面折起来，楼下信箱那道窄口根本塞不进。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Written across a chalkboard and erased in turns, it would snow the chalk tray full."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抄上黑板擦了再写，板槽里的粉笔灰能积起厚厚一层。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even the biggest binder clip on your desk couldn't get its jaws around this."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单面打出来摞齐，最大号的长尾夹张到底也咬不住。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spool this through a handheld label maker and you'd strip the tape cartridge bare."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塞进手持标签机里一路打，整盒背胶带早吐见了轴心。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded onto cassette tapes, this would keep you clicking Side A to Side B all day."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录进老式磁带里留档，光是咔哒翻面就得折腾好几盘。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour a hot mug of tea and read silently; the cup goes stone cold near the start."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "泡杯热茶坐下来默读，茶凉透了怕是才翻过个开头。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.16": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stamping every page reviewed would press a red ink pad dry down to its cloth mesh."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每页盖一枚过目章，桌上那盒红印泥早按得露了底布。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.17": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leafing through this stack sheet by sheet would wick your fingertips bone dry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "化成纸稿一页页翻过去，纸边能把指腹蹭得发干起涩。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.general.18": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set by hand in lead type, a typesetter would wear their legs out pacing the case."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放到铅字印坊手工捡字，老师傅光在字架前就得走酸腿。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bound and packed into a moving box, this batch alone would take two people to lift."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装订成册塞进纸箱，搬家时光这一箱就得两人抬。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a scrap on the desk, yet enough words passed through to pack a filing cabinet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌上没掉一片纸屑，过手的字量却够塞满一只文件柜。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line these up as hardcover volumes and a pine shelf bows right in the middle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印成厚书排上书架，松木隔板正中都得压出弧度。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just staging the blank reams to print this double-sided would stack waist-high."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "光备齐双面打印的白纸，打印机旁就得摞起半人高一摞。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An office laser printer would shake several black toner cartridges dry on this."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "丢给办公室激光打印机打完，黑粉硒鼓得摇空好几支。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haul this downstairs in a canvas mailbag and the straps leave marks in your palm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塞进厚帆布邮袋里提下楼，袋耳能把掌心勒出红印。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuffed into deep desk drawers, this much paper makes the metal runners drag."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全塞进书桌下层大抽屉，金属滑轨拉出来都得发涩发沉。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A print-shop stack this thick comes off the tray still warm in your arms."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送去文印店一口气出完，出纸托盘上的纸堆抱起来还烫手。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packed on paper, this suitcase blows straight past the checked-bag limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印成纸装进行李箱去托运，刚放上值机秤就得亮超重灯。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorted into kraft accordion folders, this bulk splits the pleated side seams."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分门别类塞进牛皮风琴袋，侧边那圈折褶早撑得裂了缝。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One backpack trip home with this much paper would flatten the shoulder pads."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "想塞进双肩包一趟背回家，肩带里的海绵垫都得压扁了。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A print bindery would have to split this into volumes just to fit the spine clamp."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿去图文店做无线胶装，得分成好几套才卡得进夹书槽。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled in twine on a balance scale, it slides the brass weight out to the far end."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿麻绳十字捆紧抬上台秤，秤杆上的铜砣得一路拨到头。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hole-punching all of this would leave a bucketful of paper dots in the tray."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拿打孔机一沓沓穿孔归档，底座攒的圆纸屑能倒满一桶。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.heavy.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wallpaper a study with these sheets and you wouldn't see a patch of ceiling."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单面印出来往墙上贴，整间书房连天花板都露不出底漆。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A wooden pallet stacked with this much paper won't budge without a hand jack."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整批印出来码上木托盘，没辆液压地牛连挪半步都费劲。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A basement archive would lose a whole bay of rolling steel shelves to this."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收进地下档案室，手摇铁皮密集架都得腾出整整一列。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line these up in a library aisle and your finger runs spines end to end."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编目排进图书馆走廊，指尖顺着书脊得从架头走到架尾。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned into cloth-spined notebooks, this packs a closet floor to ceiling."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换成厚实的布脊笔记本，得把整座储物柜从底格塞到顶格。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting this much printed paper upstairs takes a freight elevator a few trips."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真要把这批字印成纸送上楼，写字楼货梯都得分几趟拉。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newspaper press would unwind a massive reel of roll paper on this run."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搁进报社印厂开印，得上机滚空一整轴巨型卷筒原纸。"
+          }
+        }
+      }
+    },
+    "share.copy.physical.massive.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load these pages into a cargo van and you can watch the rear springs sag."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印成实书装进货运面包车，后轮减震都得肉眼可见沉下去。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abandoned detours and the version that stayed all share the same tab."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半路放弃的念头和最后留下的版本，都算在同一笔账里。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Half-formed thoughts usually get clearer once you start working them out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脑子里没理顺的事，一边问一边做也就慢慢清楚了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not trying to run up a score; just the trace left behind by normal work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是为了凑个好看的数字，只是干活顺带留下的痕迹。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small chores that used to wait for a free afternoon now get done on the spot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前总想攒到周末再弄的小事，现在随手就处理掉了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing the open tabs after a task wraps up feels better than the count."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比起数字本身，忙完把一排标签页关掉的那一刻更踏实。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like shavings swept from a workbench, it mostly says someone was working."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像桌角扫拢的一点木屑，只是说明有人在这儿干过活。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting from a blank page is easier when something can meet you halfway."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有个随时能接话的搭档，面对空白页也没那么难开头了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plenty of small questions got sorted out here without making a fuss."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "很多不好意思到处问的细碎问题，都在这儿悄悄消化了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busy days blur together fast; a plain stub helps remember where they went."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忙起来日子过得很快，留张便签才知道精力花在了哪儿。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When testing an idea takes less effort, more rough sketches get a real try."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试起来没那么费劲，不少随手记下的念头也真做出来了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numbers say nothing about quality, only that I sat down and worked it out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字看不出活干得好不好，只能说明确实坐下来琢磨过。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing dramatic behind the total, mostly ordinary work moving step by step."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没什么惊天动地的大活，多半是一点点往前挪的日常。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handing off the repetitive parts leaves more patience for real decisions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把重复的杂活分出去一点，好留出精力琢磨正经问题。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most things that look simple at the end took a few quiet rounds of revision."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端得上桌的结果背后，多半都有几轮耐着性子的返工。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like glancing at an odometer now and then: good to know, then back to work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像隔阵子瞄一眼里程表，心里有个数，接着干手头的事。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.16": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A quiet stretch at the desk, and one less unfinished thing left hanging."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌上一杯水，屏幕前坐一会儿，又把一件悬着的事结了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.17": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not every exchange landed, and that is fine; one workable path was enough."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未必每句对话都有用，能从中筛出一条可行路子就够了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.18": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picking up an interrupted thread takes less effort with the context intact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中断的活还能顺着往下接，省了不少重新找状态的劲。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.19": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smoothing out a small part of the daily routine pays off quietly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随手理顺一点日常流程，省下来的工夫最实在。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.general.20": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plain work recorded plainly, with nothing to dress up after the fact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做完的事如实记一笔，不用润色，也不必拔高。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where my attention has gone {period}, set down on one plain card."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}心思花在哪儿，看这页记录就清楚了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A plain tally of the loose ends wrapped up {period}, kept for reference."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把{period}手头结掉的事拢一拢，留个底。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most of the knots untangled {period} have turned into real, usable work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}理顺的思路，多半都落成了具体的活。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rough tries and settled drafts, all logged together {period}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}试过的路子和定下的稿，都记在一处。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One quiet note on everything finished {period} before closing the laptop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给{period}忙完的活记一笔，合上电脑也踏实。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most of what I have been figuring out {period} leaves a quiet trace here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}屏幕前琢磨过的事，多半留在这儿了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing flashy to report {period}, just steady work seen through properly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}没搞大动静，只是按部就班把事做完。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks crossed off the list {period}, noted down plain and simple."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}清掉的手头待办，老实记在这儿了。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An honest ledger of the work handled alongside my tools {period}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{period}和工具搭手做的事，都在这页明细里。"
+          }
+        }
+      }
+    },
+    "share.copy.understated.period.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large or small, it is an honest count of real work done {period}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不论多少，都是{period}实打实干活留下的数。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} is smoking under load while {quiet} lounges in the shade."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 干得冒烟，{quiet} 在旁边纳凉。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} finishes the job; {quiet} just swings by to clock in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 负责把活干完，{quiet} 负责过来打个卡。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic group project: {top} pulls the all-nighter, {quiet} co-signs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像极了小组作业：{top} 通宵，{quiet} 挂名。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} carries the whole shift; {quiet} just sits in to audit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 全程扛活，{quiet} 像来旁听的。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} works back-to-back overtime while {quiet} warms the bench."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 连轴加班，{quiet} 稳坐冷板凳。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} is the seasoned workhorse; {quiet} is still on probation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 已是老黄牛，{quiet} 还在试用期。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the weekly report, {top} fills the page; {quiet} gets one line."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写周报时 {top} 满篇，{quiet} 只够凑一行。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} handles the heavy lifting; {quiet} offers moral support."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 负责攻坚，{quiet} 负责精神支持。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} chews through the hard jobs; {quiet} picks up odd scraps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬骨头全归 {top}，{quiet} 只捡点零活。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} carries the whole season; {quiet} makes a brief cameo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 演完一整季，{quiet} 只客串两秒。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} racks up the billable hours; {quiet} just keeps its seat."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 挣满工分，{quiet} 纯属保住工位。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} is in the trenches while {quiet} shows up to cut ribbons."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 在前线填坑，{quiet} 像来剪彩的。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Come review season, {top} leaves {quiet} very little to claim."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年底算绩效，{top} 很难分 {quiet} 一杯羹。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} works full-time hours; {quiet} drops in like an advisor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 是全职主力，{quiet} 像外聘顾问。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} stays on call all week; {quiet} looks permanently on leave."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 全天候待命，{quiet} 常年像在休假。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.contrast.16": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} takes all the grunt work; {quiet} is basically the mascot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苦活全归 {top}，{quiet} 近似吉祥物。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotating {count} models on shift—whoever acts dumb gets benched next."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "集齐 {count} 个模型轮流上岗，谁犯蠢就换下一个。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staffing {count} models by tier: pricey ones tackle hard jobs, cheap ones sweep."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手底下 {count} 个模型分档派活，贵的攻坚便宜的打杂。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cycled through {count} models this period like a marathon interview loop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本周期翻了 {count} 个模型的牌子，像在搞车轮面试。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brought {count} models in for consultation before calling the job done."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前后请了 {count} 个模型会诊，总算把活拼齐了。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tenure at this desk—{count} models compete for seats every shift."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} 个模型同台竞聘，我这儿从来不发铁饭碗。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_models.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With {count} models on the shift sheet, this roster rivals a project team."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排班表塞进 {count} 个模型，阵容赶上小型项目组了。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordering {count} tools around feels less like coding, more like contracting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时使唤 {count} 个工具，不像写代码更像包工头。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With {count} tools open at once, my day is mostly walking the shop floor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面上摆开 {count} 个工具，每天像在车间巡视。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One person managing {count} tools is basically a tiny agency."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个人带 {count} 个工具干活，活成了微型外包队。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping {count} tools busy takes enough dispatching for a morning standup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手头养着 {count} 个工具，光派活就够开场早会。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An assembly line of {count} tools; I mainly sign off at the end."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} 个工具流水线接力，我只管最后签字验收。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.ensemble_sources.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping {count} tools on deck so any stall gets routed around fast."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工位上常备 {count} 个工具，哪家掉链子就切哪家。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} and {second} trade shifts, mostly rewriting each other."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 跟 {second} 轮班上，多半在互改对方的代码。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} clocks off day shift right as {second} takes the night."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 刚下白班，{second} 接着顶夜班。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whatever {first} ships still goes to {second} for a second look."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 干完的活，总得让 {second} 再审一遍。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} and {second} are neck and neck for lead seat this round."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 和 {second} 贴身抢工分，谁也不让谁。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} breaks trail up front while {second} closes right behind."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 先冲锋开路，{second} 紧跟着收尾。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whenever {first} stalls out, {second} tags in on the tough part."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 卡壳的地方，换 {second} 上来硬啃。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} and {second} pretty much split the corner office in two."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主力席位被 {first} 和 {second} 对半分了。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.08": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same brief goes to {first} and {second}; best draft takes it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同个活派给 {first} 和 {second}，谁行用谁。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.09": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} and {second} work the desk like good cop and bad cop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 配 {second} 搭班，红白脸轮着唱。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This whole shop runs on {first} and {second} working in tandem."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这摊活全靠 {first} 和 {second} 左右开弓。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two leads in one shop, yet {first} and {second} both stay busy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一山容下了二虎，{first} 和 {second} 都挺忙。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.rivals.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping {first} and {second} side by side keeps both honest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{first} 跟 {second} 互相牵制，谁也不敢摸鱼。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If {top} goes down for half a day, I might as well clock out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 要是宕机半天，我就可以直接下班了。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfect attendance this period goes hands down to {top}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本期的全勤奖，毫无悬念颁给 {top}。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} does the real work; I mostly just dispatch the tickets."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{top} 才是主力，我主要负责给它派单。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good thing {top} never bills overtime, or I would be broke."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还好 {top} 不算加班费，不然早破产了。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every shift comes down to just me and {top} trading stares."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天上工就我跟 {top} 大眼瞪小眼。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.06": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My name is on the badge, though {top} actually runs the desk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工牌上写着我，实际坐镇的是 {top}。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_any.07": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At this workload, {top} probably deserves half my paycheck."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按这个出工量，发薪日该分 {top} 一半。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_skewed.01": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks like a full lineup on paper, yet {top} carries it all."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表面是多线协同，实际全靠 {top} 硬撑。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_skewed.02": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A long roster on the chart, and {top} doing nearly all of it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名单排了一串，干活的其实就 {top}。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_skewed.03": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So much for teamwork—{top} ended up doing over eighty percent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说是团队作战，八成以上的活归 {top}。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_skewed.04": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full table at the meeting; {top} leaves with every action item."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开会坐满一桌，散会全交 {top} 落实。"
+          }
+        }
+      }
+    },
+    "share.copy.workplace.solo_skewed.05": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plenty of backups on the bench, yet {top} never gets subbed out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替补席摆得挺齐，但 {top} 没下过场。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
