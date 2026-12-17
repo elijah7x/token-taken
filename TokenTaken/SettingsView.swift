@@ -1572,13 +1572,13 @@ private struct SourcesSettingsTab: View {
         let source = SourceCatalog.info(for: "cursor")
         let rawHealth = refreshCoordinator?.health.first(where: { $0.sourceID == source.id })
         let errorMessage = rawHealth.flatMap { visibleErrorMessage(for: $0) }
-        let explanationKey: LocalizedStringKey = "Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok."
+        let explanationKey: LocalizedStringKey = "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage."
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 12) {
                 HStack(spacing: 8) {
                     SourceIcon(sourceID: source.id, name: source.name, size: 20)
-                    Text(verbatim: source.name)
+                    Text(verbatim: "Grok Build (Cursor)")
                         .font(SettingsType.rowTitle)
                         .foregroundStyle(Palette.settingsPrimaryText)
                         .lineLimit(1)
@@ -1628,10 +1628,10 @@ private struct SourcesSettingsTab: View {
                     }
                     .lineLimit(1)
 
-                    Toggle("Cursor account usage", isOn: isOn)
+                    Toggle("Grok Build (Cursor) account usage", isOn: isOn)
                         .labelsHidden()
                         .toggleStyle(GlassToggleStyle())
-                        .accessibilityLabel(Text("Cursor account usage"))
+                        .accessibilityLabel(Text("Grok Build (Cursor) account usage"))
                 }
             }
 

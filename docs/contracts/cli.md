@@ -185,7 +185,7 @@ Warnings are machine-readable objects with a stable `code` and a human-readable 
 - Adding a response field keeps the current `schemaVersion`. Removing or renaming a field, or changing its meaning, MUST increment `schemaVersion`.
 - The previous schema MUST remain selectable with `--schema N` for at least one minor release after a new schema becomes the default. Only schema 1 exists today.
 - Human-readable output is not a stable interface; scripts MUST use the versioned JSON or documented CSV interface.
-- For the same store snapshot, price-table version, range, time zone, and filters, CLI and UI MUST report identical numbers; cost equality between app and CLI holds at that 2-decimal-place displayed precision. This is the binding P4 acceptance rule.
+- For the same store snapshot, price-table version, range, time zone, and filters, CLI and UI MUST report identical totals, category counts, cost estimates (at 2-decimal-place displayed precision), models, devices, and raw filtered queries. For script stability, the CLI preserves raw source IDs (`"grok"` and `"cursor"`) across commands, filters, and exports, whereas UI harness breakdowns present a merged `"Grok Build"` entry equal to CLI `"grok"` + `"cursor"` ([ADR-0031](../decisions/0031-grok-build-presentation-grouping.md)). This is the binding P4 acceptance rule.
 
 ## Exit codes
 

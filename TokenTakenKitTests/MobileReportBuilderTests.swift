@@ -239,6 +239,85 @@ final class MobileReportBuilderTests: XCTestCase {
         let unavailable = await MobileReportPublisher.stop(deviceId: device.id, environment: missingEnvironment)
         XCTAssertEqual(unavailable, .unavailable)
     }
+
+    func testBuildKeepsRawCursorAndGrokSourcesForV1Contract() throws {
+        let built = report([
+            record(day: "2026-11-12", model: "model-a", source: "cursor", input: 40),
+            record(day: "2026-11-12", model: "model-b", source: "grok", input: 100),
+        ])
+        XCTAssertEqual(built.sources.map(\.id), ["cursor", "grok"])
+        XCTAssertEqual(built.sources.map(\.displayName), ["Cursor", "Grok Build"])
+        let month = try XCTUnwrap(built.months.first)
+        XCTAssertEqual(month.month, "2026-11")
+        XCTAssertEqual(month.sources.map(\.id), ["grok", "cursor"])
+        XCTAssertEqual(month.sources.map(\.total), [100, 40])
+        XCTAssertEqual(month.total, 140)
+    }
+
+    func testPresentedSourcesMergesCursorIntoGrokAndSortsLikeV1() throws {
+        let built = report([
+            record(day: "2026-11-12", source: "claude", input: 100),
+            record(day: "2026-11-12", source: "codex", input: 100),
+            record(day: "2026-11-12", source: "pi", input: 200),
+            record(day: "2026-11-12", source: "grok", input: 50),
+            record(day: "2026-11-12", source: "cursor", input: 30),
+        ])
+        let month = try XCTUnwrap(built.months.first)
+        XCTAssertEqual(month.sources.map(\.id), ["pi", "claude", "codex", "grok", "cursor"])
+        let presented = built.presentedSources(for: month)
+        XCTAssertEqual(presented.map(\.id), ["pi", "claude", "codex", "grok"])
+        XCTAssertEqual(presented.map(\.displayName), ["pi", "Claude Code", "Codex", "Grok Build"])
+        XCTAssertEqual(presented.map(\.total), [200, 100, 100, 80])
+    }
+
+    func testPresentedSourcesWithOnlyCursorStillShowsGrokBuild() throws {
+        let built = report([record(day: "2026-11-12", source: "cursor", input: 45)])
+        XCTAssertEqual(built.sources.map(\.id), ["cursor"])
+        let month = try XCTUnwrap(built.months.first)
+        XCTAssertEqual(month.sources.map(\.id), ["cursor"])
+        let presented = built.presentedSources(for: month)
+        XCTAssertEqual(presented.map(\.id), ["grok"])
+        XCTAssertEqual(presented.map(\.displayName), ["Grok Build"])
+        XCTAssertEqual(presented.map(\.total), [45])
+    }
+
+    func testPresentedSourcesUpgradesLegacyGrokNameAndLeavesOthersUntouched() throws {
+        let legacy = rawReport(
+            months: [
+                MobileReport.Month(month: "2026-10", total: 250, sources: [
+                    MobileReport.Slice(id: "claude", total: 160),
+                    MobileReport.Slice(id: "grok", total: 70),
+                    MobileReport.Slice(id: "cursor", total: 20),
+                ], models: [])
+            ],
+            sources: [
+                MobileReport.Source(id: "claude", displayName: "Claude Code"),
+                MobileReport.Source(id: "cursor", displayName: "Cursor"),
+                MobileReport.Source(id: "grok", displayName: "Grok"),
+            ]
+        )
+        let month = try XCTUnwrap(legacy.months.first)
+        let presented = legacy.presentedSources(for: month)
+        XCTAssertEqual(presented.map(\.id), ["claude", "grok"])
+        XCTAssertEqual(presented.map(\.displayName), ["Claude Code", "Grok Build"])
+        XCTAssertEqual(presented.map(\.total), [160, 90])
+    }
+
+    private func rawReport(months: [MobileReport.Month], sources: [MobileReport.Source]) -> MobileReport {
+        func summary(_ total: Int64) -> MobileReport.TokenSummary {
+            MobileReport.TokenSummary(total: total, input: total, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0)
+        }
+        return MobileReport(
+            generatedAt: now,
+            generator: .init(deviceId: device.id, displayName: device.name, appVersion: "0.1.0 (12)"),
+            timeZoneID: zone.identifier,
+            coverage: .init(devices: [.init(displayName: device.name, lastWriteUTC: now, status: .ok)]),
+            totals: .init(today: summary(0), last30Days: summary(0), thisMonth: summary(0), allTime: summary(0)),
+            days: [],
+            months: months,
+            sources: sources
+        )
+    }
 }
 
 private extension MobileReport.TokenSummary {

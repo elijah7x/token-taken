@@ -14,6 +14,45 @@ final class UsageAggregatorTests: XCTestCase {
         UsageAggregator(store: store, calendar: calendar(zone), now: SyntheticUsageStore.defaultToday)
     }
 
+    private let grokAccountID = "account-cursor-10b9e7b4b52b0976545513032a2ed3f4"
+    private let grokCounts = TokenCounts(input: 100, output: 20)
+    private let cursorCounts = TokenCounts(input: 200, output: 30)
+    private let grokZone = TimeZone(identifier: "UTC")!
+    private var grokNow: Date {
+        UsageDay.date(from: "2026-11-09", in: grokZone)!.addingTimeInterval(12 * 3_600)
+    }
+
+    private func grokBuildDevices() -> [Device] {
+        [
+            Device(id: "device-a", name: "Desk Mac", kind: .mac),
+            Device(id: grokAccountID, name: "Cursor", kind: .account),
+        ]
+    }
+
+    private func grokBuildDaily() -> [UsageRecord] {
+        [
+            UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: "device-a", sourceID: "grok",
+                modelID: "grok-5", counts: grokCounts),
+            UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: grokAccountID, sourceID: "cursor",
+                modelID: "cursor-model", counts: cursorCounts),
+        ]
+    }
+
+    private func grokBuildHourly() -> [HourlyUsage] {
+        let dayStart = UsageDay.date(from: "2026-11-09", in: grokZone)!
+        let hour = dayStart.addingTimeInterval(8 * 3_600)
+        return [
+            HourlyUsage(hourStart: hour, deviceID: "device-a", sourceID: "grok",
+                counts: grokCounts, eventCount: 1, reasoningKnown: true),
+            HourlyUsage(hourStart: hour, deviceID: grokAccountID, sourceID: "cursor",
+                counts: cursorCounts, eventCount: 1, reasoningKnown: true),
+        ]
+    }
+
+    private func grokBuildStore() -> GranularityStore {
+        GranularityStore(devices: grokBuildDevices(), daily: grokBuildDaily(), hours: grokBuildHourly())
+    }
+
     private func sum(_ groups: [Breakdown]) -> TokenCounts {
         groups.reduce(.zero) { $0 + $1.counts }
     }
@@ -486,6 +525,231 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertFalse(summary.series.isEmpty)
         XCTAssertTrue(summary.series.allSatisfy { !$0.isKnown })
     }
+
+    func testRawGroupingKeepsGrokAndCursorSeparate() throws {
+        let store = grokBuildStore()
+        let raw = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow, sourceGrouping: .raw)
+        let defaulted = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow)
+        let day = try raw.summary(for: .day)
+        let month = try raw.summary(for: .month)
+
+        XCTAssertEqual(try defaulted.summary(for: .day).bySource, day.bySource)
+        for summary in [day, month] {
+            XCTAssertEqual(summary.bySource.map(\.id).sorted(), ["cursor", "grok"])
+            XCTAssertEqual(summary.bySource.first { $0.id == "grok" }?.name, "Grok Build")
+            XCTAssertEqual(summary.bySource.first { $0.id == "grok" }?.counts, grokCounts)
+            XCTAssertEqual(summary.bySource.first { $0.id == "cursor" }?.name, "Cursor")
+            XCTAssertEqual(summary.bySource.first { $0.id == "cursor" }?.counts, cursorCounts)
+            XCTAssertEqual(summary.byDevice.first { $0.id == grokAccountID }?.name, "Cursor")
+            XCTAssertEqual(summary.byDevice.first { $0.id == grokAccountID }?.counts, cursorCounts)
+            XCTAssertEqual(summary.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+        }
+
+        let dayPoint = try XCTUnwrap(day.series.first { $0.total > 0 })
+        XCTAssertEqual(dayPoint.bySource, ["grok": grokCounts.total, "cursor": cursorCounts.total])
+        let monthPoint = try XCTUnwrap(month.series.first { $0.total > 0 })
+        XCTAssertEqual(monthPoint.bySource, ["grok": grokCounts.total, "cursor": cursorCounts.total])
+
+        let dailyBuckets = try raw.lensBuckets(for: .month)
+        XCTAssertEqual(dailyBuckets[8].bySource["grok"], grokCounts)
+        XCTAssertEqual(dailyBuckets[8].bySource["cursor"], cursorCounts)
+        let hourlyBuckets = try raw.lensBuckets(for: .day)
+        XCTAssertEqual(hourlyBuckets[8].bySource["grok"], grokCounts)
+        XCTAssertEqual(hourlyBuckets[8].bySource["cursor"], cursorCounts)
+
+        let dailySlice = raw.lensSlice(dailyBuckets, range: 0...(dailyBuckets.count - 1), period: .month)
+        XCTAssertEqual(dailySlice.bySource.map(\.id).sorted(), ["cursor", "grok"])
+        XCTAssertEqual(dailySlice.bySource.first { $0.id == "grok" }?.name, "Grok Build")
+        XCTAssertEqual(dailySlice.bySource.first { $0.id == "cursor" }?.name, "Cursor")
+        XCTAssertEqual(dailySlice.byDevice.first { $0.id == grokAccountID }?.name, "Cursor")
+        let hourlySlice = raw.lensSlice(hourlyBuckets, range: 0...(hourlyBuckets.count - 1), period: .day)
+        XCTAssertEqual(hourlySlice.bySource.map(\.id).sorted(), ["cursor", "grok"])
+        XCTAssertEqual(hourlySlice.byDevice.first { $0.id == grokAccountID }?.name, "Cursor")
+        XCTAssertEqual(hourlySlice.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+    }
+
+    func testPresentationGroupingMergesGrokAndCursor() throws {
+        let store = grokBuildStore()
+        let base = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow)
+        let merged = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow,
+            sourceGrouping: .presentation)
+        let combined = grokCounts + cursorCounts
+        let rawDay = try base.summary(for: .day)
+        let rawMonth = try base.summary(for: .month)
+        let day = try merged.summary(for: .day)
+        let month = try merged.summary(for: .month)
+
+        XCTAssertEqual(day.total, rawDay.total)
+        XCTAssertEqual(month.total, rawMonth.total)
+        for summary in [day, month] {
+            XCTAssertEqual(summary.total.total, combined.total)
+            XCTAssertEqual(summary.bySource.count, 1)
+            XCTAssertEqual(summary.bySource.first?.id, "grok")
+            XCTAssertEqual(summary.bySource.first?.name, "Grok Build")
+            XCTAssertEqual(summary.bySource.first?.counts, combined)
+            XCTAssertEqual(summary.byDevice.first { $0.id == grokAccountID }?.name, "Grok Build")
+            XCTAssertEqual(summary.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+        }
+
+        let dayPoint = try XCTUnwrap(day.series.first { $0.total > 0 })
+        XCTAssertEqual(dayPoint.bySource, ["grok": combined.total])
+        let monthPoint = try XCTUnwrap(month.series.first { $0.total > 0 })
+        XCTAssertEqual(monthPoint.bySource, ["grok": combined.total])
+
+        let dailyBuckets = try merged.lensBuckets(for: .month)
+        XCTAssertEqual(dailyBuckets[8].bySource, ["grok": combined])
+        XCTAssertEqual(dailyBuckets[8].counts, combined)
+        let hourlyBuckets = try merged.lensBuckets(for: .day)
+        XCTAssertEqual(hourlyBuckets[8].bySource, ["grok": combined])
+        XCTAssertEqual(hourlyBuckets[8].counts, combined)
+
+        let dailySlice = merged.lensSlice(dailyBuckets, range: 0...(dailyBuckets.count - 1), period: .month)
+        XCTAssertEqual(dailySlice.bySource.map(\.id), ["grok"])
+        XCTAssertEqual(dailySlice.bySource.first?.name, "Grok Build")
+        XCTAssertEqual(dailySlice.bySource.first?.counts, combined)
+        XCTAssertEqual(dailySlice.counts, combined)
+        XCTAssertEqual(dailySlice.byDevice.first { $0.id == grokAccountID }?.name, "Grok Build")
+        XCTAssertEqual(dailySlice.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+        let hourlySlice = merged.lensSlice(hourlyBuckets, range: 0...(hourlyBuckets.count - 1), period: .day)
+        XCTAssertEqual(hourlySlice.bySource.map(\.id), ["grok"])
+        XCTAssertEqual(hourlySlice.bySource.first?.name, "Grok Build")
+        XCTAssertEqual(hourlySlice.bySource.first?.counts, combined)
+
+        let staticSlice = UsageAggregator.lensSlice(
+            dailyBuckets, range: 0...(dailyBuckets.count - 1), period: .month,
+            devices: store.devices, sourceGrouping: .presentation)
+        XCTAssertEqual(staticSlice.bySource.map(\.id), ["grok"])
+        XCTAssertEqual(staticSlice.bySource.first?.name, "Grok Build")
+        XCTAssertEqual(staticSlice.byDevice.first { $0.id == grokAccountID }?.name, "Grok Build")
+        XCTAssertEqual(staticSlice.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+    }
+
+    func testPresentationGroupingWithOnlyCursorRecordsStillEmitsGrokBuild() throws {
+        let dayStart = UsageDay.date(from: "2026-11-09", in: grokZone)!
+        let legacyMacCounts = TokenCounts(input: 40)
+        let store = GranularityStore(
+            devices: grokBuildDevices(),
+            daily: [
+                UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: grokAccountID, sourceID: "cursor",
+                    modelID: "cursor-model", counts: cursorCounts),
+                UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: "device-a", sourceID: "cursor",
+                    modelID: "cursor-legacy", counts: legacyMacCounts),
+            ],
+            hours: [
+                HourlyUsage(hourStart: dayStart.addingTimeInterval(8 * 3_600), deviceID: grokAccountID,
+                    sourceID: "cursor", counts: cursorCounts, eventCount: 1, reasoningKnown: true),
+                HourlyUsage(hourStart: dayStart.addingTimeInterval(8 * 3_600), deviceID: "device-a",
+                    sourceID: "cursor", counts: legacyMacCounts, eventCount: 1, reasoningKnown: true),
+            ]
+        )
+        let agg = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow,
+            sourceGrouping: .presentation)
+        let summary = try agg.summary(for: .day)
+        XCTAssertEqual(summary.bySource.map(\.id), ["grok"])
+        XCTAssertEqual(summary.bySource.first?.name, "Grok Build")
+        XCTAssertEqual(summary.bySource.first?.counts, cursorCounts + legacyMacCounts)
+        XCTAssertEqual(summary.byDevice.first { $0.id == grokAccountID }?.name, "Grok Build")
+        XCTAssertEqual(summary.byDevice.first { $0.id == grokAccountID }?.counts, cursorCounts)
+        XCTAssertEqual(summary.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+        XCTAssertEqual(summary.byDevice.first { $0.id == "device-a" }?.counts, legacyMacCounts)
+
+        let buckets = try agg.lensBuckets(for: .day)
+        let slice = agg.lensSlice(buckets, range: 0...(buckets.count - 1), period: .day)
+        XCTAssertEqual(slice.bySource.map(\.id), ["grok"])
+        XCTAssertEqual(slice.bySource.first?.name, "Grok Build")
+        XCTAssertEqual(slice.bySource.first?.counts, cursorCounts + legacyMacCounts)
+        XCTAssertEqual(slice.byDevice.first { $0.id == grokAccountID }?.name, "Grok Build")
+        XCTAssertEqual(slice.byDevice.first { $0.id == "device-a" }?.name, "Desk Mac")
+    }
+
+    func testPresentationGroupingKeepsHourlyIsKnownAccurateWithMissingCursorRow() throws {
+        let dayStart = UsageDay.date(from: "2026-11-09", in: grokZone)!
+        let store = GranularityStore(
+            devices: grokBuildDevices(),
+            daily: grokBuildDaily(),
+            hours: [
+                HourlyUsage(hourStart: dayStart.addingTimeInterval(8 * 3_600), deviceID: "device-a",
+                    sourceID: "grok", counts: grokCounts, eventCount: 1, reasoningKnown: true),
+                HourlyUsage(hourStart: dayStart.addingTimeInterval(9 * 3_600), deviceID: "device-a",
+                    sourceID: "grok", counts: TokenCounts(input: 10), eventCount: 1, reasoningKnown: true),
+                HourlyUsage(hourStart: dayStart.addingTimeInterval(9 * 3_600), deviceID: grokAccountID,
+                    sourceID: "cursor", counts: TokenCounts(input: 20), eventCount: 1, reasoningKnown: true),
+            ]
+        )
+        let agg = UsageAggregator(store: store, calendar: calendar("UTC"), now: grokNow,
+            sourceGrouping: .presentation)
+        let buckets = try agg.lensBuckets(for: .day)
+        XCTAssertFalse(buckets[8].isKnown)
+        XCTAssertEqual(buckets[8].bySource, ["grok": grokCounts])
+        XCTAssertTrue(buckets[9].isKnown)
+        XCTAssertEqual(buckets[9].bySource, ["grok": TokenCounts(input: 30)])
+        XCTAssertFalse(agg.lensSlice(buckets, range: 8...8, period: .day).isKnown)
+        XCTAssertTrue(agg.lensSlice(buckets, range: 9...9, period: .day).isKnown)
+
+        let series = try agg.summary(for: .day).series
+        XCTAssertFalse(series[8].isKnown)
+        XCTAssertEqual(series[8].bySource, ["grok": grokCounts.total])
+        XCTAssertTrue(series[9].isKnown)
+        XCTAssertEqual(series[9].bySource, ["grok": 30])
+    }
+
+    func testFilteredUsageStoreGrokMembersIncludeCursorForScopedTotals() throws {
+        let store = GranularityStore(
+            devices: grokBuildDevices(),
+            daily: [
+                UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: "device-a", sourceID: "grok",
+                    modelID: "model-grok", counts: TokenCounts(input: 100_000, output: 50_000)),
+                UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: grokAccountID, sourceID: "cursor",
+                    modelID: "model-cursor", counts: TokenCounts(input: 200_000, output: 25_000)),
+                UsageRecord(day: "2026-11-09", timeZoneID: "UTC", deviceID: "device-a", sourceID: "claude",
+                    modelID: "model-claude", counts: TokenCounts(input: 500_000)),
+            ]
+        )
+        let filter = UsageFilter(sources: SourcePresentation.memberIDs(for: "grok"))
+        let filtered = FilteredUsageStore(store: store, filter: filter, timeZone: grokZone)
+        XCTAssertEqual(Set(try filtered.records().map(\.sourceID)), ["grok", "cursor"])
+
+        let prices = PriceTable(version: "fixture", rates: [
+            "model-grok": .init(input: 2, cacheRead: 0, cacheWrite: 0, output: 4),
+            "model-cursor": .init(input: 1, cacheRead: 0, cacheWrite: 0, output: 3),
+            "model-claude": .init(input: 100, cacheRead: 0, cacheWrite: 0, output: 0),
+        ])
+        let summary = try UsageAggregator(store: filtered, calendar: calendar("UTC"), now: grokNow,
+            priceTable: prices).summary(for: .month)
+        XCTAssertEqual(summary.total, TokenCounts(input: 300_000, output: 75_000))
+        XCTAssertEqual(summary.bySource.map(\.id).sorted(), ["cursor", "grok"])
+        XCTAssertEqual(summary.bySource.first { $0.id == "grok" }?.counts,
+            TokenCounts(input: 100_000, output: 50_000))
+        XCTAssertEqual(summary.bySource.first { $0.id == "cursor" }?.counts,
+            TokenCounts(input: 200_000, output: 25_000))
+        XCTAssertEqual(summary.byModel.map(\.id), ["model-cursor", "model-grok"])
+        XCTAssertEqual(summary.byModel.first { $0.id == "model-cursor" }?.counts,
+            TokenCounts(input: 200_000, output: 25_000))
+        XCTAssertEqual(summary.byModel.first { $0.id == "model-grok" }?.counts,
+            TokenCounts(input: 100_000, output: 50_000))
+        XCTAssertEqual(summary.cost.estimatedUSD, 0.675, accuracy: 1e-9)
+        XCTAssertEqual(summary.cost.unpricedTokens, 0)
+        XCTAssertEqual(summary.cost.priceTableVersion, "fixture")
+    }
+
+    func testSourcePresentationCanonicalMembersAndDisplayNames() {
+        XCTAssertEqual(SourcePresentation.canonicalID(for: "grok"), "grok")
+        XCTAssertEqual(SourcePresentation.canonicalID(for: "cursor"), "grok")
+        XCTAssertEqual(SourcePresentation.canonicalID(for: "claude"), "claude")
+        XCTAssertEqual(Set(SourcePresentation.memberIDs(for: "grok")), Set(["grok", "cursor"]))
+        XCTAssertEqual(Set(SourcePresentation.memberIDs(for: "claude")), Set(["claude"]))
+        XCTAssertEqual(SourcePresentation.displayName(for: "grok", fallback: "Grok"), "Grok Build")
+        XCTAssertEqual(SourcePresentation.displayName(for: "cursor", fallback: "Cursor"), "Grok Build")
+        XCTAssertEqual(SourcePresentation.displayName(for: "claude", fallback: "Claude Code"), "Claude Code")
+        XCTAssertEqual(
+            SourcePresentation.accountDeviceDisplayName(deviceID: grokAccountID, fallback: "Cursor"),
+            "Grok Build"
+        )
+        XCTAssertEqual(
+            SourcePresentation.accountDeviceDisplayName(deviceID: "device-a", fallback: "Desk Mac"),
+            "Desk Mac"
+        )
+    }
 }
 
 private struct FixedBatchCollector: UsageCollector {
@@ -495,7 +759,7 @@ private struct FixedBatchCollector: UsageCollector {
 }
 
 private struct GranularityStore: UsageStore {
-    let devices: [Device] = []
+    var devices: [Device] = []
     var daily: [UsageRecord]
     var hours: [HourlyUsage] = []
     func records() -> [UsageRecord] { daily }

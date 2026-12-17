@@ -1,6 +1,11 @@
 import Foundation
 
 public struct UsageAggregator: Sendable {
+    public enum SourceGrouping: Sendable, Hashable {
+        case raw
+        case presentation
+    }
+
     /// Store contents read once, so several summaries share one scan of the database.
     public struct Rows: Sendable {
         public let records: [UsageRecord]
@@ -20,6 +25,7 @@ public struct UsageAggregator: Sendable {
     private let calendar: Calendar
     private let now: Date
     private let priceTable: PriceTable
+    private let sourceGrouping: SourceGrouping
 
     public static var defaultCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -31,13 +37,14 @@ public struct UsageAggregator: Sendable {
 
     public init(
         store: any UsageStore, rows: Rows? = nil, calendar: Calendar = UsageAggregator.defaultCalendar, now: Date = .now,
-        priceTable: PriceTable? = nil
+        priceTable: PriceTable? = nil, sourceGrouping: SourceGrouping = .raw
     ) {
         self.store = store
         self.rows = rows
         self.calendar = calendar
         self.now = now
         self.priceTable = priceTable ?? (store is SyntheticUsageStore ? .synthetic : .bundled)
+        self.sourceGrouping = sourceGrouping
     }
 
     /// Reads the store once for `init(store:rows:)`; building several summaries then costs one read.
@@ -58,7 +65,7 @@ public struct UsageAggregator: Sendable {
         for entry in window.entries {
             let record = entry.record
             total += record.counts
-            sources[record.sourceID, default: .zero] += record.counts
+            sources[displaySourceID(for: record.sourceID), default: .zero] += record.counts
             models[record.modelID, default: .zero] += record.counts
             deviceTotals[record.deviceID, default: .zero] += record.counts
             let estimate = priceTable.estimate(model: record.modelID, counts: record.counts)
@@ -72,7 +79,8 @@ public struct UsageAggregator: Sendable {
             models: models,
             devices: deviceTotals,
             deviceList: devices,
-            priceTable: priceTable
+            priceTable: priceTable,
+            sourceGrouping: sourceGrouping
         )
         return UsageSummary(
             period: period,
@@ -104,7 +112,8 @@ public struct UsageAggregator: Sendable {
             period: period,
             devices: rows?.devices ?? store.devices,
             priceTable: priceTable,
-            emptyDate: now
+            emptyDate: now,
+            sourceGrouping: sourceGrouping
         )
     }
 
@@ -113,7 +122,8 @@ public struct UsageAggregator: Sendable {
         range: ClosedRange<Int>,
         period: Period,
         devices: [Device],
-        priceTable: PriceTable? = nil
+        priceTable: PriceTable? = nil,
+        sourceGrouping: SourceGrouping = .raw
     ) -> LensSlice {
         // Savings must come from the table that produced the buckets' cost estimates. Without an explicit
         // table, only the two known tables can be matched by version; any other version leaves savings nil.
@@ -130,7 +140,8 @@ public struct UsageAggregator: Sendable {
             period: period,
             devices: devices,
             priceTable: resolvedPriceTable,
-            emptyDate: .now
+            emptyDate: .now,
+            sourceGrouping: sourceGrouping
         )
     }
 
@@ -304,7 +315,7 @@ public struct UsageAggregator: Sendable {
             for record in bucket.rows {
                 let tokens = record.counts.total
                 total += tokens
-                bySource[record.sourceID, default: 0] += tokens
+                bySource[displaySourceID(for: record.sourceID), default: 0] += tokens
             }
             return SeriesPoint(
                 id: bucket.id,
@@ -328,7 +339,7 @@ public struct UsageAggregator: Sendable {
             var unpriced: Int64 = 0
             for record in bucket.rows {
                 counts += record.counts
-                bySource[record.sourceID, default: .zero] += record.counts
+                bySource[displaySourceID(for: record.sourceID), default: .zero] += record.counts
                 byModel[record.modelID, default: .zero] += record.counts
                 byDevice[record.deviceID, default: .zero] += record.counts
                 let estimate = priceTable.estimate(model: record.modelID, counts: record.counts)
@@ -383,7 +394,7 @@ public struct UsageAggregator: Sendable {
     private func hourlySeries(dayStart: Date, entries: [Entry]) throws -> [SeriesPoint] {
         try partitionHourly(dayStart: dayStart, entries: entries).map { bucket in
             var bySource: [String: Int64] = [:]
-            for row in bucket.rows { bySource[row.sourceID, default: 0] += row.counts.total }
+            for row in bucket.rows { bySource[displaySourceID(for: row.sourceID), default: 0] += row.counts.total }
             return SeriesPoint(
                 id: bucket.id,
                 start: bucket.start,
@@ -403,7 +414,7 @@ public struct UsageAggregator: Sendable {
             var byDevice: [String: TokenCounts] = [:]
             for row in bucket.rows {
                 counts += row.counts
-                bySource[row.sourceID, default: .zero] += row.counts
+                bySource[displaySourceID(for: row.sourceID), default: .zero] += row.counts
                 byDevice[row.deviceID, default: .zero] += row.counts
             }
             return LensBucket(
@@ -425,13 +436,18 @@ public struct UsageAggregator: Sendable {
 
     // MARK: - Helpers
 
+    private func displaySourceID(for rawSourceID: String) -> String {
+        sourceGrouping == .presentation ? SourcePresentation.canonicalID(for: rawSourceID) : rawSourceID
+    }
+
     private static func lensSlice(
         _ buckets: [LensBucket],
         range: ClosedRange<Int>,
         period: Period,
         devices: [Device],
         priceTable: PriceTable?,
-        emptyDate: Date
+        emptyDate: Date,
+        sourceGrouping: SourceGrouping = .raw
     ) -> LensSlice {
         let hasModelDetail = period != .day
         guard !buckets.isEmpty else {
@@ -466,7 +482,8 @@ public struct UsageAggregator: Sendable {
         for bucket in active {
             counts += bucket.counts
             for (id, value) in bucket.bySource {
-                sources[id, default: .zero] += value
+                let groupedID = sourceGrouping == .presentation ? SourcePresentation.canonicalID(for: id) : id
+                sources[groupedID, default: .zero] += value
             }
             if hasModelDetail {
                 for (id, value) in bucket.byModel {
@@ -511,7 +528,8 @@ public struct UsageAggregator: Sendable {
             devices: deviceTotals,
             deviceList: devices,
             priceTable: priceTable,
-            excludeZero: true
+            excludeZero: true,
+            sourceGrouping: sourceGrouping
         )
 
         return LensSlice(
@@ -565,9 +583,18 @@ public struct UsageAggregator: Sendable {
         devices deviceTotals: [String: TokenCounts],
         deviceList: [Device],
         priceTable: PriceTable?,
-        excludeZero: Bool = false
+        excludeZero: Bool = false,
+        sourceGrouping: SourceGrouping = .raw
     ) -> (bySource: [Breakdown], byModel: [Breakdown], byDevice: [Breakdown]) {
-        let deviceNames = Dictionary(deviceList.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let deviceNames = Dictionary(
+            deviceList.map { device in
+                let displayName = (sourceGrouping == .presentation && device.kind == .account)
+                    ? SourcePresentation.accountDeviceDisplayName(deviceID: device.id, fallback: device.name)
+                    : device.name
+                return (device.id, displayName)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         return (
             bySource: breakdowns(sources, excludeZero: excludeZero) { SourceCatalog.info(for: $0).name },
             byModel: breakdowns(

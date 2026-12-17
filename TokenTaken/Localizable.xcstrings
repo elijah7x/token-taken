@@ -2565,22 +2565,6 @@
         }
       }
     },
-    "Cursor account usage" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cursor account usage"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cursor 账号用量"
-          }
-        }
-      }
-    },
     "Custom S3" : {
       "localizations" : {
         "en" : {
@@ -3084,6 +3068,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通用"
+          }
+        }
+      }
+    },
+    "Grok Build (Cursor) account usage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grok Build (Cursor) account usage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grok Build (Cursor) 账号用量"
           }
         }
       }
@@ -5340,34 +5340,18 @@
         }
       }
     },
-    "Reads Cursor's sign-in on this Mac and downloads this account's usage export from cursor.com. Credentials never leave the Mac; every signed-in Mac publishes the same account and Token Taken counts it once." : {
+    "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads Cursor's sign-in on this Mac and downloads this account's usage export from cursor.com. Credentials never leave the Mac; every signed-in Mac publishes the same account and Token Taken counts it once."
+            "value" : "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "读取这台 Mac 上 Cursor 自己的登录态，并从 cursor.com 下载该账号的用量导出。凭证不会离开本机；每台登录同一账号的 Mac 都会发布同一账号，Token Taken 只计一次。"
-          }
-        }
-      }
-    },
-    "Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reads Cursor.app's sign-in on this Mac and downloads this account's usage export from cursor.com. Cursor CLI merged into Grok Build 2.x and is counted under Grok."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "读取本机 Cursor 应用的登录状态，从 cursor.com 下载该账号的用量导出。原 Cursor CLI 已并入 Grok Build 2.x，计入 Grok。"
+            "value" : "读取本机桌面端的 Cursor 登录状态，从 cursor.com 下载该账号的用量导出。展示时会与本机 Grok Build CLI 用量合并为 Grok Build。"
           }
         }
       }

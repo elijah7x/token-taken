@@ -67,15 +67,15 @@ The encoded object is a single JSON object. All token counts are non-negative in
 | `months` | array | One entry for every month with nonzero usage, ascending by `month`. |
 | `months[].month` | string | `YYYY-MM` in `timeZoneID`. |
 | `months[].total` | integer | TokenSummary `total` for that month. |
-| `months[].sources` | array | Every source contributing to that month, descending by `total`. |
-| `months[].sources[].id` | string | Source ID from [statistics.md](statistics.md). |
+| `months[].sources` | array | Every raw source contributing to that month, descending by `total`. v1 keeps raw source IDs (such as `"cursor"` and `"grok"`); readers may fold rebranded sources and sum their `total` values for display (for example, merging `"cursor"` into `"grok"` as `"Grok Build"`; [ADR-0031](../decisions/0031-grok-build-presentation-grouping.md)). |
+| `months[].sources[].id` | string | Raw source ID from [statistics.md](statistics.md). |
 | `months[].sources[].total` | integer | Tokens from that source in that month. |
 | `months[].models` | array | The eight models with the largest `total` in that month, descending, plus an `other` entry when more than eight models exist. Fewer than nine models means no `other` entry. |
 | `months[].models[].id` | string | Normalized model ID, or the reserved `other`. `other` is never a real model ID and holds the summed total of every model outside the top eight. |
 | `months[].models[].total` | integer | Tokens from that model in that month, including uncategorized tokens recorded against it. |
-| `sources` | array | Every source ID referenced anywhere in the report, ascending by `id`. |
-| `sources[].id` | string | Source ID. |
-| `sources[].displayName` | string | Localized display name chosen by the writer. Readers may substitute their own string for a known ID. |
+| `sources` | array | Every raw source ID referenced anywhere in the report, ascending by `id`. v1 keeps raw source IDs (`"cursor"`, `"grok"`); readers may fold rebranded sources for display. |
+| `sources[].id` | string | Raw source ID. |
+| `sources[].displayName` | string | Localized display name chosen by the writer. Readers may substitute their own string for a known ID or fold rebranded sources for display (for example, merging `"cursor"` into `"grok"` as `"Grok Build"`). |
 
 ### TokenSummary
 

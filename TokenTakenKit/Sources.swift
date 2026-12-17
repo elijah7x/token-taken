@@ -21,7 +21,7 @@ public enum SourceCatalog {
         SourceInfo(id: "omp", name: "oh-my-pi", colorHex: "#C3A3EB"),
         SourceInfo(id: "pi", name: "pi", colorHex: "#F2CB6B"),
         SourceInfo(id: "kimi", name: "Kimi Code", colorHex: "#F29BBC"),
-        SourceInfo(id: "grok", name: "Grok", colorHex: "#A7AEF4"),
+        SourceInfo(id: "grok", name: "Grok Build", colorHex: "#A7AEF4"),
         SourceInfo(id: "opencode", name: "OpenCode", colorHex: "#BFDB86"),
         SourceInfo(id: "gemini", name: "Gemini CLI", colorHex: "#7CCFD9"),
         SourceInfo(id: "factory", name: "Factory Droid", colorHex: "#D8B4A0"),

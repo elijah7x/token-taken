@@ -42,6 +42,8 @@ enum Palette {
             return Color.dynamic(light: "#4C9E79", dark: "#68BA93")
         case "omp", "oh-my-pi":
             return Color.dynamic(light: "#7D6EC4", dark: "#9788DE")
+        case "grok", "grok-build":
+            return Color.dynamic(light: "#5C6C8A", dark: "#7D8EAD")
         default:
             let hash = fnv1a64(id.lowercased())
             return sourceFallback[Int(hash % UInt64(sourceFallback.count))]

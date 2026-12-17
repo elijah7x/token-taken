@@ -1178,7 +1178,8 @@ struct ShareExportSheet: View {
         }
         if let empty = try? UsageAggregator(
             store: EmptyShareUsageStore(devices: input.modelSummary.devices),
-            now: .now
+            now: .now,
+            sourceGrouping: .presentation
         ).summary(for: period) {
             return (empty, false)
         }
@@ -1208,7 +1209,8 @@ struct ShareExportSheet: View {
             store: cachedStore,
             rows: rows,
             now: input.now,
-            priceTable: input.priceTable
+            priceTable: input.priceTable,
+            sourceGrouping: .presentation
         )
         let queriedSummary = try? aggregator.summary(for: key.period)
         guard !Task.isCancelled else { return nil }
@@ -1218,7 +1220,7 @@ struct ShareExportSheet: View {
 
         let filter: UsageFilter? = switch targetScope {
         case .overall: nil
-        case .source(let id): UsageFilter(sources: [id])
+        case .source(let id): UsageFilter(sources: SourcePresentation.memberIDs(for: id))
         case .model(let id): UsageFilter(models: [id])
         }
 
@@ -1228,7 +1230,8 @@ struct ShareExportSheet: View {
             resolvedScoped = try? UsageAggregator(
                 store: filtered,
                 now: input.now,
-                priceTable: input.priceTable
+                priceTable: input.priceTable,
+                sourceGrouping: .presentation
             ).summary(for: key.period)
         } else {
             resolvedScoped = nil

@@ -234,43 +234,44 @@ struct HomeView: View {
 
     @ViewBuilder
     private func sourcesCard(_ report: MobileReport) -> some View {
-        if let month = report.currentMonth, !month.sources.isEmpty {
-            let slices = month.sources.sorted { $0.total > $1.total }
+        if let month = report.currentMonth {
+            let slices = report.presentedSources(for: month)
+            if !slices.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Harnesses this month")
 
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "Harnesses this month")
+                    ForEach(slices, id: \.id) { slice in
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(Palette.color(forSource: slice.id))
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
 
-                ForEach(slices, id: \.id) { slice in
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(Palette.color(forSource: slice.id))
-                            .frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                            Text(verbatim: slice.displayName)
+                                .foregroundStyle(Palette.ink1)
 
-                        Text(verbatim: report.displayName(forSource: slice.id))
-                            .foregroundStyle(Palette.ink1)
+                            Spacer(minLength: 8)
 
-                        Spacer(minLength: 8)
+                            Text(verbatim: TokenFormat.short(slice.total, locale: locale))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.ink1)
 
-                        Text(verbatim: TokenFormat.short(slice.total, locale: locale))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.ink1)
-
-                        Text(verbatim: ReportText.percent(slice.total, of: month.total))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.ink3)
-                            .frame(minWidth: 48, alignment: .trailing)
+                            Text(verbatim: ReportText.percent(slice.total, of: month.total))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.ink3)
+                                .frame(minWidth: 48, alignment: .trailing)
+                        }
+                        .font(.footnote)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(verbatim: slice.displayName))
+                        .accessibilityValue(
+                            Text(verbatim: "\(TokenFormat.spoken(slice.total, locale: locale)), \(ReportText.percent(slice.total, of: month.total))")
+                        )
                     }
-                    .font(.footnote)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: report.displayName(forSource: slice.id)))
-                    .accessibilityValue(
-                        Text(verbatim: "\(TokenFormat.spoken(slice.total, locale: locale)), \(ReportText.percent(slice.total, of: month.total))")
-                    )
                 }
+                .padding(16)
+                .cardSurface()
             }
-            .padding(16)
-            .cardSurface()
         }
     }
 

@@ -522,7 +522,7 @@ struct SourceMonogramBadge: View {
         case "omp", "oh-my-pi": return "OM"
         case "pi": return "PI"
         case "kimi", "kimi-code": return "KM"
-        case "grok": return "GK"
+        case "grok": return "GB"
         case "opencode": return "OC"
         case "gemini", "gemini-cli": return "GM"
         case "factory", "droid": return "FD"

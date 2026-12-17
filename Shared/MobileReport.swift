@@ -267,7 +267,38 @@ extension MobileReport {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    public struct PresentedSourceSlice: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let displayName: String
+        public let total: Int64
+
+        public init(id: String, displayName: String, total: Int64) {
+            self.id = id
+            self.displayName = displayName
+            self.total = total
+        }
+    }
+
     public func displayName(forSource id: String) -> String {
         sources.first { $0.id == id }?.displayName ?? id
+    }
+
+    public func presentedSources(for month: Month) -> [PresentedSourceSlice] {
+        var totals: [String: Int64] = [:]
+        for slice in month.sources {
+            let id = SourcePresentation.canonicalID(for: slice.id)
+            totals[id, default: 0] += slice.total
+        }
+        return totals
+            .filter { $0.value > 0 }
+            .map { id, total in
+                let fallback = sources.first { $0.id == id }?.displayName ?? id
+                return PresentedSourceSlice(
+                    id: id,
+                    displayName: SourcePresentation.displayName(for: id, fallback: fallback),
+                    total: total
+                )
+            }
+            .sorted { $0.total != $1.total ? $0.total > $1.total : $0.id < $1.id }
     }
 }

@@ -349,7 +349,13 @@ final class AppModel {
     }
 
     func lensSlice(_ range: ClosedRange<Int>) -> LensSlice {
-        UsageAggregator.lensSlice(lensBuckets, range: range, period: selectedPeriod, devices: summary.devices)
+        UsageAggregator.lensSlice(
+            lensBuckets,
+            range: range,
+            period: selectedPeriod,
+            devices: summary.devices,
+            sourceGrouping: .presentation
+        )
     }
 
     func refresh() {
@@ -447,7 +453,12 @@ final class AppModel {
     }
 
     nonisolated private static func makeAggregator(_ store: any UsageStore, rows: UsageAggregator.Rows? = nil) -> UsageAggregator {
-        UsageAggregator(store: store, rows: rows, now: store is SyntheticUsageStore ? SyntheticUsageStore.defaultToday : .now)
+        UsageAggregator(
+            store: store,
+            rows: rows,
+            now: store is SyntheticUsageStore ? SyntheticUsageStore.defaultToday : .now,
+            sourceGrouping: .presentation
+        )
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
