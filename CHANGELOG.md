@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Starting with `0.6.0`, each release provides concise, restrained, user-facing notes in both `### English` and `### 简体中文` using the fixed categories `New features` / `Refinements` / `Bug fixes` (`新功能` / `优化改进` / `问题修复`). Empty categories and internal implementation details are omitted.
 
+## [1.0.1] - 2026-12-18
+
+### English
+
+#### Refinements
+
+- Cursor and Grok now appear together as Grok Build across breakdowns, charts, share cards, and synced account rows on macOS and iOS, while keeping their separate collection controls in Settings.
+- The macOS app icon wears a refreshed porcelain-plate look with softer mist tones.
+- Opening the main window or menu bar panel, returning to the app, or waking your Mac now checks synced Macs in the background without adding idle polling.
+
+#### Bug fixes
+
+- S3 sync now fetches fresh remote device updates on every check instead of keeping stale cached timestamps for hours across refreshes.
+
+### 简体中文
+
+#### 优化改进
+
+- macOS 与 iOS 的用量明细、图表、分享卡及同步账号行现将 Cursor 与 Grok 合并展示为 Grok Build，同时在设置中保留各自的采集开关与状态。
+- macOS 应用图标换上柔和影青调的新素瓷圆盘造型。
+- 打开主窗口或菜单栏面板、切回应用或从睡眠唤醒 Mac 时，会自动在后台检查其他已同步 Mac 的最新数据，且在隐藏时保持零轮询开销。
+
+#### 问题修复
+
+- S3 同步每次检查都会直接拉取远端设备的最新状态，不再因缓存残留而在多次刷新后仍长时间停留在旧的更新时间。
+
 ## [1.0.0] - 2026-12-16
 
 ### English
