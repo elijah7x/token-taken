@@ -200,6 +200,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         false
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        #if DEBUG
+        guard !isSynthetic else { return }
+        #endif
+        refreshCoordinator?.refreshRemotesIfNeeded()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag || mainWindowCoordinator?.isWindowVisible != true {
             menuBarController?.dismissPanel()

@@ -30,6 +30,11 @@ final class RefreshCoordinator {
     /// the early retries pick up iCloud downloads requested by the first read.
     static let remoteRetryDelays: [TimeInterval] = [10, 30, 120, 600]
     static let remoteRetryTolerance: TimeInterval = 15
+    /// Throttle foreground remote-only refreshes (surface open, app activation, wake) so rapid focus
+    /// switches do not hammer iCloud or S3 while still keeping cross-device totals fresh.
+    static let foregroundRemoteRefreshCooldown: TimeInterval = 30
+    static let foregroundRemoteRetryCooldown: TimeInterval = 10
+    static let wakeRemoteRefreshDelay: TimeInterval = 2
     /// Opt-in hourly republication keeps the iPhone report at most one refresh cycle old (ADR-0011);
     /// it is the only periodic work beyond the 4-hour fallback and stops when the setting is off.
     static let mobileReportInterval: TimeInterval = 60 * 60
@@ -74,6 +79,13 @@ final class RefreshCoordinator {
     @ObservationIgnored private let deviceID: String
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var readRemotesTask: Task<Void, Never>?
+    @ObservationIgnored private var readRemotesGeneration: UInt64 = 0
+    @ObservationIgnored private var remoteReadSequence: UInt64 = 0
+    @ObservationIgnored private var activeRemoteReadCount = 0
+    @ObservationIgnored private var lastRemoteReadSuccessAt: Date?
+    @ObservationIgnored private var lastRemoteReadAttemptAt: Date?
+    @ObservationIgnored private var wakeRemoteRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var trailingRemoteRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryAttempt = 0
@@ -284,6 +296,11 @@ final class RefreshCoordinator {
             notifyIfChanged()
         }
         cancelRemoteRetry()
+        wakeRemoteRefreshTask?.cancel()
+        wakeRemoteRefreshTask = nil
+        trailingRemoteRefreshTask?.cancel()
+        trailingRemoteRefreshTask = nil
+        readRemotesGeneration &+= 1
         readRemotesTask?.cancel()
         readRemotesTask = nil
         await refreshEngineStatusForCollection()
@@ -291,7 +308,10 @@ final class RefreshCoordinator {
 
         let remotesDuration = ElapsedMilliseconds()
         let remotesTask: Task<Void, Never>?
+        let remotesGeneration: UInt64?
         if settings.syncMode != .off {
+            readRemotesGeneration &+= 1
+            let generation = readRemotesGeneration
             let task = Task { [weak self] in
                 guard let self else { return }
                 let remotesStart = ContinuousClock.now
@@ -300,8 +320,10 @@ final class RefreshCoordinator {
             }
             readRemotesTask = task
             remotesTask = task
+            remotesGeneration = generation
         } else {
             remotesTask = nil
+            remotesGeneration = nil
         }
 
         let collectors = makeCollectors()
@@ -337,7 +359,7 @@ final class RefreshCoordinator {
         let localMs = Self.elapsedMilliseconds(since: localStart)
         guard !Task.isCancelled else {
             remotesTask?.cancel()
-            if let remotesTask, readRemotesTask == remotesTask {
+            if let remotesGeneration, readRemotesGeneration == remotesGeneration {
                 readRemotesTask = nil
             }
             return
@@ -371,7 +393,7 @@ final class RefreshCoordinator {
             } onCancel: {
                 remotesTask.cancel()
             }
-            if readRemotesTask == remotesTask {
+            if let remotesGeneration, readRemotesGeneration == remotesGeneration {
                 readRemotesTask = nil
             }
         }
@@ -428,11 +450,19 @@ final class RefreshCoordinator {
     private func handleSyncConfigurationChange() {
         syncConfigGeneration &+= 1
         let generation = syncConfigGeneration
+        wakeRemoteRefreshTask?.cancel()
+        wakeRemoteRefreshTask = nil
+        trailingRemoteRefreshTask?.cancel()
+        trailingRemoteRefreshTask = nil
+        readRemotesGeneration &+= 1
+        remoteReadSequence &+= 1
         readRemotesTask?.cancel()
         readRemotesTask = nil
         syncTask?.cancel()
         syncTask = nil
         cancelRemoteRetry()
+        lastRemoteReadSuccessAt = nil
+        lastRemoteReadAttemptAt = nil
         if settings.syncMode != .s3 {
             let syncWorker = syncWorker
             Task {
@@ -504,10 +534,83 @@ final class RefreshCoordinator {
         }
     }
 
+    private var canAttemptRemoteRead: Bool {
+        switch settings.syncMode {
+        case .off:
+            false
+        case .iCloud:
+            true
+        case .s3:
+            settings.s3Config?.isComplete == true
+        }
+    }
+
+    func refreshRemotesIfNeeded(now: Date = .now) {
+        guard canAttemptRemoteRead,
+              !isSystemSleeping,
+              !isRefreshing,
+              activeRemoteReadCount == 0,
+              readRemotesTask == nil
+        else {
+            return
+        }
+        let useRetryCooldown = syncReadFailed || (settings.syncMode == .iCloud && !iCloudAvailable)
+        if useRetryCooldown {
+            if let lastAttempt = lastRemoteReadAttemptAt {
+                let elapsed = now.timeIntervalSince(lastAttempt)
+                if elapsed >= 0, elapsed < Self.foregroundRemoteRetryCooldown {
+                    scheduleTrailingRemoteRefresh(after: Self.foregroundRemoteRetryCooldown - elapsed)
+                    return
+                }
+            }
+        } else if let lastSuccess = lastRemoteReadSuccessAt {
+            let elapsed = now.timeIntervalSince(lastSuccess)
+            if elapsed >= 0, elapsed < Self.foregroundRemoteRefreshCooldown {
+                scheduleTrailingRemoteRefresh(after: Self.foregroundRemoteRefreshCooldown - elapsed)
+                return
+            }
+        }
+        trailingRemoteRefreshTask?.cancel()
+        trailingRemoteRefreshTask = nil
+        runReadRemotes()
+    }
+
+    private func scheduleTrailingRemoteRefresh(after delay: TimeInterval) {
+        guard canAttemptRemoteRead,
+              !isSystemSleeping,
+              trailingRemoteRefreshTask == nil
+        else {
+            return
+        }
+        let clampedDelay = max(0.05, delay + 0.05)
+        trailingRemoteRefreshTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(clampedDelay))
+            } catch {
+                return
+            }
+            guard let self else { return }
+            if !Task.isCancelled {
+                self.trailingRemoteRefreshTask = nil
+            }
+            guard !Task.isCancelled, !self.isSystemSleeping else { return }
+            self.refreshRemotesIfNeeded()
+        }
+    }
+
     private func runReadRemotes(afterRead: (@MainActor @Sendable () async -> Void)? = nil) {
+        trailingRemoteRefreshTask?.cancel()
+        trailingRemoteRefreshTask = nil
         readRemotesTask?.cancel()
+        readRemotesGeneration &+= 1
+        let generation = readRemotesGeneration
         readRemotesTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.readRemotesGeneration == generation {
+                    self.readRemotesTask = nil
+                }
+            }
             await self.readRemotes()
             guard !Task.isCancelled else { return }
             await afterRead?()
@@ -516,6 +619,12 @@ final class RefreshCoordinator {
 
     private func readRemotes(isRetry: Bool = false) async {
         guard !Task.isCancelled else { return }
+        guard settings.syncMode != .off else { return }
+        remoteReadSequence &+= 1
+        let readSequence = remoteReadSequence
+        activeRemoteReadCount += 1
+        defer { activeRemoteReadCount -= 1 }
+        lastRemoteReadAttemptAt = Date.now
         let generation = syncConfigGeneration
         switch settings.syncMode {
         case .off:
@@ -530,7 +639,11 @@ final class RefreshCoordinator {
                 return
             }
             let snapshots = await syncWorker.readICloud(root: root, excludingDeviceID: deviceID)
-            guard settings.syncMode == .iCloud, syncConfigGeneration == generation, !Task.isCancelled else { return }
+            guard settings.syncMode == .iCloud,
+                  syncConfigGeneration == generation,
+                  remoteReadSequence == readSequence,
+                  !Task.isCancelled
+            else { return }
             guard let snapshots else {
                 markRemotesUnavailable()
                 setSyncReadFailed(true)
@@ -540,6 +653,7 @@ final class RefreshCoordinator {
                 notifyIfChanged()
                 return
             }
+            lastRemoteReadSuccessAt = Date.now
             setSyncReadFailed(false)
             syncReadErrorSummary = nil
             updateSyncErrorSummary()
@@ -560,9 +674,14 @@ final class RefreshCoordinator {
                 configGeneration: generation,
                 excludingDeviceID: deviceID
             )
-            guard settings.syncMode == .s3, syncConfigGeneration == generation, !Task.isCancelled else { return }
+            guard settings.syncMode == .s3,
+                  syncConfigGeneration == generation,
+                  remoteReadSequence == readSequence,
+                  !Task.isCancelled
+            else { return }
             switch result {
             case .success(let snapshots):
+                lastRemoteReadSuccessAt = Date.now
                 setSyncReadFailed(false)
                 syncReadErrorSummary = nil
                 updateSyncErrorSummary()
@@ -625,6 +744,8 @@ final class RefreshCoordinator {
                 return
             }
             guard let self, !Task.isCancelled, self.settings.syncEnabled else { return }
+            self.remoteRetryTask = nil
+            guard !self.isRefreshing, self.activeRemoteReadCount == 0 else { return }
             await self.readRemotes(isRetry: true)
         }
     }
@@ -740,6 +861,7 @@ final class RefreshCoordinator {
     private func markChanged() { stateRevision &+= 1 }
 
     private func setRemoteSnapshots(_ snapshots: [RemoteDeviceSnapshot]) {
+        guard remoteSnapshots != snapshots else { return }
         remoteSnapshots = snapshots
         remoteRevision &+= 1
         markChanged()
@@ -1350,6 +1472,10 @@ final class RefreshCoordinator {
                 pendingRemoteReadFailureBeforeSleep = true
             }
         }
+        wakeRemoteRefreshTask?.cancel()
+        wakeRemoteRefreshTask = nil
+        trailingRemoteRefreshTask?.cancel()
+        trailingRemoteRefreshTask = nil
         cancelRemoteRetry(clearSleepResume: false)
         cancelPersistedMobileRemovalRetry()
     }
@@ -1374,9 +1500,41 @@ final class RefreshCoordinator {
            Date.now.timeIntervalSince(reference) > Self.fallbackRefreshInterval {
             hadPendingRemoteRetryBeforeSleep = false
             pendingRemoteReadFailureBeforeSleep = false
+            wakeRemoteRefreshTask?.cancel()
+            wakeRemoteRefreshTask = nil
+            trailingRemoteRefreshTask?.cancel()
+            trailingRemoteRefreshTask = nil
             scheduleLoop(refreshImmediately: true)
         } else {
+            let hadPendingRetry = hadPendingRemoteRetryBeforeSleep
             resumePendingRemoteRetryIfNeeded()
+            if !hadPendingRetry {
+                scheduleWakeRemoteRefresh()
+            }
+        }
+    }
+
+    private func scheduleWakeRemoteRefresh() {
+        guard canAttemptRemoteRead,
+              wakeRemoteRefreshTask == nil
+        else {
+            return
+        }
+        wakeRemoteRefreshTask = Task { [weak self] in
+            do {
+                try await Task.sleep(
+                    for: .seconds(Self.wakeRemoteRefreshDelay),
+                    tolerance: .seconds(1)
+                )
+            } catch {
+                return
+            }
+            guard let self else { return }
+            if !Task.isCancelled {
+                self.wakeRemoteRefreshTask = nil
+            }
+            guard !Task.isCancelled, !self.isSystemSleeping else { return }
+            self.refreshRemotesIfNeeded()
         }
     }
 

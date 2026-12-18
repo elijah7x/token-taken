@@ -1893,6 +1893,239 @@ final class S3SyncTests: XCTestCase {
         XCTAssertEqual(remote.status.state, .ok)
     }
 
+    // MARK: - 13. Regression: S3 URLCache Bypass & RemoteDeviceSnapshot Equality
+
+    func testS3SessionConfigurationDisablesURLCacheAndIgnoresLocalCache() {
+        let configuration = S3ObjectClient.makeSessionConfiguration()
+        XCTAssertNil(configuration.urlCache)
+        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertEqual(configuration.timeoutIntervalForRequest, 30)
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 60)
+    }
+
+    func testS3SignedRequestsUseReloadIgnoringLocalCachePolicy() async throws {
+        let fixedDate = now
+        let recorder = CachePolicyRecorder()
+        let expectedHash = String(repeating: "a", count: 64)
+        let config = baseConfig()
+        let client = S3ObjectClient(config: config, now: { fixedDate }, transport: { request in
+            recorder.record(request)
+            guard let url = request.url else {
+                throw S3ClientError.invalidResponse
+            }
+            let method = request.httpMethod ?? ""
+            switch method {
+            case "GET" where url.query?.contains("list-type=2") == true:
+                let xml = #"<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"#
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                return (Data(xml.utf8), response)
+            case "GET":
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                return (Data("{}".utf8), response)
+            case "HEAD":
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["x-amz-meta-sha256": expectedHash]
+                )!
+                return (Data(), response)
+            case "PUT":
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                return (Data(), response)
+            case "DELETE":
+                let response = HTTPURLResponse(url: url, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: nil)!
+                return (Data(), response)
+            default:
+                let response = HTTPURLResponse(url: url, statusCode: 405, httpVersion: "HTTP/1.1", headerFields: nil)!
+                return (Data(), response)
+            }
+        })
+
+        _ = try await client.listKeys(prefix: "v1/devices/")
+        _ = try await client.getObject("v1/devices/device-b/device.json")
+        // verifyObjectSHA256 issues the HEAD request for the object.
+        let verified = await client.verifyObjectSHA256(expectedHash, at: "v1/devices/device-b/device.json")
+        XCTAssertTrue(verified)
+        try await client.putObject(Data("{}".utf8), to: "v1/devices/device-b/device.json")
+        try await client.deleteObject("v1/devices/device-b/device.json")
+
+        XCTAssertEqual(recorder.methods, ["GET", "GET", "HEAD", "PUT", "DELETE"])
+        let policies = recorder.policies
+        XCTAssertEqual(policies.count, 5)
+        XCTAssertTrue(policies.allSatisfy { $0 == .reloadIgnoringLocalCacheData })
+    }
+
+    func testS3SessionBypassesHeuristicCacheForUpdatedDeviceManifest() async throws {
+        let device = other
+        let current = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let oneDayAgo = current.addingTimeInterval(-86_400)
+        let twoDaysAgo = current.addingTimeInterval(-2 * 86_400)
+
+        func httpDate(_ date: Date) -> String {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+            return formatter.string(from: date)
+        }
+
+        func manifestBody(lastWriteUTC: Date) throws -> Data {
+            let snapshot = DeviceSyncSnapshot(
+                device: device,
+                appVersion: "0.4.0",
+                lastWriteUTC: lastWriteUTC,
+                files: [:]
+            )
+            return try SyncSnapshot.encode(snapshot)
+        }
+
+        // The first 200 is heuristically cacheable: Last-Modified two days old, ETag, no Cache-Control.
+        // With a shared/local URLCache and the protocol cache policy, the second GET would be served stale.
+        let firstBody = try manifestBody(lastWriteUTC: oneDayAgo)
+        let secondBody = try manifestBody(lastWriteUTC: current)
+        DeviceManifestURLProtocol.reset(responses: [
+            (
+                headers: [
+                    "Last-Modified": httpDate(twoDaysAgo),
+                    "Date": httpDate(current),
+                    "ETag": "\"v1\"",
+                ],
+                body: firstBody
+            ),
+            (
+                headers: [
+                    "Last-Modified": httpDate(current),
+                    "Date": httpDate(current),
+                    "ETag": "\"v2\"",
+                ],
+                body: secondBody
+            ),
+        ])
+
+        let configuration = S3ObjectClient.makeSessionConfiguration()
+        configuration.protocolClasses = [DeviceManifestURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let client = S3ObjectClient(config: baseConfig(), now: { current }, transport: { request in
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw S3ClientError.invalidResponse
+            }
+            return (data, http)
+        })
+
+        let firstData = try await client.getObject("v1/devices/device-b/device.json")
+        let secondData = try await client.getObject("v1/devices/device-b/device.json")
+        session.invalidateAndCancel()
+
+        XCTAssertEqual(DeviceManifestURLProtocol.requestCount, 2)
+        let first = try SyncSnapshot.decode(DeviceSyncSnapshot.self, from: firstData)
+        let second = try SyncSnapshot.decode(DeviceSyncSnapshot.self, from: secondData)
+        XCTAssertEqual(first.lastWriteUTC, oneDayAgo)
+        XCTAssertEqual(second.lastWriteUTC, current)
+    }
+
+    func testRemoteDeviceSnapshotEquatable() {
+        let device = other
+        let accountDevice = account
+        let baseDaily = [record(deviceID: device.id)]
+        let baseHourly = [hour(deviceID: device.id)]
+        let baseStatus = RemoteDeviceStatus(
+            deviceID: device.id,
+            displayName: device.name,
+            lastWrite: now,
+            state: .ok,
+            partialReasons: []
+        )
+        let baseAccounts = [
+            RemoteAccountPublication(
+                device: accountDevice,
+                publisherID: device.id,
+                collectedAt: now,
+                daily: [record(deviceID: accountDevice.id, source: "cursor")],
+                hourly: [hour(deviceID: accountDevice.id, source: "cursor")]
+            )
+        ]
+        let base = RemoteDeviceSnapshot(
+            device: device,
+            daily: baseDaily,
+            hourly: baseHourly,
+            status: baseStatus,
+            accounts: baseAccounts
+        )
+        let identical = RemoteDeviceSnapshot(
+            device: device,
+            daily: [record(deviceID: device.id)],
+            hourly: [hour(deviceID: device.id)],
+            status: RemoteDeviceStatus(
+                deviceID: device.id,
+                displayName: device.name,
+                lastWrite: now,
+                state: .ok,
+                partialReasons: []
+            ),
+            accounts: [
+                RemoteAccountPublication(
+                    device: accountDevice,
+                    publisherID: device.id,
+                    collectedAt: now,
+                    daily: [record(deviceID: accountDevice.id, source: "cursor")],
+                    hourly: [hour(deviceID: accountDevice.id, source: "cursor")]
+                )
+            ]
+        )
+        XCTAssertEqual(base, identical)
+
+        func snapshot(
+            status: RemoteDeviceStatus? = nil,
+            daily: [UsageRecord]? = nil,
+            hourly: [HourlyUsage]? = nil,
+            accounts: [RemoteAccountPublication]? = nil
+        ) -> RemoteDeviceSnapshot {
+            RemoteDeviceSnapshot(
+                device: device,
+                daily: daily ?? baseDaily,
+                hourly: hourly ?? baseHourly,
+                status: status ?? baseStatus,
+                accounts: accounts ?? baseAccounts
+            )
+        }
+
+        XCTAssertNotEqual(base, snapshot(status: RemoteDeviceStatus(
+            deviceID: device.id,
+            displayName: device.name,
+            lastWrite: now.addingTimeInterval(60),
+            state: .ok,
+            partialReasons: []
+        )))
+        XCTAssertNotEqual(base, snapshot(status: RemoteDeviceStatus(
+            deviceID: device.id,
+            displayName: device.name,
+            lastWrite: now,
+            state: .partial,
+            partialReasons: []
+        )))
+        XCTAssertNotEqual(base, snapshot(status: RemoteDeviceStatus(
+            deviceID: device.id,
+            displayName: device.name,
+            lastWrite: now,
+            state: .ok,
+            partialReasons: [.dailyUnavailable]
+        )))
+        XCTAssertNotEqual(base, snapshot(daily: [record(deviceID: device.id, input: 999)]))
+        XCTAssertNotEqual(base, snapshot(hourly: [hour(deviceID: device.id, offset: -1)]))
+        XCTAssertNotEqual(base, snapshot(accounts: []))
+        XCTAssertNotEqual(base, snapshot(accounts: [
+            RemoteAccountPublication(
+                device: accountDevice,
+                publisherID: device.id,
+                collectedAt: now,
+                daily: [record(deviceID: accountDevice.id, source: "cursor", input: 999)],
+                hourly: [hour(deviceID: accountDevice.id, source: "cursor")]
+            )
+        ]))
+    }
+
     // MARK: - SigV4 Test Verification Helper
 
     private func expectedSigV4Signature(
@@ -1947,6 +2180,94 @@ private struct RecordedS3Request: Sendable {
     let url: URL
     let headers: [String: String]
     let body: Data?
+}
+
+private final class CachePolicyRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedMethods: [String] = []
+    private var recordedPolicies: [URLRequest.CachePolicy] = []
+
+    func record(_ request: URLRequest) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedMethods.append(request.httpMethod ?? "")
+        recordedPolicies.append(request.cachePolicy)
+    }
+
+    var methods: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedMethods
+    }
+
+    var policies: [URLRequest.CachePolicy] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedPolicies
+    }
+}
+
+private final class DeviceManifestStubState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var responses: [(headers: [String: String], body: Data)] = []
+
+    func reset(_ responses: [(headers: [String: String], body: Data)]) {
+        lock.lock()
+        defer { lock.unlock() }
+        count = 0
+        self.responses = responses
+    }
+
+    func nextResponse() -> (headers: [String: String], body: Data)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard count < responses.count else { return nil }
+        let response = responses[count]
+        count += 1
+        return response
+    }
+
+    var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
+private final class DeviceManifestURLProtocol: URLProtocol {
+    private static let stub = DeviceManifestStubState()
+
+    static func reset(responses: [(headers: [String: String], body: Data)]) {
+        DeviceManifestURLProtocol.stub.reset(responses)
+    }
+
+    static var requestCount: Int { DeviceManifestURLProtocol.stub.requestCount }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let stubResponse = DeviceManifestURLProtocol.stub.nextResponse() else {
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: stubResponse.headers
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .allowed)
+        client?.urlProtocol(self, didLoad: stubResponse.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 private final class ConcurrencyTracker: @unchecked Sendable {

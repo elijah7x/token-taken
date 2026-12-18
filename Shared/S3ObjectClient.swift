@@ -56,6 +56,15 @@ public final class S3ObjectClient: Sendable {
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     private static let clockSkewThreshold: TimeInterval = 300
 
+    static func makeSessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return configuration
+    }
+
     public convenience init(config: S3SyncConfig, transport: HTTPTransport? = nil) {
         self.init(config: config, now: { Date() }, transport: transport)
     }
@@ -71,10 +80,7 @@ public final class S3ObjectClient: Sendable {
             self.ownedSession = nil
             self.transport = transport
         } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 60
-            let session = URLSession(configuration: configuration)
+            let session = URLSession(configuration: Self.makeSessionConfiguration())
             self.ownedSession = session
             self.transport = { request in
                 let (data, response) = try await session.data(for: request)
@@ -485,7 +491,7 @@ public final class S3ObjectClient: Sendable {
             "AWS4-HMAC-SHA256 Credential=\(config.accessKeyID)/\(credentialScope), " +
             "SignedHeaders=\(signedHeaders), Signature=\(signature)"
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         request.setValue(hostHeader, forHTTPHeaderField: "Host")
         request.setValue(amzDate, forHTTPHeaderField: "x-amz-date")

@@ -142,7 +142,7 @@ public enum SyncSnapshot {
     }
 }
 
-public struct RemoteDeviceStatus: Sendable {
+public struct RemoteDeviceStatus: Sendable, Equatable {
     public let deviceID: String
     public let displayName: String
     public let lastWrite: Date?
@@ -174,7 +174,7 @@ public struct RemoteDeviceStatus: Sendable {
 
 /// One Mac's publication of account-level usage. The same account appears once per publishing Mac;
 /// the merge keeps exactly one of those publications.
-public struct RemoteAccountPublication: Sendable {
+public struct RemoteAccountPublication: Sendable, Equatable {
     public let device: Device
     /// Device folder ID of the publishing Mac.
     public let publisherID: String
@@ -192,7 +192,7 @@ public struct RemoteAccountPublication: Sendable {
     }
 }
 
-public struct RemoteDeviceSnapshot: Sendable {
+public struct RemoteDeviceSnapshot: Sendable, Equatable {
     public let device: Device
     public let daily: [UsageRecord]
     public let hourly: [HourlyUsage]

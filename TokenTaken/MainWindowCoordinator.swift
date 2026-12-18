@@ -176,6 +176,7 @@ final class MainWindowCoordinator: NSObject, NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         targetWindow.makeKeyAndOrderFront(nil)
+        hostState.refreshCoordinator?.refreshRemotesIfNeeded()
 
         activationTask = Task { @MainActor [weak self] in
             await Task.yield()

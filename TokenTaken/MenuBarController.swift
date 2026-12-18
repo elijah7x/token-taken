@@ -285,6 +285,7 @@ final class MenuBarController: NSObject {
 
         installTransientDismissListeners()
         startObservingVisiblePanelState()
+        hostState.refreshCoordinator?.refreshRemotesIfNeeded()
     }
 
     private func startObservingVisiblePanelState() {
