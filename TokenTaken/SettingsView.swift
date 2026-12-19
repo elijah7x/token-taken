@@ -2035,6 +2035,7 @@ private struct SyncSettingsTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSyncDetailsExpanded = false
     @State private var iCloudRootAvailable = true
+    @State private var hasCheckedICloudRoot = false
     @State private var isEditingS3 = false
     @State private var draftPreset: S3ProviderPreset = .cloudflareR2
     @State private var draftEndpoint = ""
@@ -2054,8 +2055,14 @@ private struct SyncSettingsTab: View {
     @State private var iCloudCheckGeneration: UInt64 = 0
 
     private struct CollapsedSyncSummary {
+        enum Tone {
+            case connected
+            case pending
+            case warning
+        }
+
         let text: String
-        let isWarning: Bool
+        let tone: Tone
     }
 
     private var activeLocale: Locale {
@@ -2130,6 +2137,8 @@ private struct SyncSettingsTab: View {
         let isMobileFailed: Bool = if case .failed = mobileStatus { true } else { false }
         let isMobileUnavailable: Bool = if case .unavailable = mobileStatus { true } else { false }
         let hasRemovalIssue = hasMobileReportRemovalFailure
+        let isRefreshing = refreshCoordinator?.isRefreshing == true
+        let isConnectionConfirmed = refreshCoordinator?.hasConfirmedSyncConnection == true
 
         switch settings.syncMode {
         case .off:
@@ -2137,42 +2146,46 @@ private struct SyncSettingsTab: View {
 
         case .iCloud:
             var parts = [String(localized: "iCloud Drive", locale: activeLocale)]
-            let iCloudUnavailable = refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable
+            let iCloudUnavailable = refreshCoordinator?.iCloudAvailable == false || (hasCheckedICloudRoot && !iCloudRootAvailable)
             let syncFailed = refreshCoordinator?.syncFailed == true
             let notSignedIn = isMobileUnavailable && refreshCoordinator?.iCloudSignedIn == false
-            let isWarning: Bool
+            let tone: CollapsedSyncSummary.Tone
             if iCloudUnavailable || syncFailed || notSignedIn {
                 parts.append(String(localized: "Unavailable", locale: activeLocale))
-                isWarning = true
+                tone = .warning
             } else if isMobileFailed {
                 parts.append(String(localized: "Publish failed", locale: activeLocale))
-                isWarning = true
+                tone = .warning
             } else if isMobileUnavailable {
-                if refreshCoordinator?.isRefreshing == true {
+                if isRefreshing {
                     parts.append(String(localized: "Syncing…", locale: activeLocale))
-                } else {
+                } else if isConnectionConfirmed && hasCheckedICloudRoot {
                     parts.append(String(localized: "Connected", locale: activeLocale))
+                } else {
+                    parts.append(String(localized: "Waiting to sync", locale: activeLocale))
                 }
                 parts.append(String(localized: "iPhone report unavailable", locale: activeLocale))
-                isWarning = true
+                tone = .warning
+            } else if isRefreshing {
+                parts.append(String(localized: "Syncing…", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .pending
+            } else if isConnectionConfirmed && hasCheckedICloudRoot {
+                parts.append(String(localized: "Connected", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .connected
             } else {
-                if refreshCoordinator?.isRefreshing == true {
-                    parts.append(String(localized: "Syncing…", locale: activeLocale))
-                } else {
-                    parts.append(String(localized: "Connected", locale: activeLocale))
-                }
-                isWarning = hasRemovalIssue
+                parts.append(String(localized: "Waiting to sync", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .pending
             }
             if isMobilePublished {
                 parts.append(String(localized: "iPhone report published", locale: activeLocale))
             }
-            return CollapsedSyncSummary(text: parts.joined(separator: " · "), isWarning: isWarning)
+            return CollapsedSyncSummary(text: parts.joined(separator: " · "), tone: tone)
 
         case .s3:
             guard let config = settings.s3Config, config.isComplete else {
                 return CollapsedSyncSummary(
                     text: String(localized: "S3 sync is not configured on this Mac.", locale: activeLocale),
-                    isWarning: true
+                    tone: .warning
                 )
             }
             var parts: [String] = []
@@ -2190,30 +2203,36 @@ private struct SyncSettingsTab: View {
 
             let syncFailed = refreshCoordinator?.syncFailed == true
             let hasFormError = s3FormError != nil
-            let isWarning: Bool
+            let tone: CollapsedSyncSummary.Tone
             if syncFailed || hasFormError {
                 parts.append(String(localized: "Connection failed", locale: activeLocale))
-                isWarning = true
+                tone = .warning
             } else if isMobileFailed {
-                parts.append(String(localized: "Connected", locale: activeLocale))
-                parts.append(String(localized: "Publish failed", locale: activeLocale))
-                isWarning = true
-            } else if isMobileUnavailable {
-                parts.append(String(localized: "Connected", locale: activeLocale))
-                parts.append(String(localized: "iPhone report unavailable", locale: activeLocale))
-                isWarning = true
-            } else {
-                if refreshCoordinator?.isRefreshing == true {
-                    parts.append(String(localized: "Syncing…", locale: activeLocale))
-                } else {
+                if isConnectionConfirmed {
                     parts.append(String(localized: "Connected", locale: activeLocale))
                 }
-                isWarning = hasRemovalIssue
+                parts.append(String(localized: "Publish failed", locale: activeLocale))
+                tone = .warning
+            } else if isMobileUnavailable {
+                if isConnectionConfirmed {
+                    parts.append(String(localized: "Connected", locale: activeLocale))
+                }
+                parts.append(String(localized: "iPhone report unavailable", locale: activeLocale))
+                tone = .warning
+            } else if isRefreshing {
+                parts.append(String(localized: "Syncing…", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .pending
+            } else if isConnectionConfirmed {
+                parts.append(String(localized: "Connected", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .connected
+            } else {
+                parts.append(String(localized: "Waiting to sync", locale: activeLocale))
+                tone = hasRemovalIssue ? .warning : .pending
             }
             if isMobilePublished {
                 parts.append(String(localized: "iPhone report published", locale: activeLocale))
             }
-            return CollapsedSyncSummary(text: parts.joined(separator: " · "), isWarning: isWarning)
+            return CollapsedSyncSummary(text: parts.joined(separator: " · "), tone: tone)
         }
     }
 
@@ -2489,14 +2508,22 @@ private struct SyncSettingsTab: View {
                     .foregroundStyle(Palette.settingsPrimaryText)
 
                 if showSummary, let summary = collapsedSyncSummary {
+                    let dotColor: Color = switch summary.tone {
+                    case .connected:
+                        Palette.healthOK
+                    case .pending:
+                        refreshCoordinator?.isRefreshing == true ? Palette.healthScan : Palette.ink3.opacity(0.6)
+                    case .warning:
+                        Palette.healthWarn
+                    }
                     HStack(alignment: .center, spacing: 6) {
                         Circle()
-                            .fill(summary.isWarning ? Palette.healthWarn : Palette.healthOK)
+                            .fill(dotColor)
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                         Text(verbatim: summary.text)
                             .font(SettingsType.rowDetail)
-                            .foregroundStyle(summary.isWarning ? Palette.healthWarn : Palette.settingsSecondaryText)
+                            .foregroundStyle(summary.tone == .warning ? Palette.healthWarn : Palette.settingsSecondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -2995,6 +3022,7 @@ private struct SyncSettingsTab: View {
             let available = await task.value
             guard !task.isCancelled, iCloudCheckGeneration == generation else { return }
             iCloudRootAvailable = available
+            hasCheckedICloudRoot = true
         }
     }
 

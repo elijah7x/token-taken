@@ -8092,6 +8092,22 @@
         }
       }
     },
+    "Waiting to sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待同步"
+          }
+        }
+      }
+    },
     "Week" : {
       "localizations" : {
         "zh-Hans" : {

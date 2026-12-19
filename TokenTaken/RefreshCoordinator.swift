@@ -56,6 +56,8 @@ final class RefreshCoordinator {
     private(set) var syncReadFailed = false
     private(set) var syncWriteFailed = false
     private(set) var syncErrorSummary: String? = nil
+    /// True once at least one read or write against the currently configured sync backend has succeeded.
+    private(set) var hasConfirmedSyncConnection = false
     var syncFailed: Bool { syncReadFailed || syncWriteFailed }
     var syncBackendAvailable: Bool {
         switch settings.syncMode {
@@ -477,6 +479,7 @@ final class RefreshCoordinator {
         pendingForegroundRemoteRefresh = false
         lastRemoteReadSuccessAt = nil
         lastRemoteReadAttemptAt = nil
+        hasConfirmedSyncConnection = false
         if settings.syncMode != .s3 {
             let syncWorker = syncWorker
             Task {
@@ -673,6 +676,7 @@ final class RefreshCoordinator {
                 return
             }
             lastRemoteReadSuccessAt = Date.now
+            hasConfirmedSyncConnection = true
             setSyncReadFailed(false)
             syncReadErrorSummary = nil
             updateSyncErrorSummary()
@@ -701,6 +705,7 @@ final class RefreshCoordinator {
             switch result {
             case .success(let snapshots):
                 lastRemoteReadSuccessAt = Date.now
+                hasConfirmedSyncConnection = true
                 setSyncReadFailed(false)
                 syncReadErrorSummary = nil
                 updateSyncErrorSummary()
@@ -844,6 +849,9 @@ final class RefreshCoordinator {
                     health: health
                 )
                 guard self.settings.syncMode == .iCloud, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
+                if succeeded {
+                    self.hasConfirmedSyncConnection = true
+                }
                 self.setSyncWriteFailed(!succeeded)
                 self.syncWriteErrorSummary = nil
                 self.updateSyncErrorSummary()
@@ -864,6 +872,7 @@ final class RefreshCoordinator {
                 guard self.settings.syncMode == .s3, self.syncConfigGeneration == generation, !Task.isCancelled else { return }
                 switch result {
                 case .success:
+                    self.hasConfirmedSyncConnection = true
                     self.setSyncWriteFailed(false)
                     self.syncWriteErrorSummary = nil
                     self.updateSyncErrorSummary()
