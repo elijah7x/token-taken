@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 
@@ -27,7 +28,7 @@ public struct TivanoCodeCollector: UsageCollector {
     }
 
     /// Bumped whenever persisted incremental state layout or scan semantics change.
-    static let stateFormatVersion = 1
+    static let stateFormatVersion = 2
     /// Reject pre-2020 placeholder timestamps (`2020-01-01T00:00:00Z`).
     static let minimumTimestamp = Date(timeIntervalSince1970: 1_577_836_800)
     /// Bounds the single buffered line; oversized records are discarded while streaming.
@@ -214,12 +215,18 @@ public struct TivanoCodeCollector: UsageCollector {
     }
 
     private func stateKey(for file: URL) -> String {
-        for (index, root) in sessionDirectories.enumerated() {
+        let rawKey: String
+        if let matched = sessionDirectories.enumerated().first(where: { _, root in
             let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-            guard file.path.hasPrefix(prefix) else { continue }
-            return "\(index):" + file.path.dropFirst(prefix.count)
+            return file.path.hasPrefix(prefix)
+        }) {
+            let prefix = matched.element.path.hasSuffix("/") ? matched.element.path : matched.element.path + "/"
+            rawKey = "\(matched.offset):" + file.path.dropFirst(prefix.count)
+        } else {
+            rawKey = file.path
         }
-        return file.path
+        let digest = SHA256.hash(data: Data("token-taken/tivano-code-state/v2|\(rawKey)".utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Every `*.jsonl` regular file under any existing session directory, sorted by path for

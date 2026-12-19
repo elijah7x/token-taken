@@ -9,13 +9,13 @@ final class PricingTests: XCTestCase {
     }
 
     func testVersionString() {
-        XCTAssertEqual(table.version, "tokscale-4.26.1-2026-12-19+alias-v4")
-        XCTAssertEqual(PriceTable.aliasTableVersion, "v4")
+        XCTAssertEqual(table.version, "tokscale-4.26.1-2026-12-19+alias-v5")
+        XCTAssertEqual(PriceTable.aliasTableVersion, "v5")
     }
 
     func testBundledVersionTracksAliasTable() {
         XCTAssertTrue(table.version.hasSuffix("+alias-" + PriceTable.aliasTableVersion), table.version)
-        XCTAssertTrue(table.version.contains("+alias-v4"), table.version)
+        XCTAssertTrue(table.version.contains("+alias-v5"), table.version)
     }
 
     func testClaudeSonnet45UsesFirstPartyRates() throws {
@@ -98,7 +98,6 @@ final class PricingTests: XCTestCase {
             "claude-opus-5-5-xhigh": "claude-opus-5-5",
             "claude-opus-5-low": "claude-opus-5",
             "claude-opus-5-thinking-high": "claude-opus-5",
-            "composer-2.5-fast": "composer-2.5",
             "cursor-grok-4.5-high": "cursor-grok-4.5",
             "cursor-grok-4.5-high-fast": "cursor-grok-4.5",
             "cursor-grok-4.5-low": "cursor-grok-4.5",
@@ -163,9 +162,14 @@ final class PricingTests: XCTestCase {
         let counts = TokenCounts(input: 1_000_000, output: 1_000_000)
         XCTAssertEqual(try cost("grok-4.7[effort=high]", counts), 8.0, accuracy: 1e-9)
         XCTAssertEqual(try cost("cursor-grok-4.7[effort=xhigh]", counts), 8.0, accuracy: 1e-9)
-        XCTAssertEqual(try cost("grok-composer-2.5[fast=true]", counts), 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5", counts), 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5[fast=false]", counts), 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5[fast=true]", counts), 9.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5[effort=high][fast=true]", counts), 9.0, accuracy: 1e-9)
         XCTAssertEqual(try cost("grok-composer-2.5-fast", counts), 9.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("router/composer-2.5-fast", counts), 9.0, accuracy: 1e-9)
         XCTAssertNil(table.cost(model: "grok-4.7[effort=high]:free", counts: counts))
+        XCTAssertNil(table.cost(model: "grok-composer-2.5[fast=true]:free", counts: counts))
     }
 
     func testUnknownVariantsStayUnpriced() {

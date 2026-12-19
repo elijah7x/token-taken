@@ -511,12 +511,7 @@ public struct CursorCollector: UsageCollector {
     // MARK: - Aggregation
 
     static func stripModelParameters(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasSuffix("]"), let bracket = trimmed.firstIndex(of: "[") else {
-            return trimmed
-        }
-        let base = trimmed[..<bracket].trimmingCharacters(in: .whitespacesAndNewlines)
-        return base.isEmpty ? trimmed : base
+        PriceTable.stripModelParameters(raw)
     }
 
     private struct Key: Hashable {

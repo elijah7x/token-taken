@@ -620,6 +620,9 @@ final class GrokCollectorTests: XCTestCase {
 
         XCTAssertEqual(GrokCollector.stripModelParameters("grok-4.7[effort=high]"), "grok-4.7")
         XCTAssertEqual(GrokCollector.stripModelParameters("  Grok-4.7[effort=high][fast=true]  "), "Grok-4.7")
+        XCTAssertEqual(GrokCollector.stripModelParameters("grok-composer-2.5[fast=true]"), "grok-composer-2.5-fast")
+        XCTAssertEqual(GrokCollector.stripModelParameters("grok-composer-2.5[effort=high][fast=true]"), "grok-composer-2.5-fast")
+        XCTAssertEqual(GrokCollector.stripModelParameters("grok-composer-2.5[fast=false]"), "grok-composer-2.5")
         XCTAssertEqual(GrokCollector.stripModelParameters("[effort=high]"), "[effort=high]")
         XCTAssertEqual(GrokCollector.stripModelParameters("grok-4.7"), "grok-4.7")
     }

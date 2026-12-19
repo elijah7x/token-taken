@@ -17,7 +17,7 @@ import OSLog
 public struct GrokCollector: UsageCollector {
     public let sourceIDs = ["grok"]
 
-    private static let stateFormatVersion = 3
+    private static let stateFormatVersion = 4
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "collection")
 
     private let baseDirectory: URL
@@ -64,12 +64,7 @@ public struct GrokCollector: UsageCollector {
     }
 
     static func stripModelParameters(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasSuffix("]"), let bracket = trimmed.firstIndex(of: "[") else {
-            return trimmed
-        }
-        let base = trimmed[..<bracket].trimmingCharacters(in: .whitespacesAndNewlines)
-        return base.isEmpty ? trimmed : base
+        PriceTable.stripModelParameters(raw)
     }
 
     public func collect() async throws -> CollectionBatch {

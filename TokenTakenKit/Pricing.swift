@@ -23,7 +23,7 @@ public struct PriceTable: Sendable {
     /// Versioned alias table used for lookups that miss an exact key. Bump it whenever the
     /// mappings or rules in `normalizedModelID(_:)` change; `PriceTable.bundled` folds it into
     /// its version, so every alias change also changes the recorded price-table version.
-    public static let aliasTableVersion = "v4"
+    public static let aliasTableVersion = "v5"
 
     public let version: String
     private let rates: [String: Rates]
@@ -97,9 +97,9 @@ public struct PriceTable: Sendable {
         return Double(counts.cacheRead) * (inputRate - cacheReadRate) / 1_000_000
     }
 
-    /// Alias table v4: lowercase, drop the provider prefix up to the last `/`, strip any `[...]`
-    /// parameter suffix, drop any `:` suffix (except `:free`), then apply only reviewed variant
-    /// mappings. Unknown variant suffixes remain unpriced.
+    /// Alias table v5: lowercase, drop the provider prefix up to the last `/`, strip any `[...]`
+    /// parameter suffix (preserving Composer's `[fast=true]` tier as `-fast`), drop any `:` suffix
+    /// (except `:free`), then apply only reviewed variant mappings. Unknown variant suffixes remain unpriced.
     /// A `:free` suffix is kept, so a free variant never resolves to a paid model; it prices only
     /// from an exact key. Exact snapshot keys take precedence over aliases.
     public static func normalizedModelID(_ id: String) -> String {
@@ -123,7 +123,6 @@ public struct PriceTable: Sendable {
         "claude-opus-5-5-xhigh": "claude-opus-5-5",
         "claude-opus-5-low": "claude-opus-5",
         "claude-opus-5-thinking-high": "claude-opus-5",
-        "composer-2.5-fast": "composer-2.5",
         "cursor-grok-4.5-high": "cursor-grok-4.5",
         "cursor-grok-4.5-high-fast": "cursor-grok-4.5",
         "cursor-grok-4.5-low": "cursor-grok-4.5",
@@ -178,18 +177,29 @@ public struct PriceTable: Sendable {
         return stripModelParameters(withoutProvider)
     }
 
-    private static func stripModelParameters(_ id: String) -> String {
-        guard let open = id.firstIndex(of: "["),
-              let close = id[open...].lastIndex(of: "]") else {
-            return id
+    static func stripModelParameters(_ id: String) -> String {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let open = trimmed.firstIndex(of: "["),
+              let close = trimmed[open...].lastIndex(of: "]") else {
+            return trimmed
         }
-        let afterClose = id.index(after: close)
-        guard afterClose == id.endIndex || id[afterClose] == ":" else {
-            return id
+        let afterClose = trimmed.index(after: close)
+        guard afterClose == trimmed.endIndex || trimmed[afterClose] == ":" else {
+            return trimmed
         }
-        let prefix = id[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prefix.isEmpty else { return id }
-        return prefix + String(id[afterClose...])
+        let prefix = trimmed[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prefix.isEmpty else { return trimmed }
+        let params = trimmed[open...close]
+            .split(whereSeparator: { $0 == "[" || $0 == "]" || $0 == "," || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let lowerPrefix = prefix.lowercased()
+        let isComposerBase = lowerPrefix == "composer-2.5"
+            || lowerPrefix.hasSuffix("-composer-2.5")
+            || lowerPrefix.hasSuffix("/composer-2.5")
+        let normalizedPrefix = (isComposerBase && params.contains("fast=true"))
+            ? prefix + "-fast"
+            : prefix
+        return normalizedPrefix + String(trimmed[afterClose...])
     }
 
     private static func aliasRank(_ key: String) -> Int {

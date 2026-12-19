@@ -415,8 +415,12 @@ final class TivanoCodeCollectorTests: XCTestCase {
         XCTAssertEqual(sixth.daily.count, 1)
         try commit(sixth)
 
+        let refreshedData = try Data(contentsOf: stateURL)
+        let refreshedText = String(decoding: refreshedData, as: UTF8.self)
+        XCTAssertFalse(refreshedText.contains("session.jsonl"))
+        XCTAssertFalse(refreshedText.contains("extra.jsonl"))
         let refreshedObject = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(contentsOf: stateURL)) as? [String: Any]
+            JSONSerialization.jsonObject(with: refreshedData) as? [String: Any]
         )
         let refreshedStamp = try XCTUnwrap(refreshedObject["stamp"] as? [String: Any])
         XCTAssertEqual(refreshedStamp["formatVersion"] as? Int, TivanoCodeCollector.stateFormatVersion)
