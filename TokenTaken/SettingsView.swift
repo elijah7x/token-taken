@@ -16,8 +16,6 @@ private enum SettingsType {
     static var rowDetail: Font { ThemeFont.make(12, weight: .regular) }
     static var control: Font { ThemeFont.make(13.5, weight: .medium) }
     static var caption: Font { ThemeFont.make(11, weight: .regular) }
-    static var releaseHeading: Font { ThemeFont.make(13, weight: .semibold) }
-    static var releaseBody: Font { ThemeFont.make(13, weight: .regular) }
 }
 
 private enum SettingsMetrics {
@@ -44,7 +42,7 @@ struct SettingsView: View {
         ScrollView {
             sectionContent
                 .frame(maxWidth: 680, alignment: .topLeading)
-                .padding(.top, SettingsMetrics.pageTopPadding)
+                .padding(.top, router.settingsSection == .hushwood ? 20 : SettingsMetrics.pageTopPadding)
                 .padding(.leading, 32)
                 .padding(.trailing, 32)
                 .padding(.bottom, 32)
@@ -53,14 +51,6 @@ struct SettingsView: View {
                 .transition(.opacity)
         }
         .scrollIndicators(.automatic)
-        .overlay(alignment: .topTrailing) {
-            if router.settingsSection == .about {
-                AboutStickyStatusPills()
-                    .padding(.top, 12)
-                    .padding(.trailing, 14)
-                    .transition(.opacity)
-            }
-        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: router.settingsSection)
     }
 
@@ -73,10 +63,10 @@ struct SettingsView: View {
             SourcesSettingsTab()
         case .sync:
             SyncSettingsTab()
-        case .licenseAndPrivacy:
-            LicensePrivacySettingsTab()
         case .about:
             AboutSettingsTab()
+        case .hushwood:
+            HushwoodStudioPage()
         }
     }
 }
@@ -88,7 +78,7 @@ struct SettingsSidebar: View {
     @FocusState private var focusedSection: SettingsSection?
     @State private var hoveredIndex: Int?
 
-    private var sections: [SettingsSection] { SettingsSection.allCases }
+    private var sections: [SettingsSection] { SettingsSection.menuSections }
 
     var body: some View {
         @Bindable var router = router
@@ -130,19 +120,14 @@ struct SettingsSidebar: View {
 
             Spacer(minLength: 16)
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Palette.settingsTertiaryText)
-                    .frame(width: 6, height: 6)
-                    .accessibilityHidden(true)
-                Text("Local data · Read-only")
-                    .lineLimit(1)
+            SettingsHushwoodFooterButton(isSelected: router.settingsSection == .hushwood) {
+                router.settingsSection = .hushwood
             }
-            .font(SettingsType.caption)
-            .foregroundStyle(Palette.settingsTertiaryText)
-            .padding(.leading, 20)
-            .padding(.trailing, 8)
-            .accessibilityElement(children: .combine)
+            .focused($focusedSection, equals: .hushwood)
+            .onKeyPress(.upArrow) {
+                moveSelection(by: -1)
+                return .handled
+            }
         }
         .padding(.top, 16)
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -198,11 +183,16 @@ struct SettingsSidebar: View {
     }
 
     private func moveSelection(by offset: Int) {
-        let sections = SettingsSection.allCases
-        guard let index = sections.firstIndex(of: router.settingsSection) else { return }
-        let newIndex = min(max(index + offset, 0), sections.count - 1)
-        router.settingsSection = sections[newIndex]
-        focusedSection = router.settingsSection
+        let sections = SettingsSection.menuSections
+        guard !sections.isEmpty else { return }
+        if let index = sections.firstIndex(of: router.settingsSection) {
+            let newIndex = min(max(index + offset, 0), sections.count - 1)
+            router.settingsSection = sections[newIndex]
+            focusedSection = router.settingsSection
+        } else if offset < 0, let last = sections.last {
+            router.settingsSection = last
+            focusedSection = last
+        }
     }
 }
 
@@ -3355,207 +3345,6 @@ private enum AboutVersionHelper {
     }
 }
 
-private struct AboutStickyStatusPills: View {
-    @Environment(AppSettings.self) private var settings
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var updateChecker: UpdateChecker { TokenTakenUpdates.shared.checker }
-    private var appUpdater: AppUpdater { TokenTakenUpdates.shared.updater }
-
-    private var installedVersionText: String {
-        AboutVersionHelper.installedVersionText(checker: updateChecker)
-    }
-
-    private var activeLocale: Locale {
-        AboutVersionHelper.activeLocale(for: settings)
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            identityPill
-            updateStatusPill
-        }
-    }
-
-    private var identityPill: some View {
-        HStack(spacing: 6) {
-            Image(nsImage: ThemeAppIcon.image(for: settings.theme))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 20, height: 20)
-                .accessibilityHidden(true)
-
-            Text(verbatim: "v\(installedVersionText)")
-                .font(ThemeFont.make(13, weight: .semibold, numeric: true))
-                .foregroundStyle(Palette.settingsPrimaryText)
-                .lineLimit(1)
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 12)
-        .frame(height: 28)
-        .modifier(SettingsCapsuleSurface(reduceTransparency: reduceTransparency))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("Token Taken \(installedVersionText)"))
-    }
-
-    @ViewBuilder
-    private var updateStatusPill: some View {
-        switch appUpdater.phase {
-        case .downloading, .verifying, .installing:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(Palette.roleAccent)
-                Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
-                    .font(ThemeFont.make(13, weight: .semibold))
-                    .foregroundStyle(Palette.settingsSecondaryText)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .modifier(SettingsCapsuleSurface(reduceTransparency: reduceTransparency))
-            .accessibilityElement(children: .combine)
-
-        case .ready(let ready):
-            interactiveActionPill(
-                title: "Restart now",
-                help: String(localized: "Installs Token Taken \(ready.version.releaseVersionString) and relaunches", locale: activeLocale)
-            ) {
-                appUpdater.installNowAndRelaunch()
-            }
-
-        case .failed(let error):
-            passiveStatusPill(
-                symbol: "exclamationmark.triangle.fill",
-                symbolColor: Palette.healthWarn,
-                title: "Check failed",
-                help: error.localizedMessage(locale: activeLocale)
-            )
-
-        case .idle:
-            checkerStatusPill
-        }
-    }
-
-    @ViewBuilder
-    private var checkerStatusPill: some View {
-        switch updateChecker.state {
-        case .available(let update):
-            interactiveActionPill(
-                title: "Update",
-                help: String(localized: "Downloads Token Taken \(update.version.releaseVersionString)", locale: activeLocale)
-            ) {
-                appUpdater.prepare(update)
-            }
-
-        case .checking:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(Palette.roleAccent)
-                Text("Checking…")
-                    .font(ThemeFont.make(13, weight: .semibold))
-                    .foregroundStyle(Palette.settingsSecondaryText)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .modifier(SettingsCapsuleSurface(reduceTransparency: reduceTransparency))
-            .accessibilityElement(children: .combine)
-
-        case .upToDate:
-            passiveStatusPill(
-                symbol: "checkmark.seal.fill",
-                symbolColor: Palette.healthOK,
-                title: "No update found",
-                help: String(localized: "No newer version was found for Token Taken \(installedVersionText).", locale: activeLocale)
-            )
-
-        case .failed(let error):
-            passiveStatusPill(
-                symbol: "exclamationmark.triangle.fill",
-                symbolColor: Palette.healthWarn,
-                title: "Check failed",
-                help: error.localizedMessage(locale: activeLocale)
-            )
-
-        case .pendingDigest:
-            passiveStatusPill(
-                symbol: "exclamationmark.triangle.fill",
-                symbolColor: Palette.healthWarn,
-                title: "Check failed",
-                help: updateChecker.state.localizedMessage(locale: activeLocale)
-                    ?? String(localized: "The last update check failed.", locale: activeLocale)
-            )
-
-        case .idle, .unsupported:
-            passiveStatusPill(
-                symbol: "clock",
-                symbolColor: Palette.settingsSecondaryText,
-                title: "Not checked yet",
-                help: updateChecker.state == .unsupported
-                    ? (updateChecker.state.localizedMessage(locale: activeLocale)
-                        ?? String(localized: "No update check has completed yet.", locale: activeLocale))
-                    : String(localized: "No update check has completed yet.", locale: activeLocale)
-            )
-        }
-    }
-
-    private func interactiveActionPill(
-        title: LocalizedStringKey,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        let shape = Capsule(style: .continuous)
-        return Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Palette.roleAccent)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(ThemeFont.make(13, weight: .semibold))
-                    .foregroundStyle(Palette.roleAccent)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background {
-                shape.fill(Palette.roleAccent.opacity(0.18))
-            }
-            .modifier(SettingsCapsuleSurface(reduceTransparency: reduceTransparency, interactive: true))
-        }
-        .buttonStyle(.plain)
-        .fixedSize(horizontal: true, vertical: false)
-        .help(Text(verbatim: help))
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: appUpdater.phase)
-    }
-
-    private func passiveStatusPill(
-        symbol: String,
-        symbolColor: Color,
-        title: LocalizedStringKey,
-        help: String
-    ) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(symbolColor)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(ThemeFont.make(13, weight: .semibold))
-                .foregroundStyle(Palette.settingsPrimaryText)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 28)
-        .modifier(SettingsCapsuleSurface(reduceTransparency: reduceTransparency))
-        .help(Text(verbatim: help))
-        .accessibilityElement(children: .combine)
-    }
-}
-
 private struct BundledAboutResources: Sendable {
     let changelogText: String?
     let thirdPartyNoticesText: String?
@@ -3598,92 +3387,6 @@ private final class BundledAboutResourcesCache: @unchecked Sendable {
         }
         cached = loaded
         return loaded
-    }
-}
-
-// MARK: - License & Privacy
-
-private struct LicensePrivacySettingsTab: View {
-    @State private var thirdPartyNoticesText: String? = BundledAboutResourcesCache.shared.cachedValue()?.thirdPartyNoticesText
-    @State private var isShowingThirdPartyNotices = false
-    @State private var bundledResourcesTask: Task<BundledAboutResources, Never>?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "License")
-
-                SettingsRowsGroup {
-                    SettingsValueRow(label: "License", value: Text(verbatim: "MIT"))
-                    SettingsRowDivider()
-                    SettingsValueRow(
-                        label: "Acknowledgements",
-                        value: Text(verbatim: "tokscale, TokenTracker, Token Monitor")
-                    )
-                    SettingsRowDivider()
-                    SettingsControlRow(title: "Open-source licenses") {
-                        HStack(spacing: 0) {
-                            SettingsSecondaryButton("Third-party notices") {
-                                isShowingThirdPartyNotices = true
-                            }
-                            .disabled(thirdPartyNoticesText == nil)
-                        }
-                        .accessibilityElement(children: .contain)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Privacy")
-
-                SettingsRowsGroup {
-                    SettingsDetailRow(
-                        title: "Local logs",
-                        detail: "Read-only parsing on this Mac. Existing tool logs are never modified or deleted."
-                    )
-                    SettingsRowDivider()
-                    SettingsDetailRow(
-                        title: "Content & credentials",
-                        detail: "Prompts, responses, file paths, and project names stay on this Mac. S3 credentials stay local unless you explicitly copy a Sync Key or scan a pairing QR code."
-                    )
-                    SettingsRowDivider()
-                    SettingsDetailRow(
-                        title: "Telemetry",
-                        detail: "No analytics, crash uploads, or tracking."
-                    )
-                    SettingsRowDivider()
-                    SettingsDetailRow(
-                        title: "Optional sync",
-                        detail: "When enabled, aggregate token counts by harness and model, device names and random IDs, timestamps, time zones, and sync status are stored in your own iCloud or S3 bucket."
-                    )
-                }
-            }
-        }
-        .sheet(isPresented: $isShowingThirdPartyNotices) {
-            ThirdPartyNoticesSheet(noticesText: thirdPartyNoticesText ?? "")
-        }
-        .onAppear(perform: loadBundledResources)
-        .onDisappear {
-            bundledResourcesTask?.cancel()
-            bundledResourcesTask = nil
-        }
-    }
-
-    private func loadBundledResources() {
-        if let cached = BundledAboutResourcesCache.shared.cachedValue() {
-            thirdPartyNoticesText = cached.thirdPartyNoticesText
-            return
-        }
-        bundledResourcesTask?.cancel()
-        let task = Task.detached(priority: .utility) {
-            BundledAboutResourcesCache.shared.loadIfNeeded()
-        }
-        bundledResourcesTask = task
-        Task { @MainActor in
-            let resources = await task.value
-            guard !task.isCancelled else { return }
-            thirdPartyNoticesText = resources.thirdPartyNoticesText
-        }
     }
 }
 
@@ -3752,14 +3455,20 @@ private struct ThirdPartyNoticesTextView: NSViewRepresentable {
     }
 }
 
-// MARK: - Version
+// MARK: - AboutTab (Colophon)
 
 private struct AboutSettingsTab: View {
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isTotemHovering = false
+    @State private var isReleaseNotesExpanded = false
+    @State private var showingInstalledNotes = false
+    @State private var isPreferencesExpanded = false
+    @State private var isLicensePrivacyExpanded = false
+    @State private var thirdPartyNoticesText: String? = BundledAboutResourcesCache.shared.cachedValue()?.thirdPartyNoticesText
+    @State private var isShowingThirdPartyNotices = false
     @State private var bundledChangelogText: String? = BundledAboutResourcesCache.shared.cachedValue()?.changelogText
-    @State private var isWhatsNewExpanded = false
     @State private var bundledResourcesTask: Task<BundledAboutResources, Never>?
 
     private static let releasesURL = TokenTakenUpdates.releasesPageURL
@@ -3783,6 +3492,10 @@ private struct AboutSettingsTab: View {
         AboutVersionHelper.installedBuildText(checker: updateChecker)
     }
 
+    private var toggleAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)
+    }
+
     private var activeAvailableUpdate: AvailableUpdate? {
         switch (appUpdater.phase, updateChecker.state) {
         case (.ready(let ready), .available(let available)) where available.version > ready.version:
@@ -3796,6 +3509,14 @@ private struct AboutSettingsTab: View {
         }
     }
 
+    private var stagedReadyUpdate: AvailableUpdate? {
+        guard case .ready(let ready) = appUpdater.phase else { return nil }
+        if case .available(let available) = updateChecker.state, available.version > ready.version {
+            return nil
+        }
+        return ready
+    }
+
     private var isUpdaterBusy: Bool {
         switch appUpdater.phase {
         case .downloading, .verifying, .installing:
@@ -3803,11 +3524,6 @@ private struct AboutSettingsTab: View {
         case .idle, .ready, .failed:
             false
         }
-    }
-
-    private var isUpdaterFailed: Bool {
-        if case .failed = appUpdater.phase { return true }
-        return false
     }
 
     private func noticeMatchesInstalledVersion(_ notice: UpdateNotice) -> Bool {
@@ -3855,303 +3571,449 @@ private struct AboutSettingsTab: View {
         ) ?? ""
     }
 
+    private var isDisplayingInstalledNotes: Bool {
+        let hasCurrent = !currentVersionNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasAvailable = activeAvailableUpdate != nil
+            && !availableUpdateNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasCurrent && (!hasAvailable || showingInstalledNotes)
+    }
+
     var body: some View {
-        @Bindable var settings = settings
         let availableUpdate = activeAvailableUpdate
         let currentNotes = currentVersionNotes
         let hasCurrentNotes = !currentNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let currentDigest = hasCurrentNotes ? ReleaseNotesDigest.parse(currentNotes) : ReleaseNotesDigest.parse("")
+        let currentDigest = hasCurrentNotes ? ReleaseNotesDigest.parse(currentNotes) : ReleaseNotesDigest(sections: [])
         let availableNotes = availableUpdate != nil ? availableUpdateNotes : ""
         let hasAvailableNotes = availableUpdate != nil && !availableNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let availableDigest = hasAvailableNotes ? ReleaseNotesDigest.parse(availableNotes) : ReleaseNotesDigest.parse("")
+        let availableDigest = hasAvailableNotes ? ReleaseNotesDigest.parse(availableNotes) : ReleaseNotesDigest(sections: [])
 
-        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
-            if matchingJustUpdatedNotice != nil || (availableUpdate != nil && hasAvailableNotes) {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let notice = matchingJustUpdatedNotice {
-                        justUpdatedBannerCard(notice: notice, digest: currentDigest, hasNotes: hasCurrentNotes)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            colophonHeaderSection
 
-                    if let update = availableUpdate, hasAvailableNotes {
-                        availableUpdateNotesCard(update: update, notes: availableNotes, digest: availableDigest)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Version information")
-
-                SettingsRowsGroup {
-                    HStack(spacing: 14) {
-                        Image(nsImage: ThemeAppIcon.image(for: settings.theme))
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: 56, height: 56)
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: "Token Taken")
-                                .font(ThemeFont.make(16, weight: .semibold))
-                                .foregroundStyle(Palette.settingsPrimaryText)
-                            Text("Version \(installedVersionText) (\(installedBuildText))")
-                                .font(ThemeFont.make(13, weight: .regular, numeric: true))
-                                .foregroundStyle(Palette.settingsSecondaryText)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    .padding(16)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-
-                    if hasCurrentNotes {
-                        SettingsRowDivider()
-                        whatsNewRow(notes: currentNotes, digest: currentDigest)
-                    }
-
-                    SettingsRowDivider()
-                    softwareUpdateRow
-
-                    SettingsRowDivider()
-                    updateChannelRow
-
-                    SettingsRowDivider()
-                    SettingsControlRow(
-                        title: "Automatically update",
-                        help: "Downloads new versions in the background and installs them when you are away."
-                    ) {
-                        Toggle("Automatically update", isOn: $settings.autoUpdateEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .accessibilityLabel(Text("Automatically update"))
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                if hasCurrentNotes || hasAvailableNotes {
+                    releaseNotesTray(
+                        availableUpdate: availableUpdate,
+                        currentNotes: currentNotes,
+                        hasCurrentNotes: hasCurrentNotes,
+                        currentDigest: currentDigest,
+                        availableNotes: availableNotes,
+                        hasAvailableNotes: hasAvailableNotes,
+                        availableDigest: availableDigest
+                    )
                 }
 
-                Text("Channels progress from Stable to Preview to Beta. Preview tests upcoming changes ahead of release. Beta moves faster and is least stable: its experimental features may stay out of the next Stable release, or graduate through Preview first. Every channel still updates whenever a newer Stable release is available.")
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.settingsSecondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                updatePreferencesTray
+
+                licensePrivacyTray
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $isShowingThirdPartyNotices) {
+            ThirdPartyNoticesSheet(noticesText: thirdPartyNoticesText ?? "")
         }
         .onAppear {
             loadBundledResources()
-            consumeExpandWhatsNewIfNeeded()
+            if router.expandWhatsNewOnAppear {
+                showingInstalledNotes = true
+                isReleaseNotesExpanded = true
+                router.expandWhatsNewOnAppear = false
+            } else if activeAvailableUpdate != nil || matchingJustUpdatedNotice != nil {
+                isReleaseNotesExpanded = true
+            }
         }
         .onChange(of: router.expandWhatsNewOnAppear) { _, shouldExpand in
-            if shouldExpand {
-                consumeExpandWhatsNewIfNeeded()
+            guard shouldExpand else { return }
+            if let toggleAnimation {
+                withAnimation(toggleAnimation) {
+                    showingInstalledNotes = true
+                    isReleaseNotesExpanded = true
+                }
+            } else {
+                showingInstalledNotes = true
+                isReleaseNotesExpanded = true
+            }
+            router.expandWhatsNewOnAppear = false
+        }
+        .onChange(of: activeAvailableUpdate?.version) { _, version in
+            if version != nil {
+                if let toggleAnimation {
+                    withAnimation(toggleAnimation) {
+                        isReleaseNotesExpanded = true
+                    }
+                } else {
+                    isReleaseNotesExpanded = true
+                }
+            } else {
+                showingInstalledNotes = false
             }
         }
         .onDisappear {
             bundledResourcesTask?.cancel()
             bundledResourcesTask = nil
+            if isReleaseNotesExpanded && isDisplayingInstalledNotes && matchingJustUpdatedNotice != nil {
+                appUpdater.dismissJustUpdated()
+            }
         }
     }
 
-    private func consumeExpandWhatsNewIfNeeded() {
-        guard router.expandWhatsNewOnAppear else { return }
-        isWhatsNewExpanded = true
-        router.expandWhatsNewOnAppear = false
+    // MARK: - Layer 1: Cardless Colophon Identity & Unified Live Update Header
+
+    private var colophonHeaderSection: some View {
+        HStack(alignment: .center, spacing: 16) {
+            ColophonTotem(
+                monochromeAsset: "FamilyTotemTokenTaken",
+                colorAsset: "FamilyTotemTokenTakenGlaze",
+                size: 58,
+                isHovering: isTotemHovering
+            )
+            .onHover { hovering in
+                guard isTotemHovering != hovering else { return }
+                isTotemHovering = hovering
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                identityTitleRow
+                liveStatusLine
+            }
+
+            Spacer(minLength: 12)
+
+            actionSlot
+        }
+        .padding(.bottom, 22)
     }
 
-    private func justUpdatedBannerCard(
-        notice: UpdateNotice,
-        digest: ReleaseNotesDigest,
-        hasNotes: Bool
-    ) -> some View {
-        let summary = hasNotes ? categorySummary(for: digest, locale: activeLocale) : nil
-        return SettingsRowsGroup {
-            HStack(alignment: .center, spacing: 12) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Palette.settingsOverlay(0.08))
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Palette.roleAccent)
-                    }
+    private var identityTitleRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: "Token Taken")
+                .font(ThemeFont.make(20, weight: .semibold))
+                .foregroundStyle(Palette.settingsPrimaryText)
+            Text(verbatim: installedVersionText)
+                .font(ThemeFont.make(14, weight: .regular, numeric: true))
+                .monospacedDigit()
+                .foregroundStyle(Palette.settingsSecondaryText)
+            Text(verbatim: "(\(installedBuildText))")
+                .font(ThemeFont.make(13, weight: .regular, numeric: true))
+                .monospacedDigit()
+                .foregroundStyle(Palette.settingsTertiaryText)
+            if settings.updateChannel != .stable {
+                Text(verbatim: "·")
+                    .font(ThemeFont.make(13, weight: .regular))
+                    .foregroundStyle(Palette.settingsTertiaryText)
                     .accessibilityHidden(true)
+                Text(settings.updateChannel.titleKey)
+                    .font(ThemeFont.make(13, weight: .regular))
+                    .foregroundStyle(Palette.settingsTertiaryText)
+            }
+        }
+        .lineLimit(1)
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Updated to \(notice.version)")
-                        .font(SettingsType.rowTitle)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .monospacedDigit()
-                    if let summary {
-                        Text(verbatim: summary)
-                            .font(SettingsType.rowDetail)
+    @ViewBuilder
+    private var liveStatusLine: some View {
+        Group {
+            if case .downloading(let fraction) = appUpdater.phase {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale)
+                        ?? String(localized: "Downloading update…", locale: activeLocale))
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .lineLimit(1)
+                    AboutSlimProgressBar(fraction: fraction)
+                        .frame(maxWidth: 180)
+                }
+            } else if appUpdater.phase == .verifying || appUpdater.phase == .installing {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.roleAccent)
+                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .lineLimit(1)
+                }
+            } else if let ready = stagedReadyUpdate {
+                statusDotLine(
+                    color: Palette.healthOK,
+                    text: String(localized: "Version \(ready.version.description) is ready to install", locale: activeLocale)
+                )
+            } else if updateChecker.state == .checking {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.roleAccent)
+                    Text("Checking for updates…")
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .lineLimit(1)
+                }
+            } else if case .failed(let error) = appUpdater.phase {
+                statusDotLine(
+                    color: Palette.healthFailed,
+                    text: error.localizedMessage(locale: activeLocale),
+                    lineLimit: 2
+                )
+            } else if case .failed(let error) = updateChecker.state {
+                statusDotLine(
+                    color: Palette.healthFailed,
+                    text: error.localizedMessage(locale: activeLocale),
+                    lineLimit: 2
+                )
+            } else if case .pendingDigest = updateChecker.state {
+                statusDotLine(
+                    color: Palette.healthWarn,
+                    text: updateChecker.state.localizedMessage(locale: activeLocale) ?? "",
+                    lineLimit: 2
+                )
+            } else if let update = activeAvailableUpdate {
+                statusDotLine(
+                    color: Palette.roleAccent,
+                    text: availableUpdateStatusText(for: update)
+                )
+            } else if updateChecker.state == .unsupported {
+                Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale)
+                    ?? String(localized: "Updates are disabled in development builds", locale: activeLocale))
+                    .foregroundStyle(Palette.settingsSecondaryText)
+                    .lineLimit(1)
+            } else if let notice = matchingJustUpdatedNotice {
+                statusDotLine(
+                    color: Palette.healthOK,
+                    text: String(localized: "Updated to \(notice.version)", locale: activeLocale)
+                )
+            } else if updateChecker.state == .upToDate {
+                if let lastCheckedAt = updateChecker.lastCheckedAt {
+                    VisibleMinuteTimeline(paused: false) { now in
+                        let checkedText = checkedRelativeText(for: lastCheckedAt, relativeTo: now)
+                        let upToDate = String(localized: "Up to date", locale: activeLocale)
+                        Text(verbatim: "\(upToDate) · \(checkedText)")
                             .foregroundStyle(Palette.settingsSecondaryText)
                             .lineLimit(1)
                     }
+                } else {
+                    Text("Up to date")
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 12)
-
-                HStack(spacing: 6) {
-                    if hasNotes {
-                        SettingsSecondaryButton("about.whatsNew.view") {
-                            let expand = {
-                                appUpdater.dismissJustUpdated()
-                                isWhatsNewExpanded = true
-                            }
-                            if reduceMotion {
-                                expand()
-                            } else {
-                                withAnimation(.easeInOut(duration: 0.18), expand)
-                            }
-                        }
-                    }
-
-                    Button {
-                        appUpdater.dismissJustUpdated()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.settingsSecondaryText)
-                            .frame(width: 24, height: 24)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(Text("Dismiss"))
-                    .accessibilityLabel(Text("Dismiss"))
+            } else if let lastCheckedAt = updateChecker.lastCheckedAt {
+                VisibleMinuteTimeline(paused: false) { now in
+                    Text(verbatim: checkedRelativeText(for: lastCheckedAt, relativeTo: now))
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .lineLimit(1)
                 }
+            } else {
+                Text("Not checked yet")
+                    .foregroundStyle(Palette.settingsSecondaryText)
+                    .lineLimit(1)
             }
-            .padding(.leading, SettingsMetrics.rowLeading)
-            .padding(.trailing, SettingsMetrics.rowTrailing)
-            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        }
+        .font(ThemeFont.make(13, weight: .regular, numeric: true))
+        .monospacedDigit()
+    }
+
+    private func checkedRelativeText(for lastCheckedAt: Date, relativeTo now: Date) -> String {
+        if now.timeIntervalSince(lastCheckedAt) < 60 {
+            return String(localized: "Checked just now", locale: activeLocale)
+        }
+        let relative = SettingsFormatting.relativeString(
+            for: lastCheckedAt,
+            relativeTo: now,
+            locale: activeLocale
+        )
+        return String(localized: "Checked \(relative)", locale: activeLocale)
+    }
+
+    private func statusDotLine(color: Color, text: String, lineLimit: Int = 1) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 6.5, height: 6.5)
+                .offset(y: -1)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+                .foregroundStyle(Palette.settingsSecondaryText)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: lineLimit > 1)
         }
     }
 
-    private func availableUpdateNotesCard(
-        update: AvailableUpdate,
-        notes: String,
-        digest: ReleaseNotesDigest
+    private func availableUpdateStatusText(for update: AvailableUpdate) -> String {
+        var parts = [
+            String(localized: "Version \(update.version.description) available", locale: activeLocale),
+        ]
+        if update.feed.size > 0 {
+            parts.append(ByteCountFormatStyle(style: .file, locale: activeLocale).format(update.feed.size))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var actionSlot: some View {
+        if let ready = stagedReadyUpdate {
+            HStack(spacing: 8) {
+                AboutRecheckIconButton(
+                    isChecking: updateChecker.isChecking,
+                    isDisabled: updateChecker.state == .unsupported || isUpdaterBusy
+                ) {
+                    Task { await updateChecker.checkNow() }
+                }
+                AboutActionCapsuleButton("Restart now", isProminent: true) {
+                    appUpdater.installNowAndRelaunch()
+                }
+                .help(Text(verbatim: String(
+                    localized: "Installs Token Taken \(ready.version.releaseVersionString) and relaunches",
+                    locale: activeLocale
+                )))
+            }
+        } else if case .available(let update) = updateChecker.state, !isUpdaterBusy {
+            HStack(spacing: 8) {
+                AboutRecheckIconButton(
+                    isChecking: updateChecker.isChecking,
+                    isDisabled: updateChecker.state == .unsupported || isUpdaterBusy
+                ) {
+                    Task { await updateChecker.checkNow() }
+                }
+                AboutActionCapsuleButton("Download update", isProminent: true) {
+                    appUpdater.prepare(update)
+                }
+                .help(Text(verbatim: String(
+                    localized: "Downloads Token Taken \(update.version.releaseVersionString)",
+                    locale: activeLocale
+                )))
+            }
+        } else if case .downloading(let fraction) = appUpdater.phase {
+            let clamped = min(max(fraction, 0), 1)
+            let format = FloatingPointFormatStyle<Double>.Percent.percent.precision(.fractionLength(0)).locale(activeLocale)
+            Text(verbatim: clamped.formatted(format))
+                .font(ThemeFont.make(13, weight: .medium, numeric: true))
+                .monospacedDigit()
+                .foregroundStyle(Palette.settingsSecondaryText)
+                .frame(height: 29)
+        } else if appUpdater.phase == .verifying || appUpdater.phase == .installing {
+            AboutActionCapsuleButton(
+                appUpdater.phase == .verifying ? "Verifying update…" : "Installing update…",
+                isProminent: false,
+                isDisabled: true
+            ) {}
+        } else {
+            AboutActionCapsuleButton(
+                updateChecker.isChecking ? "Checking…" : "Check for updates",
+                isProminent: false,
+                isDisabled: updateChecker.isChecking || updateChecker.state == .unsupported || isUpdaterBusy
+            ) {
+                Task { await updateChecker.checkNow() }
+            }
+        }
+    }
+
+    // MARK: - Layer 2A: Release Notes Tray
+
+    @ViewBuilder
+    private func releaseNotesTray(
+        availableUpdate: AvailableUpdate?,
+        currentNotes: String,
+        hasCurrentNotes: Bool,
+        currentDigest: ReleaseNotesDigest,
+        availableNotes: String,
+        hasAvailableNotes: Bool,
+        availableDigest: ReleaseNotesDigest
     ) -> some View {
-        let summary = categorySummary(for: digest, locale: activeLocale)
-        return SettingsRowsGroup {
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("What's New in \(update.version.description)")
-                        .font(SettingsType.rowTitle)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .monospacedDigit()
-                    if let summary {
-                        Text(verbatim: summary)
-                            .font(SettingsType.rowDetail)
-                            .foregroundStyle(Palette.settingsSecondaryText)
-                    }
-                }
-
-                Spacer(minLength: 12)
-
-                releaseNotesExternalLink("Release notes")
-            }
-            .padding(.leading, SettingsMetrics.rowLeading)
-            .padding(.trailing, SettingsMetrics.rowTrailing)
-            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-
-            SettingsRowDivider()
-
-            Group {
-                if digest.isStructuredOnly {
-                    ReleaseNotesDigestView(digest: digest)
-                } else {
-                    fallbackReleaseNotes(notes)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let canSwitchNotes = hasAvailableNotes && hasCurrentNotes
+        let displayingIncoming = hasAvailableNotes && (!showingInstalledNotes || !hasCurrentNotes)
+        let activeNotes = displayingIncoming ? availableNotes : currentNotes
+        let activeDigest = displayingIncoming ? availableDigest : currentDigest
+        let title: String = if displayingIncoming, let update = availableUpdate {
+            String(localized: "What's new in \(update.version.description)", locale: activeLocale)
+        } else if matchingJustUpdatedNotice != nil {
+            String(localized: "New in \(installedVersionText)", locale: activeLocale)
+        } else {
+            String(localized: "What's new in \(installedVersionText)", locale: activeLocale)
         }
-    }
+        let summary = categorySummary(for: activeDigest, locale: activeLocale) ?? ""
 
-    private func whatsNewRow(notes: String, digest: ReleaseNotesDigest) -> some View {
-        let summary = categorySummary(for: digest, locale: activeLocale)
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                if reduceMotion {
-                    isWhatsNewExpanded.toggle()
-                } else {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        isWhatsNewExpanded.toggle()
-                    }
+        ColophonMistDisclosureTray(
+            title: title,
+            summary: summary,
+            isExpanded: isReleaseNotesExpanded
+        ) {
+            let willCollapse = isReleaseNotesExpanded
+            if let toggleAnimation {
+                withAnimation(toggleAnimation) {
+                    isReleaseNotesExpanded.toggle()
                 }
-            } label: {
+            } else {
+                isReleaseNotesExpanded.toggle()
+            }
+            if willCollapse && !displayingIncoming && hasCurrentNotes && matchingJustUpdatedNotice != nil {
+                appUpdater.dismissJustUpdated()
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
+                ColophonReleaseNotesStreamView(
+                    digest: activeDigest,
+                    fallbackNotes: activeNotes,
+                    locale: activeLocale
+                )
+
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("What's New in \(installedVersionText)")
-                            .font(SettingsType.rowTitle)
-                            .foregroundStyle(Palette.settingsPrimaryText)
-                            .monospacedDigit()
-                        if let summary {
-                            Text(verbatim: summary)
-                                .font(SettingsType.rowDetail)
-                                .foregroundStyle(Palette.settingsSecondaryText)
-                        }
+                    if displayingIncoming, let update = availableUpdate {
+                        Text(verbatim: verificationSummary(for: update))
+                            .font(SettingsType.caption)
+                            .foregroundStyle(Palette.settingsTertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
 
                     Spacer(minLength: 12)
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Palette.settingsTertiaryText)
-                        .rotationEffect(.degrees(isWhatsNewExpanded ? 90 : 0))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isWhatsNewExpanded)
-                        .frame(width: 20, height: 20)
-                        .accessibilityHidden(true)
-                }
-                .padding(.leading, SettingsMetrics.rowLeading)
-                .padding(.trailing, SettingsMetrics.rowTrailing)
-                .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onKeyPress(.leftArrow) {
-                guard isWhatsNewExpanded else { return .ignored }
-                isWhatsNewExpanded = false
-                return .handled
-            }
-            .onKeyPress(.rightArrow) {
-                guard !isWhatsNewExpanded else { return .ignored }
-                isWhatsNewExpanded = true
-                return .handled
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("What's New in \(installedVersionText)"))
-            .accessibilityValue(isWhatsNewExpanded ? Text("Expanded") : Text("Collapsed"))
+                    HStack(spacing: 14) {
+                        if canSwitchNotes, let update = availableUpdate {
+                            Button {
+                                let leavingInstalled = !displayingIncoming
+                                if let toggleAnimation {
+                                    withAnimation(toggleAnimation) {
+                                        showingInstalledNotes.toggle()
+                                    }
+                                } else {
+                                    showingInstalledNotes.toggle()
+                                }
+                                if leavingInstalled && hasCurrentNotes && matchingJustUpdatedNotice != nil {
+                                    appUpdater.dismissJustUpdated()
+                                }
+                            } label: {
+                                Text(verbatim: displayingIncoming
+                                    ? String(localized: "View \(installedVersionText) notes", locale: activeLocale)
+                                    : String(localized: "Back to \(update.version.description)", locale: activeLocale)
+                                )
+                                .font(ThemeFont.make(13, weight: .medium))
+                                .foregroundStyle(Palette.roleAccent)
+                                .lineLimit(1)
+                            }
+                            .buttonStyle(.plain)
+                            .pointerStyle(.link)
+                        }
 
-            if isWhatsNewExpanded {
-                VStack(alignment: .leading, spacing: 14) {
-                    if digest.isStructuredOnly {
-                        ReleaseNotesDigestView(digest: digest)
-                    } else {
-                        fallbackReleaseNotes(notes)
+                        ColophonCircleGoLink(
+                            displayingIncoming ? "Release notes" : "All release notes",
+                            destination: Self.releasesURL,
+                            help: "View all releases on GitHub"
+                        )
                     }
-
-                    releaseNotesExternalLink("All release notes")
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
             }
         }
     }
 
-    private func releaseNotesExternalLink(_ title: LocalizedStringKey) -> some View {
-        Link(destination: Self.releasesURL) {
-            HStack(spacing: 4) {
-                Text(title)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-            .font(SettingsType.rowDetail)
-            .foregroundStyle(Palette.roleAccent)
+    private func verificationSummary(for update: AvailableUpdate) -> String {
+        let isReady: Bool = if case .ready(let ready) = appUpdater.phase {
+            ready.version == update.version
+        } else {
+            false
         }
-        .buttonStyle(.plain)
+        let status = isReady
+            ? String(localized: "Signature & SHA-256 verified", locale: activeLocale)
+            : String(localized: "Signed disk image · Signature & SHA-256 checked on install", locale: activeLocale)
+        guard update.feed.size > 0 else { return status }
+        let formattedSize = ByteCountFormatStyle(style: .file, locale: activeLocale).format(update.feed.size)
+        return "\(status) · \(formattedSize)"
     }
 
     private func categorySummary(for digest: ReleaseNotesDigest, locale: Locale) -> String? {
@@ -4184,6 +4046,8 @@ private struct AboutSettingsTab: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    // MARK: - Layer 2B: Update Preferences Tray
+
     private var channelDetailText: String {
         settings.updateChannel.detail(
             runningVersion: updateChecker.currentVersion,
@@ -4191,264 +4055,184 @@ private struct AboutSettingsTab: View {
         )
     }
 
-    private var updateChannelRow: some View {
+    private var updatePreferencesTray: some View {
         @Bindable var settings = settings
-        let detailText = channelDetailText
-        return HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Update channel")
-                    .font(SettingsType.rowTitle)
-                    .foregroundStyle(Palette.settingsPrimaryText)
-                Text(verbatim: detailText)
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.settingsSecondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+        let autoSummary = settings.autoUpdateEnabled
+            ? String(localized: "Automatic updates", locale: activeLocale)
+            : String(localized: "Manual updates", locale: activeLocale)
+        let channelTitle = settings.updateChannel.localizedTitle(locale: activeLocale)
+        let summary = "\(autoSummary) · \(channelTitle)"
+        let autoDetailKey: LocalizedStringKey = settings.autoUpdateEnabled
+            ? "Checks for new versions and downloads updates in the background."
+            : "Automatic background checks and downloads are off; you can still check manually anytime."
+
+        return ColophonMistDisclosureTray(
+            title: String(localized: "Update preferences", locale: activeLocale),
+            summary: summary,
+            isExpanded: isPreferencesExpanded
+        ) {
+            if let toggleAnimation {
+                withAnimation(toggleAnimation) {
+                    isPreferencesExpanded.toggle()
+                }
+            } else {
+                isPreferencesExpanded.toggle()
             }
-            .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Automatically update")
+                            .font(SettingsType.rowTitle)
+                            .foregroundStyle(Palette.settingsPrimaryText)
+                        Text(autoDetailKey)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(Palette.settingsSecondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityHidden(true)
 
-            Spacer(minLength: 12)
+                    Spacer(minLength: 12)
 
-            GlassMenuPicker("Update channel", selection: $settings.updateChannel) {
-                Text(settings.updateChannel.titleKey)
-            } options: {
-                ForEach(UpdateChannel.allCases) { channel in
-                    Text(channel.titleKey).tag(channel)
+                    Toggle("Automatically update", isOn: $settings.autoUpdateEnabled)
+                        .labelsHidden()
+                        .toggleStyle(GlassToggleStyle())
+                        .accessibilityLabel(Text("Automatically update"))
+                        .accessibilityHint(Text(autoDetailKey))
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("Update channel")
+                            .font(SettingsType.rowTitle)
+                            .foregroundStyle(Palette.settingsPrimaryText)
+                        Spacer(minLength: 12)
+                        UpdateChannelSegmentControl(selection: $settings.updateChannel)
+                            .disabled(appUpdater.phase == .installing)
+                            .accessibilityLabel(Text("Update channel"))
+                            .accessibilityHint(Text(verbatim: channelDetailText))
+                    }
+                    Text(verbatim: channelDetailText)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .disabled(appUpdater.phase == .installing)
-            .accessibilityLabel(Text("Update channel"))
-            .accessibilityHint(Text(verbatim: detailText))
+            .padding(.top, 2)
         }
-        .padding(.leading, SettingsMetrics.rowLeading)
-        .padding(.trailing, SettingsMetrics.rowTrailing)
-        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
     }
 
-    private var softwareUpdateRow: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Software update")
-                    .font(SettingsType.rowTitle)
-                    .foregroundStyle(Palette.settingsPrimaryText)
-                updateStateLabel
-            }
+    // MARK: - Layer 2C: License & Privacy Tray
 
-            Spacer(minLength: 12)
-
-            HStack(spacing: 8) {
-                if case .ready(let ready) = appUpdater.phase {
-                    if case .available(let update) = updateChecker.state,
-                       update.version > ready.version,
-                       !settings.autoUpdateEnabled {
-                        secondaryActionButton("Update") {
-                            appUpdater.prepare(update)
-                        }
-                    }
-                    prominentActionButton("Restart now") {
-                        appUpdater.installNowAndRelaunch()
-                    }
-                } else if case .available(let update) = updateChecker.state,
-                          !settings.autoUpdateEnabled || isUpdaterFailed,
-                          !isUpdaterBusy {
-                    prominentActionButton("Update") {
-                        appUpdater.prepare(update)
-                    }
-                } else {
-                    secondaryActionButton(updateChecker.isChecking ? "Checking…" : "Check now") {
-                        Task { await updateChecker.checkNow() }
-                    }
-                    .disabled(updateChecker.isChecking || updateChecker.state == .unsupported || isUpdaterBusy)
+    private var licensePrivacyTray: some View {
+        ColophonMistDisclosureTray(
+            title: String(localized: "License & Privacy", locale: activeLocale),
+            summary: String(localized: "MIT · Local read-only", locale: activeLocale),
+            isExpanded: isLicensePrivacyExpanded
+        ) {
+            if let toggleAnimation {
+                withAnimation(toggleAnimation) {
+                    isLicensePrivacyExpanded.toggle()
                 }
+            } else {
+                isLicensePrivacyExpanded.toggle()
             }
-        }
-        .padding(.leading, SettingsMetrics.rowLeading)
-        .padding(.trailing, SettingsMetrics.rowTrailing)
-        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-    }
-
-    @ViewBuilder
-    private var updateStateLabel: some View {
-        if updateChecker.state == .checking {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(Palette.roleAccent)
-                Text("Checking update sources…")
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.settingsSecondaryText)
-            }
-        } else {
-            switch appUpdater.phase {
-            case .downloading(let fraction):
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
-                        .font(SettingsType.rowDetail)
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                    ProgressView(value: min(max(fraction, 0), 1))
-                        .controlSize(.small)
-                        .tint(Palette.roleAccent)
-                        .frame(maxWidth: 180)
-                }
-            case .verifying, .installing:
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(Palette.roleAccent)
-                    Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
-                        .font(SettingsType.rowDetail)
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                }
-            case .ready:
-                Text(verbatim: appUpdater.phase.localizedMessage(locale: activeLocale) ?? "")
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.roleAccent)
-                    .monospacedDigit()
-            case .failed(let error):
-                Text(verbatim: error.localizedMessage(locale: activeLocale))
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(SourceHealth.State.failed.dotColor)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .idle:
-                checkerStateLabel
-            }
-        }
-    }
+                    licenseRow(label: "License", value: "MIT")
+                    licenseRow(label: "Acknowledgements", value: "tokscale, TokenTracker, Token Monitor")
 
-    @ViewBuilder
-    private var checkerStateLabel: some View {
-        switch updateChecker.state {
-        case .checking:
-            EmptyView()
-        case .idle, .upToDate:
-            VisibleMinuteTimeline(paused: updateChecker.lastCheckedAt == nil) { now in
-                Group {
-                    if let lastCheckedAt = updateChecker.lastCheckedAt {
-                        if now.timeIntervalSince(lastCheckedAt) < 60 {
-                            Text("Checks for new versions a few times a day. Checked just now.")
-                        } else {
-                            let relative = SettingsFormatting.relativeString(
-                                for: lastCheckedAt,
-                                relativeTo: now,
-                                locale: activeLocale
-                            )
-                            Text("Checks for new versions a few times a day. Checked \(relative).")
+                    HStack(alignment: .center, spacing: 16) {
+                        Text("Open-source licenses")
+                            .font(SettingsType.rowTitle)
+                            .foregroundStyle(Palette.settingsPrimaryText)
+                        Spacer(minLength: 12)
+                        SettingsSecondaryButton("Third-party notices") {
+                            isShowingThirdPartyNotices = true
                         }
-                    } else {
-                        Text("Checks for new versions a few times a day. Not checked yet.")
+                        .disabled(thirdPartyNoticesText == nil)
+                    }
+                    .frame(minHeight: 28)
+                }
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Privacy")
+                        .font(SettingsType.rowTitle)
+                        .foregroundStyle(Palette.settingsPrimaryText)
+                        .accessibilityAddTraits(.isHeader)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        privacyBullet(
+                            title: "Local logs",
+                            detail: "Read-only on this Mac; existing logs are never modified or deleted."
+                        )
+                        privacyBullet(
+                            title: "Content & credentials",
+                            detail: "Prompts, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code."
+                        )
+                        privacyBullet(
+                            title: "Telemetry",
+                            detail: "No analytics, crash uploads, or tracking."
+                        )
+                        privacyBullet(
+                            title: "Optional sync",
+                            detail: "Stores only aggregate counts by harness and model, device name and random ID, timestamps, time zone, and sync status in your own iCloud or S3."
+                        )
                     }
                 }
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
             }
-        case .available:
-            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.roleAccent)
-                .monospacedDigit()
-        case .pendingDigest:
-            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.healthWarn)
-                .fixedSize(horizontal: false, vertical: true)
-        case .failed(let error):
-            Text(verbatim: error.localizedMessage(locale: activeLocale))
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(SourceHealth.State.failed.dotColor)
-                .fixedSize(horizontal: false, vertical: true)
-        case .unsupported:
-            Text(verbatim: updateChecker.state.localizedMessage(locale: activeLocale) ?? "")
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func fallbackReleaseNotes(_ notes: String) -> some View {
-        var lines = notes.split(separator: "\n", omittingEmptySubsequences: false)
-        if let heading = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
-           lines[heading].trimmingCharacters(in: .whitespaces).hasPrefix("## Token Taken ") {
-            lines.remove(at: heading)
+    private func licenseRow(label: LocalizedStringKey, value: String) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            Text(label)
+                .font(SettingsType.rowTitle)
+                .foregroundStyle(Palette.settingsPrimaryText)
+            Spacer(minLength: 12)
+            Text(verbatim: value)
+                .font(SettingsType.rowValue)
+                .foregroundStyle(Palette.settingsSecondaryText)
+                .multilineTextAlignment(.trailing)
         }
-        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
-            lines.removeFirst()
-        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
+    }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                let text = line.trimmingCharacters(in: .whitespaces)
-                if text.hasPrefix("#### ") {
-                    inlineReleaseText(String(text.dropFirst(5)))
-                        .font(SettingsType.releaseHeading)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .padding(.top, index == 0 ? 0 : 6)
-                } else if text.hasPrefix("### ") {
-                    inlineReleaseText(String(text.dropFirst(4)))
-                        .font(SettingsType.releaseHeading)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .padding(.top, index == 0 ? 0 : 6)
-                } else if text.hasPrefix("## ") {
-                    inlineReleaseText(String(text.dropFirst(3)))
-                        .font(SettingsType.releaseHeading)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .padding(.top, index == 0 ? 0 : 6)
-                } else if let bullet = fallbackBulletText(from: text) {
-                    HStack(alignment: .top, spacing: 8) {
-                        Circle()
-                            .fill(Palette.settingsTertiaryText)
-                            .frame(width: 4, height: 4)
-                            .padding(.top, 7)
-                            .accessibilityHidden(true)
-                        inlineReleaseText(bullet)
-                            .lineSpacing(3.5)
-                    }
-                } else if text.isEmpty {
-                    Color.clear.frame(height: 4)
-                } else {
-                    inlineReleaseText(text)
-                        .lineSpacing(3.5)
-                }
-            }
+    private func privacyBullet(
+        title: String.LocalizationValue,
+        detail: String.LocalizationValue
+    ) -> some View {
+        let titleText = String(localized: title, locale: activeLocale)
+        let leadText = String(localized: "\(titleText): ", locale: activeLocale)
+        let detailText = String(localized: detail, locale: activeLocale)
+        let leadSegment = Text(verbatim: leadText)
+            .font(ThemeFont.make(12, weight: .medium))
+            .foregroundStyle(Palette.settingsPrimaryText)
+        let detailSegment = Text(verbatim: detailText)
+            .font(SettingsType.rowDetail)
+            .foregroundStyle(Palette.settingsSecondaryText)
+
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text("·")
+                .font(ThemeFont.make(12, weight: .semibold))
+                .foregroundStyle(Palette.settingsTertiaryText)
+                .accessibilityHidden(true)
+            Text("\(leadSegment)\(detailSegment)")
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .font(SettingsType.releaseBody)
-        .foregroundStyle(Palette.settingsSecondaryText)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
-    private func fallbackBulletText(from text: String) -> String? {
-        for prefix in ["- ", "* ", "• ", "– ", "— "] {
-            if text.hasPrefix(prefix) {
-                return String(text.dropFirst(prefix.count))
-            }
-        }
-        return nil
-    }
-
-    private func inlineReleaseText(_ source: String) -> Text {
-        let attributed = (try? AttributedString(
-            markdown: source,
-            options: AttributedString.MarkdownParsingOptions(
-                interpretedSyntax: .inlineOnlyPreservingWhitespace
-            )
-        )) ?? AttributedString(source)
-        return Text(attributed)
-    }
-
-    private func secondaryActionButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        SettingsSecondaryButton(title, action: action)
-    }
-
-    private func prominentActionButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(SettingsProminentButtonStyle())
-    }
+    // MARK: - Bundled Resources
 
     private func loadBundledResources() {
         if let cached = BundledAboutResourcesCache.shared.cachedValue() {
             bundledChangelogText = cached.changelogText
+            thirdPartyNoticesText = cached.thirdPartyNoticesText
             return
         }
         bundledResourcesTask?.cancel()
@@ -4460,92 +4244,210 @@ private struct AboutSettingsTab: View {
             let resources = await task.value
             guard !task.isCancelled else { return }
             bundledChangelogText = resources.changelogText
+            thirdPartyNoticesText = resources.thirdPartyNoticesText
         }
     }
 }
 
-private struct ReleaseNotesDigestView: View {
-    let digest: ReleaseNotesDigest
+private struct AboutSlimProgressBar: View {
+    let fraction: Double
 
-    private static let categoryOrder: [ReleaseNoteCategory] = [
-        .newFeatures,
-        .refinements,
-        .bugFixes,
-    ]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let visibleCategories = Self.categoryOrder.filter { !digest.bullets(for: $0).isEmpty }
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(visibleCategories, id: \.self) { category in
-                let bullets = digest.bullets(for: category)
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(dotColor(for: category))
-                            .frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
-
-                        Text(titleKey(for: category))
-                            .font(SettingsType.releaseHeading)
-                            .foregroundStyle(Palette.settingsPrimaryText)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
-                            HStack(alignment: .top, spacing: 8) {
-                                Circle()
-                                    .fill(Palette.settingsTertiaryText)
-                                    .frame(width: 4, height: 4)
-                                    .padding(.top, 7)
-                                    .accessibilityHidden(true)
-
-                                inlineMarkdownText(bullet)
-                                    .font(SettingsType.releaseBody)
-                                    .foregroundStyle(Palette.settingsSecondaryText)
-                                    .lineSpacing(3.5)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                    .padding(.leading, 2)
+        let clamped = min(max(fraction, 0), 1)
+        let percentFormat = FloatingPointFormatStyle<Double>.Percent.percent.precision(.fractionLength(0))
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(Palette.barTrack)
+                if clamped > 0 {
+                    Capsule(style: .continuous)
+                        .fill(Palette.roleAccent)
+                        .frame(width: max(3, width * CGFloat(clamped)))
+                        .animation(reduceMotion ? nil : .linear(duration: 0.08), value: clamped)
                 }
             }
         }
-        .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Downloading update…"))
+        .accessibilityValue(Text(verbatim: clamped.formatted(percentFormat)))
+    }
+}
+
+private struct AboutActionCapsuleButton: View {
+    let title: LocalizedStringKey
+    let isProminent: Bool
+    var isDisabled = false
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var isHovering = false
+
+    init(
+        _ title: LocalizedStringKey,
+        isProminent: Bool,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.isProminent = isProminent
+        self.isDisabled = isDisabled
+        self.action = action
     }
 
-    private func dotColor(for category: ReleaseNoteCategory) -> Color {
-        switch category {
-        case .newFeatures:
-            Palette.roleAccent
-        case .refinements:
-            Palette.settingsSecondaryText
-        case .bugFixes:
-            Palette.healthOK
+    var body: some View {
+        let shape = Capsule(style: .continuous)
+        Button(action: action) {
+            let label = Text(title)
+                .font(ThemeFont.make(13, weight: .medium))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(
+                    isProminent
+                        ? Palette.onAccent
+                        : Palette.settingsPrimaryText.opacity(isHovering && !isDisabled ? 1 : 0.92)
+                )
+                .padding(.horizontal, isProminent ? 14 : 13)
+                .frame(height: 29)
+
+            if isProminent {
+                label
+                    .background {
+                        shape.fill(Palette.roleAccent.opacity(isHovering && !isDisabled ? 0.90 : 1))
+                    }
+                    .contentShape(shape)
+            } else {
+                label
+                    .modifier(SettingsCapsuleSurface(
+                        reduceTransparency: reduceTransparency,
+                        interactive: !isDisabled
+                    ))
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.45 : 1)
+        .onHover { hovering in
+            guard isHovering != hovering else { return }
+            isHovering = hovering
         }
     }
+}
 
-    private func titleKey(for category: ReleaseNoteCategory) -> LocalizedStringKey {
-        switch category {
-        case .newFeatures:
-            "New features"
-        case .refinements:
-            "Refinements"
-        case .bugFixes:
-            "Bug fixes"
+private struct AboutRecheckIconButton: View {
+    let isChecking: Bool
+    var isDisabled = false
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if isChecking {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.roleAccent)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(isHovering ? Palette.settingsPrimaryText : Palette.settingsSecondaryText)
+                }
+            }
+            .frame(width: 29, height: 29)
+            .modifier(SettingsCapsuleSurface(
+                reduceTransparency: reduceTransparency,
+                interactive: !isChecking && !isDisabled
+            ))
         }
+        .buttonStyle(.plain)
+        .disabled(isChecking || isDisabled)
+        .opacity(isChecking || isDisabled ? 0.45 : 1)
+        .onHover { hovering in
+            guard isHovering != hovering else { return }
+            isHovering = hovering
+        }
+        .help(Text(isChecking ? "Checking…" : "Check for updates"))
+        .accessibilityLabel(Text(isChecking ? "Checking…" : "Check for updates"))
+    }
+}
+
+private struct UpdateChannelSegmentControl: View {
+    @Binding var selection: UpdateChannel
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.isEnabled) private var isEnabled
+    @Namespace private var segmentNamespace
+
+    private var usesSolidPill: Bool {
+        ThemeKind.current == .field || reduceTransparency
     }
 
-    private func inlineMarkdownText(_ source: String) -> Text {
-        let attributed = (try? AttributedString(
-            markdown: source,
-            options: AttributedString.MarkdownParsingOptions(
-                interpretedSyntax: .inlineOnlyPreservingWhitespace
-            )
-        )) ?? AttributedString(source)
-        return Text(attributed)
+    private var activeFill: Color {
+        if usesSolidPill {
+            return Palette.cardSurface
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(UpdateChannel.allCases) { channel in
+                let isSelected = selection == channel
+                Button {
+                    guard selection != channel else { return }
+                    if reduceMotion {
+                        selection = channel
+                    } else {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            selection = channel
+                        }
+                    }
+                } label: {
+                    Text(channel.titleKey)
+                        .font(ThemeFont.make(13, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? Palette.settingsPrimaryText : Palette.settingsSecondaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background {
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(activeFill)
+                                    .shadow(
+                                        color: colorScheme == .dark || usesSolidPill ? .clear : Color.black.opacity(0.08),
+                                        radius: 2,
+                                        x: 0,
+                                        y: 1
+                                    )
+                                    .overlay {
+                                        if usesSolidPill {
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
+                                        }
+                                    }
+                                    .matchedGeometryEffect(id: "updateChannelActiveSegment", in: segmentNamespace)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2.5)
+        .background {
+            Capsule(style: .continuous)
+                .fill(Palette.barTrack)
+        }
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -4561,48 +4463,5 @@ private struct SettingsProminentButtonStyle: ButtonStyle {
                 shape.fill(Palette.roleAccent.opacity(configuration.isPressed ? 0.85 : 1))
             )
             .contentShape(shape)
-    }
-}
-
-private struct SettingsValueRow: View {
-    let label: LocalizedStringKey
-    let value: Text
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            Text(label)
-                .font(SettingsType.rowTitle)
-                .foregroundStyle(Palette.settingsPrimaryText)
-            Spacer(minLength: 12)
-            value
-                .font(SettingsType.rowValue)
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(.leading, SettingsMetrics.rowLeading)
-        .padding(.trailing, SettingsMetrics.rowTrailing)
-        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct SettingsDetailRow: View {
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(SettingsType.rowTitle)
-                .foregroundStyle(Palette.settingsPrimaryText)
-            Text(detail)
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, SettingsMetrics.rowLeading)
-        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }

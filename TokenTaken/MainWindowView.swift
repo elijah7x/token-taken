@@ -57,8 +57,12 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
     case general
     case sources
     case sync
-    case licenseAndPrivacy
     case about
+    case hushwood
+
+    static var menuSections: [SettingsSection] {
+        [.general, .sources, .sync, .about]
+    }
 
     var id: Self { self }
 
@@ -67,8 +71,8 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
         case .general: "General"
         case .sources: "Data Sources"
         case .sync: "Sync"
-        case .licenseAndPrivacy: "License & Privacy"
-        case .about: "Version"
+        case .about: "About"
+        case .hushwood: "hushwood"
         }
     }
 
@@ -77,8 +81,8 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
         case .general: "gearshape"
         case .sources: "tray"
         case .sync: "icloud"
-        case .licenseAndPrivacy: "hand.raised"
         case .about: "info.circle"
+        case .hushwood: "leaf"
         }
     }
 }
