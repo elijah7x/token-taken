@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Starting with `0.6.0`, each release provides concise, restrained, user-facing notes in both `### English` and `### 简体中文` using the fixed categories `New features` / `Refinements` / `Bug fixes` (`新功能` / `优化改进` / `问题修复`). Empty categories and internal implementation details are omitted.
 
+## [1.1.0] - 2026-12-19
+
+### English
+
+#### New features
+
+- Settings › General can now hide Token Taken from the menu bar; when hidden, the app stays in the Dock instead.
+
+#### Refinements
+
+- Grok Build desktop usage (formerly Cursor) is now counted automatically when you are signed in, and Settings shows a single Grok Build row instead of a separate account source.
+
+#### Bug fixes
+
+- Grok Build desktop usage no longer stays unavailable after Cursor began encrypting its sign-in; macOS asks once for Keychain access to read it.
+- Synced Macs refresh reliably even when a check arrives while local collection is still running.
+
+### 简体中文
+
+#### 新功能
+
+- 设置 › 通用现可隐藏菜单栏图标；隐藏后应用会改为保留在程序坞中。
+
+#### 优化改进
+
+- 登录后会自动统计 Grok Build 桌面端（原 Cursor）的用量，设置中合并为一行 Grok Build，不再单独列出账号来源。
+
+#### 问题修复
+
+- 修复 Cursor 开始加密登录凭据后，Grok Build 桌面端用量一直显示暂不可用的问题；macOS 会请求一次钥匙串访问授权。
+- 本地采集进行中时触发的同步检查不再被丢弃，其他 Mac 的数据会按时刷新。
+
 ## [1.0.1] - 2026-12-18
 
 ### English
