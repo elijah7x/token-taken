@@ -8,6 +8,7 @@ Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02,
 - Agent logs, databases, configuration, and credentials are read-only inputs. The app, engine adapter, and CLI MUST NOT modify, move, or delete them.
 - Collection MUST be limited to the locations and APIs required for enabled sources. Enabling sync does not enable additional source collection.
 - Supplemental Tivano one-shot usage ledgers (`~/Library/Application Support/{Tivano,Tivano Preview,Tivano Dev}/token-usage/one-shot-usage.jsonl`) are read strictly read-only (never created or modified) and carry aggregate-only usage records (event ID, timestamp, source, model, and token counts) with zero prompt, response, credential, or file path storage.
+- Tivano Code session logs (`~/Library/Application Support/{Tivano,Tivano Preview,Tivano Dev}/tivano-code/sessions/*.jsonl`) are read strictly read-only (never created or modified); prompts, responses, credentials, and file paths do not enter local storage, sync snapshots, or exports.
 
 ## Network boundaries
 

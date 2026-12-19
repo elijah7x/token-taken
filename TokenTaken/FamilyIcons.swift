@@ -23,6 +23,9 @@ struct SourceIcon: View {
         case "gemini", "gemini-cli": "provider-gemini"
         case "factory", "droid": "provider-factory"
         case "fx": "provider-fx"
+        case "commandcode": "provider-commandcode"
+        case "copilot": "provider-copilot"
+        case "tivano-code": "provider-tivanoCode"
         default: nil
         }
     }
@@ -38,6 +41,9 @@ struct SourceIcon: View {
             "provider-opencode",
             "provider-factory",
             "provider-fx",
+            "provider-commandcode",
+            "provider-copilot",
+            "provider-tivanoCode",
         ].contains(assetName)
     }
 

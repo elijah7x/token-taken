@@ -500,7 +500,46 @@ final class TokscaleCollectorTests: XCTestCase {
             XCTAssertEqual(matches.first?.eventCount, entry.events, "\(entry.day) \(entry.modelID)")
         }
 
-        XCTAssertEqual(TokscaleCollector.defaultSourceIDs.suffix(2), ["dsh", "fx"])
+        XCTAssertEqual(TokscaleCollector.defaultSourceIDs.suffix(4), ["dsh", "fx", "commandcode", "copilot"])
+    }
+
+    func testCommandCodeAndCopilotDefaultsAndRoots() {
+        XCTAssertTrue(TokscaleCollector.defaultClients.contains("commandcode"))
+        XCTAssertTrue(TokscaleCollector.defaultClients.contains("copilot"))
+        XCTAssertTrue(TokscaleCollector.defaultSourceIDs.contains("commandcode"))
+        XCTAssertTrue(TokscaleCollector.defaultSourceIDs.contains("copilot"))
+
+        let home = URL(fileURLWithPath: "/tmp/token-taken-test-home", isDirectory: true)
+        XCTAssertEqual(
+            TokscaleCollector.roots(client: "commandcode", home: home, environment: [:]).map(\.path),
+            [home.appendingPathComponent(".commandcode/projects").path]
+        )
+
+        let expectedCopilotSuffixes = ["otel", "session-state", "session-store.db", "data.db"]
+        let defaultCopilotBase = home.appendingPathComponent(".copilot")
+        XCTAssertEqual(
+            TokscaleCollector.roots(client: "copilot", home: home, environment: [:]).map(\.path),
+            expectedCopilotSuffixes.map { defaultCopilotBase.appendingPathComponent($0).path }
+        )
+
+        let customCopilotBase = URL(fileURLWithPath: "/tmp/custom-copilot-home", isDirectory: true)
+        XCTAssertEqual(
+            TokscaleCollector.roots(
+                client: "copilot",
+                home: home,
+                environment: ["COPILOT_HOME": customCopilotBase.path]
+            ).map(\.path),
+            expectedCopilotSuffixes.map { customCopilotBase.appendingPathComponent($0).path }
+        )
+
+        XCTAssertEqual(
+            TokscaleCollector.roots(
+                client: "copilot",
+                home: home,
+                environment: ["COPILOT_HOME": ""]
+            ).map(\.path),
+            expectedCopilotSuffixes.map { defaultCopilotBase.appendingPathComponent($0).path }
+        )
     }
 
     func testFingerprintCoversKimiCodeSessionsAndSQLiteSiblings() throws {
@@ -929,11 +968,11 @@ final class TokscaleCollectorTests: XCTestCase {
             device: Device(id: "device-a", name: "Test Mac"),
             collectors: [ThrowingCollector(
                 sourceIDs: ["claude"],
-                error: CollectorError.engineUnavailable("tokscale 4.99.0 does not match pinned 4.23.1")
+                error: CollectorError.engineUnavailable("tokscale 4.99.0 does not match pinned 4.26.1")
             )]
         ).runAll(now: now)
         XCTAssertEqual(results.first?.state, .failed)
-        XCTAssertEqual(results.first?.errorMessage, "tokscale 4.99.0 does not match pinned 4.23.1")
+        XCTAssertEqual(results.first?.errorMessage, "tokscale 4.99.0 does not match pinned 4.26.1")
     }
 
     func testZeroUsageClientWithCachedZeroCoverageIsNotMarkedFailed() async throws {

@@ -435,6 +435,9 @@ enum Palette {
             (["mcode", "minimax-code"], "#B86B94", "#D586B0"),
             (["deepseek-cli", "deepseek"], "#4B7CA3", "#6A9BC2"),
             (["cursor"], "#5E6B7B", "#8594A6"),
+            (["commandcode"], "#6E74B8", "#8B91D4"),
+            (["copilot"], "#5D91A8", "#7BAEBF"),
+            (["tivano-code"], "#B8844A", "#D4A066"),
         ]
         var out: [String: Color] = [:]
         for hue in hues {
@@ -531,8 +534,11 @@ struct SourceMonogramBadge: View {
         case "dsh": return "DS"
         case "fx": return "FX"
         case "mcode", "minimax-code": return "MC"
-        case "deepseek-cli", "deepseek": return "DC"
+        case "deepseek-cli", "deepseek": return "CW"
         case "cursor": return "CR"
+        case "commandcode": return "CC"
+        case "copilot": return "CP"
+        case "tivano-code": return "TC"
         default:
             let words = name
                 .split { !$0.isLetter && !$0.isNumber }

@@ -100,10 +100,14 @@ enum FieldCrop: Int, CaseIterable {
         "claude": .pumpkin, "codex": .flax, "zcode": .lavender, "omp": .buckwheat, "pi": .wheat,
         "kimi": .tea, "antigravity": .cabbage, "opencode": .rapeseed, "gemini": .orchard, "dsh": .corn,
         "grok": .orchard, "factory": .buckwheat, "devin": .rapeseed, "fx": .flax,
-        "mcode": .tea, "deepseek-cli": .wheat, "cursor": .corn
+        "mcode": .tea, "deepseek-cli": .wheat, "cursor": .corn,
+        "commandcode": .cabbage, "copilot": .lavender, "tivano-code": .pumpkin
     ]
 
-    private static let shared: Set<String> = ["grok", "factory", "devin", "fx", "mcode", "deepseek-cli", "cursor"]
+    private static let shared: Set<String> = [
+        "grok", "factory", "devin", "fx", "mcode", "deepseek-cli", "cursor",
+        "commandcode", "copilot", "tivano-code"
+    ]
     private static func sharesCrop(_ id: String) -> Bool { shared.contains(id) }
 
     private static func hashed(_ key: String) -> FieldCrop {

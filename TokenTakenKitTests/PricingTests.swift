@@ -9,7 +9,7 @@ final class PricingTests: XCTestCase {
     }
 
     func testVersionString() {
-        XCTAssertEqual(table.version, "tokscale-4.21.0-2026-11-10+alias-v4")
+        XCTAssertEqual(table.version, "tokscale-4.26.1-2026-12-19+alias-v4")
         XCTAssertEqual(PriceTable.aliasTableVersion, "v4")
     }
 
@@ -163,7 +163,8 @@ final class PricingTests: XCTestCase {
         let counts = TokenCounts(input: 1_000_000, output: 1_000_000)
         XCTAssertEqual(try cost("grok-4.7[effort=high]", counts), 8.0, accuracy: 1e-9)
         XCTAssertEqual(try cost("cursor-grok-4.7[effort=xhigh]", counts), 8.0, accuracy: 1e-9)
-        XCTAssertEqual(try cost("grok-composer-2.5[fast=true]", counts), 9.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5[fast=true]", counts), 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try cost("grok-composer-2.5-fast", counts), 9.0, accuracy: 1e-9)
         XCTAssertNil(table.cost(model: "grok-4.7[effort=high]:free", counts: counts))
     }
 
@@ -180,9 +181,9 @@ final class PricingTests: XCTestCase {
     }
 
     func testAliasCloudSuffix() {
-        // Resolves to the first-party deepseek/deepseek-v4.1-flash rate of 0.051 per 1M input tokens.
+        // Resolves to the first-party deepseek/deepseek-v4.1-flash rate of 0.05 per 1M input tokens.
         let estimate = table.estimate(model: "deepseek-v4.1-flash:cloud", counts: TokenCounts(input: 1_000_000))
-        XCTAssertEqual(estimate.usd, 0.051, accuracy: 1e-9)
+        XCTAssertEqual(estimate.usd, 0.05, accuracy: 1e-9)
         XCTAssertEqual(estimate.unpricedTokens, 0)
     }
 

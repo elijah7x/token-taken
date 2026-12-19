@@ -6882,6 +6882,22 @@
         }
       }
     },
+    "Startup & display" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startup & display"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动与显示"
+          }
+        }
+      }
+    },
     "Storage unavailable" : {
       "localizations" : {
         "zh-Hans" : {

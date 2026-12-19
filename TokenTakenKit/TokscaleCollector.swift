@@ -5,7 +5,7 @@ import os
 public struct TokscaleCollector: UsageCollector {
     public static let defaultClients = [
         "claude", "codex", "kimi", "opencode", "droid",
-        "dsh", "fx",
+        "dsh", "fx", "commandcode", "copilot",
     ]
 
     /// Engine client id to Token Taken source id. Clients sharing a source are always collected in one engine run:
@@ -19,6 +19,8 @@ public struct TokscaleCollector: UsageCollector {
         "droid": "factory",
         "dsh": "dsh",
         "fx": "fx",
+        "commandcode": "commandcode",
+        "copilot": "copilot",
     ]
 
     /// Source ids the default clients produce, in client order.
@@ -42,9 +44,9 @@ public struct TokscaleCollector: UsageCollector {
     private let fingerprint: @Sendable (String) -> ClientFingerprint
 
     /// Bump when the per-client fingerprint or output mapping changes.
-    static let stateFormatVersion = 5
+    static let stateFormatVersion = 6
     /// Must match engine/engine.lock.json; a new engine forces a full collection.
-    static let engineVersion = "4.23.1"
+    static let engineVersion = "4.26.1"
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "collection")
 
     struct ClientFingerprint: Codable, Hashable, Sendable {
@@ -438,7 +440,7 @@ public struct TokscaleCollector: UsageCollector {
         return result
     }
 
-    /// Secondary inputs tokscale 4.23.1 also reads (scanner.rs); they decide change detection, not availability.
+    /// Secondary inputs tokscale 4.26.1 also reads (scanner.rs); they decide change detection, not availability.
     static func extraFingerprintRoots(
         client: String,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -450,7 +452,7 @@ public struct TokscaleCollector: UsageCollector {
         }
         switch client {
         case "claude":
-            // tokscale 4.23.1 skips Claude Agent SDK transcripts claimed by OpenCode DBs (#1597) and also scans
+            // tokscale skips Claude Agent SDK transcripts claimed by OpenCode DBs (#1597) and also scans
             // ~/.claude/transcripts; availability via roots(client: "claude") stays [.claude/projects] only.
             let claudeBase = root("CLAUDE_CONFIG_DIR", ".claude")
             let xdgDataBase = root("XDG_DATA_HOME", ".local/share")
@@ -512,6 +514,15 @@ public struct TokscaleCollector: UsageCollector {
         case "antigravity-extension": return [home.appendingPathComponent(".gemini/antigravity/conversations")]
         case "dsh": return [root("DSH_HOME", ".dsh").appendingPathComponent("sessions")]
         case "fx": return [home.appendingPathComponent(".fx/sessions")]
+        case "commandcode": return [home.appendingPathComponent(".commandcode/projects")]
+        case "copilot":
+            let base = root("COPILOT_HOME", ".copilot")
+            return [
+                base.appendingPathComponent("otel"),
+                base.appendingPathComponent("session-state"),
+                base.appendingPathComponent("session-store.db"),
+                base.appendingPathComponent("data.db"),
+            ]
         default: return []
         }
     }
@@ -569,7 +580,7 @@ public struct TokscaleCollector: UsageCollector {
     ) -> [String: String] {
         var environment = ["TOKSCALE_CONFIG_DIR": configDirectory.path, "TZ": timeZone.identifier]
         for key in ["HOME", "PATH", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "GEMINI_CLI_HOME", "XDG_DATA_HOME",
-                    "KIMI_CODE_HOME", "DSH_HOME", "TOKSCALE_HEADLESS_DIR"] {
+                    "KIMI_CODE_HOME", "DSH_HOME", "COPILOT_HOME", "TOKSCALE_HEADLESS_DIR"] {
             if let value = processEnvironment[key] { environment[key] = value }
         }
         return environment

@@ -110,7 +110,7 @@ public struct PriceTable: Sendable {
         return aliases[alias] ?? alias
     }
 
-    /// Observed variants in engine/price-snapshot-2026-11-10.json and reviewed Cursor/Grok variants;
+    /// Observed variants in engine/price-snapshot-2026-12-19.json and reviewed Cursor/Grok variants;
     /// no suffix guessing. Internal so tests can check that every alias still resolves against the bundled table.
     static let aliases: [String: String] = [
         "claude-4-5-sonnet": "claude-sonnet-4-5",

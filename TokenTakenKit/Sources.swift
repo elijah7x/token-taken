@@ -30,8 +30,11 @@ public enum SourceCatalog {
         SourceInfo(id: "dsh", name: "DeepSeek Harness", colorHex: "#C9D27E"),
         SourceInfo(id: "fx", name: "fx", colorHex: "#EE9AA2"),
         SourceInfo(id: "mcode", name: "MiniMax Code", colorHex: "#E0A9C4"),
-        SourceInfo(id: "deepseek-cli", name: "DeepSeek CLI", colorHex: "#9DB6CE"),
+        SourceInfo(id: "deepseek-cli", name: "CodeWhale", colorHex: "#9DB6CE"),
         SourceInfo(id: "cursor", name: "Cursor", colorHex: "#C0CAD6"),
+        SourceInfo(id: "commandcode", name: "Command Code", colorHex: "#87C4B8"),
+        SourceInfo(id: "copilot", name: "Copilot", colorHex: "#85B8E6"),
+        SourceInfo(id: "tivano-code", name: "Tivano Code", colorHex: "#A4B8D8"),
     ]
 
     /// Sources whose usage belongs to an account rather than a Mac: every machine signed in to the same

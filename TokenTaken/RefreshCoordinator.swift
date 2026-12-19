@@ -1391,6 +1391,7 @@ final class RefreshCoordinator {
         collectors.append(DeepSeekCollector(deviceID: deviceID, stateDirectory: state))
         collectors.append(GrokCollector(deviceID: deviceID, stateDirectory: state))
         collectors.append(GeminiCollector(deviceID: deviceID, stateDirectory: state))
+        collectors.append(TivanoCodeCollector(deviceID: deviceID, stateDirectory: state))
         collectors.append(CursorCollector(deviceID: deviceID, stateDirectory: state))
         return collectors
     }

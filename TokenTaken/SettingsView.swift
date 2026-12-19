@@ -765,8 +765,6 @@ private struct SettingsSecondaryButton: View {
 private struct GeneralSettingsTab: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppModel.self) private var model
-    @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
-    @Environment(\.locale) private var locale
     @State private var cliStatus: CLIInstaller.Status = .notInstalled
     @State private var installationMessage: String?
     @State private var installationFailed = false
@@ -869,7 +867,7 @@ private struct GeneralSettingsTab: View {
             }
 
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Data collection")
+                SettingsGroupCaption(title: "Startup & display")
 
                 SettingsRowsGroup {
                     SettingsControlRow(title: "Launch at login") {
@@ -916,24 +914,6 @@ private struct GeneralSettingsTab: View {
                             .labelsHidden()
                             .toggleStyle(GlassToggleStyle())
                             .accessibilityLabel(Text("Show in menu bar"))
-                    }
-
-                    SettingsRowDivider()
-
-                    VisibleMinuteTimeline(paused: model.lastUpdated == nil || refreshCoordinator?.isRefreshing == true) { now in
-                        HStack(alignment: .center, spacing: 16) {
-                            Text("Last updated")
-                                .font(SettingsType.rowTitle)
-                                .foregroundStyle(Palette.settingsPrimaryText)
-                            Spacer(minLength: 12)
-                            lastUpdatedText(now: now)
-                                .font(SettingsType.rowValue)
-                                .foregroundStyle(Palette.settingsSecondaryText)
-                        }
-                        .padding(.leading, SettingsMetrics.rowLeading)
-                        .padding(.trailing, SettingsMetrics.rowTrailing)
-                        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-                        .accessibilityElement(children: .combine)
                     }
 
                     if let error = model.storageError {
@@ -996,24 +976,6 @@ private struct GeneralSettingsTab: View {
             cliStatusTask?.cancel()
             cliStatusTask = nil
         }
-    }
-
-    private func lastUpdatedText(now: Date) -> Text {
-        if refreshCoordinator?.isRefreshing == true {
-            return Text("Updating…")
-        }
-        if let lastScan = model.lastUpdated {
-            if now.timeIntervalSince(lastScan) < 60 {
-                return Text("Updated · just now")
-            }
-            let relative = SettingsFormatting.relativeString(
-                for: lastScan,
-                relativeTo: now,
-                locale: settings.language.locale ?? locale
-            )
-            return Text("Updated · \(relative)")
-        }
-        return Text("Not updated yet")
     }
 
     @ViewBuilder
@@ -1320,10 +1282,7 @@ private struct SourcesSettingsTab: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsNotInstalled = false
-    @State private var localMonthBySource: [String: Int64] = [:]
     @State private var detectedOnDiskSourceIDs: Set<String> = []
-    @State private var localMonthReloadTask: Task<Void, Never>?
-    @State private var localMonthReloadGeneration: UInt64 = 0
     @State private var detectedSourcesTask: Task<Set<String>, Never>?
     @State private var detectedSourcesGeneration: UInt64 = 0
 
@@ -1349,6 +1308,13 @@ private struct SourcesSettingsTab: View {
         "fx": [".fx"],
         "mcode": [".minimax/v2/sessions"],
         "deepseek-cli": [".deepseek/sessions"],
+        "commandcode": [".commandcode/projects"],
+        "copilot": [".copilot/otel", ".copilot/session-state", ".copilot/session-store.db", ".copilot/data.db"],
+        "tivano-code": [
+            "Library/Application Support/Tivano/tivano-code/sessions",
+            "Library/Application Support/Tivano Preview/tivano-code/sessions",
+            "Library/Application Support/Tivano Dev/tivano-code/sessions",
+        ],
     ]
 
     private var activeLocale: Locale {
@@ -1379,7 +1345,6 @@ private struct SourcesSettingsTab: View {
                                         InstalledHarnessTile(
                                             entry: entry,
                                             health: health,
-                                            monthTokens: localMonthBySource[entry.id] ?? 0,
                                             now: now,
                                             locale: activeLocale,
                                             errorMessage: visibleErrorMessage(for: health)
@@ -1433,16 +1398,14 @@ private struct SourcesSettingsTab: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showsNotInstalled)
-        .onAppear(perform: reloadSourcesState)
-        .onChange(of: model.lastUpdated) { _, _ in reloadSourcesState() }
+        .onAppear(perform: reloadDetectedSources)
+        .onChange(of: model.lastUpdated) { _, _ in reloadDetectedSources() }
         .onChange(of: refreshCoordinator?.isRefreshing) { _, refreshing in
             if refreshing == false {
-                reloadSourcesState()
+                reloadDetectedSources()
             }
         }
         .onDisappear {
-            localMonthReloadTask?.cancel()
-            localMonthReloadTask = nil
             detectedSourcesTask?.cancel()
             detectedSourcesTask = nil
         }
@@ -1526,11 +1489,6 @@ private struct SourcesSettingsTab: View {
         return parts.joined(separator: " · ")
     }
 
-    private func reloadSourcesState() {
-        reloadLocalMonthUsage()
-        reloadDetectedSources()
-    }
-
     private func reloadDetectedSources() {
         detectedSourcesGeneration &+= 1
         let generation = detectedSourcesGeneration
@@ -1562,47 +1520,15 @@ private struct SourcesSettingsTab: View {
         return detected
     }
 
-    private func reloadLocalMonthUsage() {
-        localMonthReloadGeneration &+= 1
-        let generation = localMonthReloadGeneration
-        localMonthReloadTask?.cancel()
-        localMonthReloadTask = nil
-
-        if let store = refreshCoordinator?.store {
-            localMonthReloadTask = Task { @MainActor in
-                let nextMap = await Task.detached(priority: .userInitiated) { () -> [String: Int64]? in
-                    guard let summary = try? UsageAggregator(store: store, sourceGrouping: .presentation).summary(for: .month) else {
-                        return nil
-                    }
-                    return Dictionary(
-                        summary.bySource.map { ($0.id, $0.counts.total) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                }.value
-                guard !Task.isCancelled, localMonthReloadGeneration == generation else { return }
-                localMonthBySource = nextMap ?? [:]
-            }
-            return
-        }
-        if refreshCoordinator == nil, model.storageError == nil, model.period == .month {
-            localMonthBySource = Dictionary(
-                model.summary.bySource.map { ($0.id, $0.counts.total) },
-                uniquingKeysWith: { first, _ in first }
-            )
-        } else {
-            localMonthBySource = [:]
-        }
-    }
-
     private func makeLedger() -> (installed: [SourceLedgerEntry], notInstalled: [SourceInfo]) {
         let healthByID = Dictionary(
             (refreshCoordinator?.health ?? []).map { ($0.sourceID, Self.normalizedPresentationHealth($0)) },
             uniquingKeysWith: { first, _ in first }
         )
-        var installed: [(order: Int, entry: SourceLedgerEntry)] = []
+        var installed: [SourceLedgerEntry] = []
         var notInstalled: [SourceInfo] = []
 
-        for (index, rawSource) in SourceCatalog.all.enumerated() {
+        for rawSource in SourceCatalog.all {
             if SourcePresentation.isAliased(rawSource.id) { continue }
             let presentationName = SourcePresentation.displayName(for: rawSource.id, fallback: rawSource.name)
             let source = presentationName == rawSource.name
@@ -1625,24 +1551,22 @@ private struct SourcesSettingsTab: View {
                 let infoNote: LocalizedStringKey? = memberIDs.count > 1
                     ? "Grok Build includes usage formerly shown as Cursor, read from this Mac's sign-in and deduplicated across your Macs."
                     : nil
-                installed.append((index, SourceLedgerEntry(
+                installed.append(SourceLedgerEntry(
                     source: source,
                     memberHealths: activeMemberHealths,
                     infoNote: infoNote
-                )))
+                ))
             }
         }
 
-        let sortedInstalled = installed.sorted { lhs, rhs in
-            let leftTokens = localMonthBySource[lhs.entry.id] ?? 0
-            let rightTokens = localMonthBySource[rhs.entry.id] ?? 0
-            if leftTokens != rightTokens {
-                return leftTokens > rightTokens
-            }
-            return lhs.order < rhs.order
-        }.map(\.entry)
+        let sortedInstalled = installed.sorted {
+            $0.source.name.localizedStandardCompare($1.source.name) == .orderedAscending
+        }
+        let sortedNotInstalled = notInstalled.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
 
-        return (sortedInstalled, notInstalled)
+        return (sortedInstalled, sortedNotInstalled)
     }
 
     private nonisolated static func normalizedPresentationHealth(_ health: SourceHealth) -> SourceHealth {
@@ -1737,23 +1661,14 @@ private struct SourcesSettingsTab: View {
 private struct InstalledHarnessTile: View {
     let entry: SourceLedgerEntry
     let health: SourceHealth
-    let monthTokens: Int64
     let now: Date
     let locale: Locale
     let errorMessage: String?
 
     @State private var isHovered = false
 
-    private var isUnhealthy: Bool {
-        health.state == .failed || health.state == .unavailable || health.state == .stale
-    }
-
     private var hasSkippedRecords: Bool {
         health.state == .ok && health.skippedRecords > 0
-    }
-
-    private var isDimmedIdle: Bool {
-        !isUnhealthy && !hasSkippedRecords && monthTokens == 0
     }
 
     var body: some View {
@@ -1764,7 +1679,7 @@ private struct InstalledHarnessTile: View {
 
                 Text(verbatim: entry.source.name)
                     .font(ThemeFont.make(13, weight: .regular))
-                    .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
+                    .foregroundStyle(Palette.settingsPrimaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -1772,7 +1687,6 @@ private struct InstalledHarnessTile: View {
 
                 trailingIndicator
             }
-            .opacity(isDimmedIdle ? 0.7 : 1.0)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
             .background {
@@ -1812,12 +1726,13 @@ private struct InstalledHarnessTile: View {
                 .font(.system(size: 12.5, weight: .regular))
                 .foregroundStyle(Palette.settingsTertiaryText)
                 .accessibilityHidden(true)
-        case .ok where monthTokens > 0:
-            Text(verbatim: TokenFormat.short(monthTokens))
-                .font(ThemeFont.make(12, weight: .regular, numeric: true))
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .lineLimit(1)
-        case .ok, .notInstalled:
+        case .ok:
+            Image(systemName: "checkmark.seal.fill")
+                .font(ThemeFont.make(14, weight: .medium))
+                .foregroundStyle(Palette.roleAccent)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+        case .notInstalled:
             EmptyView()
         }
     }
@@ -1833,18 +1748,6 @@ private struct InstalledHarnessTile: View {
                     .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.settingsSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Group {
-                if monthTokens > 0 {
-                    Text("\(monthTokens.formatted(.number.locale(locale))) tokens")
-                        .font(ThemeFont.make(12, weight: .regular, numeric: true))
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                } else {
-                    Text("No activity this month")
-                        .font(SettingsType.rowDetail)
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                }
             }
 
             HStack(spacing: 8) {
@@ -1887,13 +1790,7 @@ private struct InstalledHarnessTile: View {
     }
 
     private var accessibilityValueText: String {
-        let usagePart: String = if monthTokens > 0 {
-            String(localized: "\(TokenFormat.spoken(monthTokens)) tokens", locale: locale)
-        } else {
-            String(localized: "No activity this month", locale: locale)
-        }
-        let statusPart = health.state.localizedTitle(locale: locale)
-        return "\(usagePart), \(statusPart)"
+        health.state.localizedTitle(locale: locale)
     }
 }
 
