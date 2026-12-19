@@ -64,6 +64,12 @@ final class AppModel {
         return refreshCoordinator?.remoteSnapshots.map(\.status) ?? []
     }
 
+    /// Other Macs only. Account devices (Grok Build desktop account usage) are an internal dedup unit:
+    /// their usage counts in every total and harness row, but they are never listed as a device.
+    var remoteMacs: [RemoteDeviceStatus] {
+        remoteDevices.filter { deviceKind(for: $0.deviceID) == .mac }
+    }
+
     /// `account` devices stand for one account across every Mac that published it, not for a Mac.
     func deviceKind(for deviceID: String) -> DeviceKind {
         if let device = refreshCoordinator?.remoteSnapshots.first(where: { $0.device.id == deviceID })?.device {

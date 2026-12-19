@@ -2240,7 +2240,7 @@ private struct SyncSettingsTab: View {
                             .padding(.vertical, SettingsMetrics.rowVerticalPadding)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } else if model.remoteDevices.isEmpty {
+                } else if model.remoteMacs.isEmpty {
                     SettingsRowsGroup {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("No other Macs yet")
@@ -2265,7 +2265,7 @@ private struct SyncSettingsTab: View {
                 } else {
                     VisibleMinuteTimeline { now in
                         SettingsRowsGroup {
-                            ForEach(Array(model.remoteDevices.enumerated()), id: \.element.deviceID) { index, device in
+                            ForEach(Array(model.remoteMacs.enumerated()), id: \.element.deviceID) { index, device in
                                 if index > 0 {
                                     SettingsRowDivider()
                                 }
@@ -2275,7 +2275,7 @@ private struct SyncSettingsTab: View {
                     }
                 }
 
-                if settings.syncEnabled, !model.remoteDevices.isEmpty {
+                if settings.syncEnabled, !model.remoteMacs.isEmpty {
                     Group {
                         if settings.syncMode == .s3 {
                             Text("Missing a Mac? Check that it is connected to the same S3 bucket.")

@@ -17,6 +17,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 #### Refinements
 
 - Grok Build desktop usage (formerly Cursor) is now counted automatically when you are signed in, and Settings shows a single Grok Build row instead of a separate account source.
+- The Devices list on Mac and iPhone now shows only your Macs; Grok Build account usage stays in every total without appearing as an extra device.
 
 #### Bug fixes
 
@@ -32,6 +33,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 #### 优化改进
 
 - 登录后会自动统计 Grok Build 桌面端（原 Cursor）的用量，设置中合并为一行 Grok Build，不再单独列出账号来源。
+- Mac 与 iPhone 的设备列表现只显示你的 Mac；Grok Build 账号用量照常计入各项总计，不再作为额外设备出现。
 
 #### 问题修复
 

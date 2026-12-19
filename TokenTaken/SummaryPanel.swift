@@ -146,7 +146,7 @@ struct TrayDevices: View {
                 .accessibilityValue(Text("Summarising…"))
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(summary.byDevice) { device in
+                    ForEach(summary.byDevice.filter { deviceKind($0) != .account }) { device in
                         deviceBlock(device, now: now)
                     }
 
@@ -396,7 +396,7 @@ struct TrayDevices: View {
     }
 
     private func missingRemoteDevices(now: Date) -> [RemoteDeviceStatus] {
-        model.remoteDevices.filter { remote in
+        model.remoteMacs.filter { remote in
             remote.presentationState(now: now) != .ok && !summary.byDevice.contains { $0.id == remote.deviceID }
         }
     }

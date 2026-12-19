@@ -135,6 +135,14 @@ final class MobileReportBuilderTests: XCTestCase {
         XCTAssertEqual(built.kind, "token-taken.mobile-report")
     }
 
+    func testCoverageOmitsAccountPublications() {
+        let mac = RemoteDeviceStatus(deviceID: "device-b", displayName: "Alpha Mac", lastWrite: now, state: .ok)
+        let account = RemoteDeviceStatus(deviceID: "account-cursor-" + String(repeating: "a", count: 32),
+            displayName: "Cursor", lastWrite: now, state: .ok)
+        let built = report([record(day: "2026-11-12", input: 1)], remotes: [account, mac])
+        XCTAssertEqual(built.coverage.devices.map(\.displayName), ["Desk Mac", "Alpha Mac"])
+    }
+
     func testEncodeThenDecodeRoundTrips() throws {
         let built = report([
             record(day: "2026-11-12", model: "model-a", input: 128, output: 64, uncategorized: 8),

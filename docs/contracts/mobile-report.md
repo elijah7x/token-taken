@@ -53,7 +53,7 @@ The encoded object is a single JSON object. All token counts are non-negative in
 | `generator.displayName` | string | Writing Mac's user-visible device name. |
 | `generator.appVersion` | string | Marketing version and build of the writing app, for example `0.1.0 (12)`. |
 | `timeZoneID` | string | IANA zone of the generating Mac. Every `today`, `last30Days`, `thisMonth`, `day`, and `month` value in this report is local to it. |
-| `coverage.devices` | array | Every device the writer could read a sync identity for, including itself. The generating Mac is always first (`devices[0]`, with `lastWriteUTC` equal to `generatedAt`); remaining devices are sorted ascending by `displayName`, ties broken by `lastWriteUTC`. Devices without a readable identity are omitted. |
+| `coverage.devices` | array | Every Mac the writer could read a sync identity for, including itself; account publications (`account-*` device IDs) are omitted because their usage is already in every total. The generating Mac is always first (`devices[0]`, with `lastWriteUTC` equal to `generatedAt`); remaining devices are sorted ascending by `displayName`, ties broken by `lastWriteUTC`. Devices without a readable identity are omitted. |
 | `coverage.devices[].displayName` | string | Device name. |
 | `coverage.devices[].lastWriteUTC` | string | That device's sync `lastWriteUTC` (equal to `generatedAt` for `devices[0]`). Devices without a readable identity are omitted from `coverage.devices`. |
 | `coverage.devices[].status` | string | `ok`, `stale`, `partial`, or `unavailable`, with the meanings defined in [sync.md](sync.md). |

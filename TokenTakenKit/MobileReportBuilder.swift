@@ -120,6 +120,8 @@ public enum MobileReportBuilder {
             // v1 `lastWriteUTC` is a required date, so a device with no readable identity is left out
             // instead of publishing a fabricated timestamp.
             guard let lastWrite = remote.lastWrite else { return nil }
+            // Account publications are not Macs; their usage is already in every total.
+            guard AccountDeviceID.shortID(remote.deviceID) == nil else { return nil }
             return .init(
                 displayName: remote.displayName,
                 lastWriteUTC: wholeSecond(lastWrite),
