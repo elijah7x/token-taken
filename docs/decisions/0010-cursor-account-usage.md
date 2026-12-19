@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-12)
+Accepted (2026-11-12); amended 2026-12-19
 
 ## Context
 
@@ -13,8 +13,8 @@ Accepted (2026-11-12)
 
 ## Decision
 
-1. **Opt-in native collector.** `CursorCollector` is native Swift, off by default (`AppSettings.cursorAccountCollection`), and makes one network request per collection: `GET https://cursor.com/api/dashboard/export-usage-events-csv?strategy=tokens`, the account's whole history, 90-second timeout, one same-origin redirect, no date parameters and no pagination. The engine is still never asked for Cursor, so the same account cannot be collected twice.
-2. **Credentials stay on this Mac.** The collector reads Cursor's own sign-in from `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (`ItemTable`, key `cursorAuth/accessToken`) through a direct read-only connection (never `immutable=1`; a private backup copy is made only if the WAL `-shm` file cannot be opened), plus the account identifier from `~/.cursor/cli-config.json`; both are used in memory only. They never enter the store, sync output, health messages, or logs. A value marked `cursor-safe-storage:` is treated as no session: no Keychain decryption is attempted.
+1. **Native collector.** `CursorCollector` is native Swift and runs automatically whenever this Mac has a Cursor desktop sign-in (opt-in removed 2026-12-19, see [ADR-0031](0031-grok-build-presentation-grouping.md)); it makes one network request per collection: `GET https://cursor.com/api/dashboard/export-usage-events-csv?strategy=tokens`, the account's whole history, 90-second timeout, one same-origin redirect, no date parameters and no pagination. The engine is still never asked for Cursor, so the same account cannot be collected twice.
+2. **Credentials stay on this Mac.** The collector reads Cursor's own sign-in from `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (`ItemTable`, key `cursorAuth/accessToken`) through a direct read-only connection (never `immutable=1`; a private backup copy is made only if the WAL `-shm` file cannot be opened), plus the account identifier from `~/.cursor/cli-config.json`; both are used in memory only. Plaintext tokens work as before. Starting with Cursor 3.35+, Cursor encrypts `cursorAuth/accessToken` with Electron `safeStorage` (`cursor-safe-storage:v1:` prefix); when that prefix is present, Token Taken reads the `Cursor Safe Storage` Keychain generic password item and decrypts the token in memory only (PBKDF2-HMAC-SHA1 + AES-128-CBC). The user sees a one-time macOS Keychain prompt; if the user declines, Token Taken writes a timestamp marker in its state directory and backs off for 24 hours before prompting again (removing the marker on a later successful decrypt). Unknown `cursor-safe-storage:` versions are still treated as unavailable without touching the Keychain. Neither the Keychain password, derived key, nor session token ever enters the store, sync output, health messages, or logs.
 3. **Account devices.** A new device kind distinguishes `mac` from `account`. Cursor rows are written to a synthetic device whose id is a domain-separated hash of the local account identifier (`account-cursor-<hash32>`); the identifier itself, the email, the host name, and the token never appear in an id or in sync output. The device is labelled as an account, never as this Mac or another one, and its share of a Mac-versus-Mac breakdown is not computed.
 4. **Local-day labels.** Cursor rows keep the collecting Mac's local calendar day and record its IANA `timeZoneID`, like every other source. Only Macs that share a time zone produce identical labels; the deduplication below does not depend on labels matching.
 5. **One whole publication per account.** Each Mac still writes only its own `v1/devices/<macId>/` folder, and publishes the account's rows as an additional record kind inside it, so the single-writer rule holds. On read, the account's publications collapse to one whole snapshot: the one collected most recently wins, a tie keeps this Mac's own copy, and a remaining tie is broken by publisher id. Rows are never merged column by column, because a synthesized row would price tokens that no collection ever measured.
@@ -38,3 +38,7 @@ Accepted (2026-11-12)
 - **Keeping Cursor deferred.** Leaves a measured 2.4B tokens invisible indefinitely.
 - **Session-level last-writer-wins (the `trae-cn` approach).** Cursor exports carry no stable session id, so there is no session to compare.
 - **Requesting Cursor from the pinned engine.** The engine reads a cached account export and needs the same credentials, so it would collect the same account a second time.
+
+## Amendment (2026-12-19)
+
+Cursor 3.35+ encrypts `cursorAuth/accessToken` in `state.vscdb` using Electron's macOS `safeStorage` (`cursor-safe-storage:v1:` followed by base64-encoded `v10` + AES-128-CBC ciphertext). Treating encrypted tokens as unavailable left upgraded Cursor installations permanently unavailable. Decision point 2 is amended so `CursorCollector` reads the `Cursor Safe Storage` Keychain item only when a `cursor-safe-storage:v1:` token is present and decrypts it in memory only. Users see a one-time macOS Keychain access prompt; declining writes a `cursor-keychain-declined` timestamp marker to the collector state directory so Token Taken backs off for 24 hours rather than prompting on every refresh, and clears the marker once decryption succeeds. Unknown `cursor-safe-storage:` versions remain `.sourceUnavailable` without touching the Keychain.

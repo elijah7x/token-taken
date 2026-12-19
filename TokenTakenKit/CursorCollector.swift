@@ -13,36 +13,59 @@ public struct CursorCollector: UsageCollector {
     public let sourceIDs = ["cursor"]
 
     static let exportURL = URL(string: "https://cursor.com/api/dashboard/export-usage-events-csv?strategy=tokens")!
+    static let keychainDeclinedMarkerFilename = "cursor-keychain-declined"
+    static let keychainDeclineBackoff: TimeInterval = 24 * 60 * 60
+    static let keychainItemMissingMessage = "Cursor's Keychain key is missing; open Cursor and sign in again"
+    /// A manual refresh is an explicit retry: it clears the decline backoff so the Keychain prompt can appear again.
+    public static func clearKeychainDecline(in stateDirectory: URL) {
+        try? FileManager.default.removeItem(at: stateDirectory.appendingPathComponent(keychainDeclinedMarkerFilename))
+    }
+
+    static let keychainDeclinedMessage = "Keychain access to Cursor's sign-in was declined; it will be asked again later"
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "collection")
 
     private let home: URL
+    private let stateDirectory: URL?
     private let timeZone: TimeZone
     private let now: Date
     private let fetch: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    private let keychainPassword: CursorSafeStorage.PasswordProvider
 
-    /// `deviceID` and `stateDirectory` are accepted so the runner builds every native collector the same way.
-    /// Cursor rows belong to the account device and each refresh re-reads the whole export, so neither is used:
-    /// there is no incremental state whose absence would force a full scan.
+    /// `deviceID` is accepted so the runner builds every native collector the same way; Cursor rows belong to the
+    /// account device. `stateDirectory` stores the Keychain-decline backoff marker when Cursor's token is encrypted
+    /// with Electron `safeStorage`.
     public init(
         deviceID: String,
         stateDirectory: URL?,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse) = CursorCollector.liveFetch
+        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse) = CursorCollector.liveFetch,
+        keychainPassword: @escaping CursorSafeStorage.PasswordProvider = CursorSafeStorage.liveKeychainPassword
     ) {
-        self.init(home: home, timeZone: .current, now: .now, fetch: fetch)
+        self.init(
+            home: home,
+            stateDirectory: stateDirectory,
+            timeZone: .current,
+            now: .now,
+            fetch: fetch,
+            keychainPassword: keychainPassword
+        )
     }
 
-    /// Pins the local time zone and the hourly window; used by tests.
+    /// Pins the local time zone, clock, state directory, and Keychain provider; used by tests.
     init(
         home: URL,
+        stateDirectory: URL? = nil,
         timeZone: TimeZone,
         now: Date,
-        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
+        keychainPassword: @escaping CursorSafeStorage.PasswordProvider = CursorSafeStorage.liveKeychainPassword
     ) {
         self.home = home
+        self.stateDirectory = stateDirectory
         self.timeZone = timeZone
         self.now = now
         self.fetch = fetch
+        self.keychainPassword = keychainPassword
     }
 
     public func collect() async throws -> CollectionBatch {
@@ -96,17 +119,20 @@ public struct CursorCollector: UsageCollector {
 
     /// Reads Cursor's access token directly from its live VS Code state database via `SQLiteSnapshotReader`,
     /// falling back to a private copy only when direct read-only access or WAL sidecars cannot be opened.
+    /// Encrypted `cursor-safe-storage:v1:` tokens are decrypted in memory using the `Cursor Safe Storage`
+    /// Keychain item; plaintext tokens never touch the Keychain.
     private func sessionToken() throws -> String {
         let manager = FileManager.default
         let databaseURL = home.appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
         guard manager.fileExists(atPath: databaseURL.path) else { throw CollectorError.sourceUnavailable }
 
-        return try SQLiteSnapshotReader.withReadableDatabase(
+        let stored = try SQLiteSnapshotReader.withReadableDatabase(
             at: databaseURL,
             temporaryDirectory: manager.temporaryDirectory
         ) { db in
             try Self.readToken(from: db)
         }
+        return try resolveToken(stored)
     }
 
     private static func readToken(from db: OpaquePointer) throws -> String {
@@ -118,17 +144,93 @@ public struct CursorCollector: UsageCollector {
         switch sqlite3_step(statement) {
         case SQLITE_ROW:
             guard let value = sqlite3_column_text(statement, 0) else { throw CollectorError.sourceUnavailable }
-            let token = String(cString: value).trimmingCharacters(in: .whitespacesAndNewlines)
-            // `cursor-safe-storage:` means Cursor encrypted the value; its key lives in the keychain and is not read.
-            guard token.count >= 10, !token.hasPrefix("cursor-safe-storage:") else {
-                throw CollectorError.sourceUnavailable
-            }
-            return token
+            return String(cString: value).trimmingCharacters(in: .whitespacesAndNewlines)
         case SQLITE_DONE:
             throw CollectorError.sourceUnavailable
         default:
             throw SQLiteSnapshotReader.lastError(db)
         }
+    }
+
+    private func resolveToken(_ stored: String) throws -> String {
+        if stored.hasPrefix(CursorSafeStorage.prefix) {
+            if isKeychainDeclineActive() {
+                throw CollectorError.invalidOutput(Self.keychainDeclinedMessage)
+            }
+            let password: Data
+            do {
+                password = try keychainPassword()
+            } catch let error as CursorSafeStorage.Error {
+                switch error {
+                case .keychainDeclined:
+                    recordKeychainDecline()
+                    throw CollectorError.invalidOutput(Self.keychainDeclinedMessage)
+                case .keychainItemNotFound:
+                    // Signed in (an encrypted token exists) but the key is gone: actionable, never "not installed".
+                    throw CollectorError.invalidOutput(Self.keychainItemMissingMessage)
+                case .keychainFailure, .invalidFormat, .decryptionFailed:
+                    throw CollectorError.invalidOutput(
+                        error.errorDescription ?? "Could not read Cursor Safe Storage from Keychain"
+                    )
+                }
+            } catch {
+                throw CollectorError.invalidOutput("Could not read Cursor Safe Storage from Keychain")
+            }
+
+            let decrypted: String
+            do {
+                decrypted = try CursorSafeStorage.decrypt(stored, password: password)
+            } catch let error as CursorSafeStorage.Error {
+                throw CollectorError.invalidOutput(
+                    error.errorDescription ?? "Could not decrypt Cursor access token"
+                )
+            } catch {
+                throw CollectorError.invalidOutput("Could not decrypt Cursor access token")
+            }
+            clearKeychainDecline()
+            let token = decrypted.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard token.count >= 10 else {
+                throw CollectorError.sourceUnavailable
+            }
+            return token
+        }
+
+        // Unknown `cursor-safe-storage:` versions remain unavailable without touching the Keychain.
+        if stored.hasPrefix("cursor-safe-storage:") {
+            throw CollectorError.sourceUnavailable
+        }
+
+        guard stored.count >= 10 else {
+            throw CollectorError.sourceUnavailable
+        }
+        return stored
+    }
+
+    private var keychainDeclinedMarkerURL: URL? {
+        stateDirectory?.appendingPathComponent(Self.keychainDeclinedMarkerFilename)
+    }
+
+    private func isKeychainDeclineActive() -> Bool {
+        guard let url = keychainDeclinedMarkerURL,
+              let content = try? String(contentsOf: url, encoding: .utf8),
+              let timestamp = Double(content.trimmingCharacters(in: .whitespacesAndNewlines)),
+              timestamp.isFinite else {
+            return false
+        }
+        let declinedAt = Date(timeIntervalSince1970: timestamp)
+        let elapsed = now.timeIntervalSince(declinedAt)
+        return elapsed >= 0 && elapsed < Self.keychainDeclineBackoff
+    }
+
+    private func recordKeychainDecline() {
+        guard let directory = stateDirectory, let url = keychainDeclinedMarkerURL else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? Data(String(now.timeIntervalSince1970).utf8).write(to: url, options: .atomic)
+    }
+
+    private func clearKeychainDecline() {
+        guard let url = keychainDeclinedMarkerURL else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 
     private struct ResolvedIdentity {

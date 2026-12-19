@@ -917,6 +917,18 @@ private struct GeneralSettingsTab: View {
 
                     SettingsRowDivider()
 
+                    SettingsControlRow(
+                        title: "Show in menu bar",
+                        help: "When off, Token Taken stays in the Dock instead."
+                    ) {
+                        Toggle("Show in menu bar", isOn: $settings.showMenuBarItem)
+                            .labelsHidden()
+                            .toggleStyle(GlassToggleStyle())
+                            .accessibilityLabel(Text("Show in menu bar"))
+                    }
+
+                    SettingsRowDivider()
+
                     VisibleMinuteTimeline(paused: model.lastUpdated == nil || refreshCoordinator?.isRefreshing == true) { now in
                         HStack(alignment: .center, spacing: 16) {
                             Text("Last updated")
@@ -1223,9 +1235,51 @@ private struct InterfaceTransparencySlider: View {
 
 private struct SourceLedgerEntry: Identifiable {
     let source: SourceInfo
-    let health: SourceHealth
+    let memberHealths: [SourceHealth]
+    let infoNote: LocalizedStringKey?
 
     var id: String { source.id }
+
+    func resolvedHealth(now: Date) -> SourceHealth {
+        let resolved = memberHealths.map { $0.markingStale(now: now) }
+        if resolved.count == 1, resolved[0].sourceID == source.id {
+            return resolved[0]
+        }
+        guard !resolved.isEmpty else {
+            return SourceHealth(sourceID: source.id, state: .notInstalled)
+        }
+        let worstSeverity = resolved.map { Self.severity(of: $0.state) }.max() ?? 0
+        let worstMembers = resolved.filter { Self.severity(of: $0.state) == worstSeverity }
+        let worstState = worstMembers.first?.state ?? .ok
+        let errorMessage = worstMembers
+            .compactMap { member -> String? in
+                guard let trimmed = member.errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !trimmed.isEmpty else {
+                    return nil
+                }
+                return member.errorMessage
+            }
+            .first
+        return SourceHealth(
+            sourceID: source.id,
+            lastAttempt: resolved.compactMap(\.lastAttempt).max(),
+            lastSuccess: resolved.compactMap(\.lastSuccess).max(),
+            recordCount: resolved.reduce(0) { $0 + $1.recordCount },
+            errorMessage: errorMessage,
+            skippedRecords: resolved.reduce(0) { $0 + $1.skippedRecords },
+            state: worstState
+        )
+    }
+
+    private static func severity(of state: SourceHealth.State) -> Int {
+        switch state {
+        case .failed: 3
+        case .unavailable: 2
+        case .stale: 1
+        case .ok: 0
+        case .notInstalled: -1
+        }
+    }
 }
 
 private struct SourcesSettingsTab: View {
@@ -1242,7 +1296,7 @@ private struct SourcesSettingsTab: View {
     @State private var detectedSourcesTask: Task<Set<String>, Never>?
     @State private var detectedSourcesGeneration: UInt64 = 0
 
-    /// Account-scoped sources have no local log folder, so they never enter the installed/not-installed ledger.
+    /// Account-scoped sources have no local usage log directory; their state comes from collection health.
     private nonisolated static let accountSourceIDs = SourceCatalog.accountSourceIDs
 
     private static let harnessGridColumns = [GridItem(.adaptive(minimum: 176), spacing: 12)]
@@ -1264,7 +1318,6 @@ private struct SourcesSettingsTab: View {
         "fx": [".fx"],
         "mcode": [".minimax/v2/sessions"],
         "deepseek-cli": [".deepseek/sessions"],
-        "cursor": ["Library/Application Support/Cursor/User/globalStorage/state.vscdb"],
     ]
 
     private var activeLocale: Locale {
@@ -1272,7 +1325,6 @@ private struct SourcesSettingsTab: View {
     }
 
     var body: some View {
-        @Bindable var settings = settings
         let ledger = makeLedger()
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
@@ -1292,7 +1344,7 @@ private struct SourcesSettingsTab: View {
                                     spacing: 6
                                 ) {
                                     ForEach(ledger.installed) { entry in
-                                        let health = entry.health.markingStale(now: now)
+                                        let health = entry.resolvedHealth(now: now)
                                         InstalledHarnessTile(
                                             entry: entry,
                                             health: health,
@@ -1321,14 +1373,6 @@ private struct SourcesSettingsTab: View {
                     .foregroundStyle(Palette.settingsSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
-            }
-
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Account sources")
-
-                SettingsRowsGroup {
-                    cursorAccountRow(isOn: $settings.cursorAccountCollection)
-                }
             }
 
             if let override = settings.tokscalePathOverride, !override.isEmpty {
@@ -1426,7 +1470,7 @@ private struct SourcesSettingsTab: View {
         var unavailableCount = 0
         var staleCount = 0
         for entry in installed {
-            switch entry.health.markingStale(now: now).state {
+            switch entry.resolvedHealth(now: now).state {
             case .failed:
                 failedCount += 1
             case .unavailable:
@@ -1496,7 +1540,7 @@ private struct SourcesSettingsTab: View {
         if let store = refreshCoordinator?.store {
             localMonthReloadTask = Task { @MainActor in
                 let nextMap = await Task.detached(priority: .userInitiated) { () -> [String: Int64]? in
-                    guard let summary = try? UsageAggregator(store: store).summary(for: .month) else {
+                    guard let summary = try? UsageAggregator(store: store, sourceGrouping: .presentation).summary(for: .month) else {
                         return nil
                     }
                     return Dictionary(
@@ -1521,27 +1565,40 @@ private struct SourcesSettingsTab: View {
 
     private func makeLedger() -> (installed: [SourceLedgerEntry], notInstalled: [SourceInfo]) {
         let healthByID = Dictionary(
-            (refreshCoordinator?.health ?? []).map { ($0.sourceID, $0) },
+            (refreshCoordinator?.health ?? []).map { ($0.sourceID, Self.normalizedPresentationHealth($0)) },
             uniquingKeysWith: { first, _ in first }
         )
         var installed: [(order: Int, entry: SourceLedgerEntry)] = []
         var notInstalled: [SourceInfo] = []
 
-        for (index, source) in SourceCatalog.all.enumerated() {
-            if Self.accountSourceIDs.contains(source.id) { continue }
-            if let health = healthByID[source.id] {
-                if health.state == .notInstalled {
-                    notInstalled.append(source)
-                } else {
-                    installed.append((index, SourceLedgerEntry(source: source, health: health)))
+        for (index, rawSource) in SourceCatalog.all.enumerated() {
+            if SourcePresentation.isAliased(rawSource.id) { continue }
+            let presentationName = SourcePresentation.displayName(for: rawSource.id, fallback: rawSource.name)
+            let source = presentationName == rawSource.name
+                ? rawSource
+                : SourceInfo(id: rawSource.id, name: presentationName, colorHex: rawSource.colorHex)
+            let memberIDs = SourcePresentation.orderedMemberIDs(for: source.id)
+            var activeMemberHealths: [SourceHealth] = []
+            for memberID in memberIDs {
+                if let health = healthByID[memberID] {
+                    if health.state != .notInstalled {
+                        activeMemberHealths.append(health)
+                    }
+                } else if detectedOnDiskSourceIDs.contains(memberID) {
+                    activeMemberHealths.append(SourceHealth(sourceID: memberID, state: .stale))
                 }
-            } else if detectedOnDiskSourceIDs.contains(source.id) {
+            }
+            if activeMemberHealths.isEmpty {
+                notInstalled.append(source)
+            } else {
+                let infoNote: LocalizedStringKey? = memberIDs.count > 1
+                    ? "Grok Build includes usage formerly shown as Cursor, read from this Mac's sign-in and deduplicated across your Macs."
+                    : nil
                 installed.append((index, SourceLedgerEntry(
                     source: source,
-                    health: SourceHealth(sourceID: source.id, state: .stale)
+                    memberHealths: activeMemberHealths,
+                    infoNote: infoNote
                 )))
-            } else {
-                notInstalled.append(source)
             }
         }
 
@@ -1557,6 +1614,19 @@ private struct SourcesSettingsTab: View {
         return (sortedInstalled, notInstalled)
     }
 
+    private nonisolated static func normalizedPresentationHealth(_ health: SourceHealth) -> SourceHealth {
+        if accountSourceIDs.contains(health.sourceID),
+           health.state == .unavailable,
+           health.recordCount == 0,
+           health.lastSuccess == nil {
+            var copy = health
+            copy.state = .notInstalled
+            copy.errorMessage = nil
+            return copy
+        }
+        return health
+    }
+
     private func visibleErrorMessage(for health: SourceHealth) -> String? {
         guard health.state == .failed || health.state == .unavailable,
               let raw = health.errorMessage else {
@@ -1565,96 +1635,6 @@ private struct SourcesSettingsTab: View {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         return CollectionRunner.sanitizeErrorMessage(trimmed)
-    }
-
-    /// Cursor has no local log folder to detect: it reads Cursor's own sign-in and the account's export.
-    private func cursorAccountRow(isOn: Binding<Bool>) -> some View {
-        let source = SourceCatalog.info(for: "cursor")
-        let rawHealth = refreshCoordinator?.health.first(where: { $0.sourceID == source.id })
-        let errorMessage = rawHealth.flatMap { visibleErrorMessage(for: $0) }
-        let explanationKey: LocalizedStringKey = "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage."
-
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(spacing: 8) {
-                    SourceIcon(sourceID: source.id, name: source.name, size: 20)
-                    Text(verbatim: "Grok Build (Cursor)")
-                        .font(SettingsType.rowTitle)
-                        .foregroundStyle(Palette.settingsPrimaryText)
-                        .lineLimit(1)
-
-                    if isOn.wrappedValue {
-                        DataHoverPopover(width: 280) {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(Palette.settingsTertiaryText)
-                                .frame(width: 20, height: 20)
-                                .contentShape(Rectangle())
-                        } content: {
-                            Text(explanationKey)
-                                .font(SettingsType.rowDetail)
-                                .foregroundStyle(Palette.settingsSecondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityLabel(Text("Account source info"))
-                    }
-                }
-
-                Spacer(minLength: 12)
-
-                HStack(spacing: 8) {
-                    Group {
-                        if isOn.wrappedValue {
-                            if let rawHealth {
-                                VisibleMinuteTimeline { now in
-                                    let health = rawHealth.markingStale(now: now)
-                                    HStack(spacing: 8) {
-                                        SourceHealthLabel(state: health.state)
-                                        Text(verbatim: health.lastSuccess.map { formattedDate($0, now: now) } ?? "—")
-                                            .font(ThemeFont.make(12, numeric: true))
-                                            .foregroundStyle(Palette.settingsTertiaryText)
-                                    }
-                                }
-                            } else {
-                                Text("Not collected yet")
-                                    .font(SettingsType.caption)
-                                    .foregroundStyle(Palette.settingsTertiaryText)
-                            }
-                        } else {
-                            Text("Off")
-                                .font(SettingsType.caption)
-                                .foregroundStyle(Palette.settingsTertiaryText)
-                        }
-                    }
-                    .lineLimit(1)
-
-                    Toggle("Grok Build (Cursor) account usage", isOn: isOn)
-                        .labelsHidden()
-                        .toggleStyle(GlassToggleStyle())
-                        .accessibilityLabel(Text("Grok Build (Cursor) account usage"))
-                }
-            }
-
-            if !isOn.wrappedValue {
-                Text(explanationKey)
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(Palette.settingsSecondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if isOn.wrappedValue, let errorMessage {
-                Text(verbatim: errorMessage)
-                    .font(SettingsType.rowDetail)
-                    .foregroundStyle(rawHealth?.state == .failed ? Palette.healthFailed : Palette.healthWarn)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.leading, SettingsMetrics.rowLeading)
-        .padding(.trailing, SettingsMetrics.rowTrailing)
-        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-        .help(errorMessage ?? "")
     }
 
     private func notInstalledRow(_ sources: [SourceInfo]) -> some View {
@@ -1721,27 +1701,6 @@ private struct SourcesSettingsTab: View {
             }
         }
     }
-
-    private func formattedDate(_ date: Date, now: Date) -> String {
-        if Calendar.current.isDate(date, inSameDayAs: now) {
-            return Self.timeFormatter.string(from: date)
-        }
-        return Self.dateFormatter.string(from: date)
-    }
-
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .none
-        return formatter
-    }()
 }
 
 private struct InstalledHarnessTile: View {
@@ -1768,21 +1727,57 @@ private struct InstalledHarnessTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        DataHoverPopover(width: 280) {
-            HStack(spacing: 8) {
-                SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
+        if let infoNote = entry.infoNote {
+            HStack(spacing: 2) {
+                DataHoverPopover(width: 280) {
+                    HStack(spacing: 8) {
+                        SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
 
-                Text(verbatim: entry.source.name)
-                    .font(ThemeFont.make(13, weight: .regular))
-                    .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                        Text(verbatim: entry.source.name)
+                            .font(ThemeFont.make(13, weight: .regular))
+                            .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .opacity(isDimmedIdle ? 0.7 : 1.0)
+                    .frame(height: 40)
+                    .contentShape(Rectangle())
+                } content: {
+                    popoverContent
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: entry.source.name))
+                .accessibilityValue(Text(verbatim: accessibilityValueText))
+                .accessibilityHint(Text("Press to show harness details"))
 
-                Spacer(minLength: 6)
+                DataHoverPopover(width: 280) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Palette.settingsTertiaryText)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                } content: {
+                    Text(infoNote)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .opacity(isDimmedIdle ? 0.7 : 1.0)
+                .accessibilityLabel(Text(infoNote))
 
-                trailingIndicator
+                DataHoverPopover(width: 280) {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 4)
+                        trailingIndicator
+                    }
+                    .opacity(isDimmedIdle ? 0.7 : 1.0)
+                    .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .trailing)
+                    .contentShape(Rectangle())
+                } content: {
+                    popoverContent
+                }
+                .accessibilityHidden(true)
             }
-            .opacity(isDimmedIdle ? 0.7 : 1.0)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
             .background {
@@ -1790,13 +1785,37 @@ private struct InstalledHarnessTile: View {
             }
             .contentShape(shape)
             .onHover { isHovered = $0 }
-        } content: {
-            popoverContent
+        } else {
+            DataHoverPopover(width: 280) {
+                HStack(spacing: 8) {
+                    SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
+
+                    Text(verbatim: entry.source.name)
+                        .font(ThemeFont.make(13, weight: .regular))
+                        .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    Spacer(minLength: 6)
+
+                    trailingIndicator
+                }
+                .opacity(isDimmedIdle ? 0.7 : 1.0)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
+                .background {
+                    shape.fill(isHovered ? Palette.settingsOverlay(0.06) : .clear)
+                }
+                .contentShape(shape)
+                .onHover { isHovered = $0 }
+            } content: {
+                popoverContent
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: entry.source.name))
+            .accessibilityValue(Text(verbatim: accessibilityValueText))
+            .accessibilityHint(Text("Press to show harness details"))
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: entry.source.name))
-        .accessibilityValue(Text(verbatim: accessibilityValueText))
-        .accessibilityHint(Text("Press to show harness details"))
     }
 
     @ViewBuilder

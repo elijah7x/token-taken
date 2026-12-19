@@ -13,7 +13,7 @@ Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02,
 
 - The price table is bundled with the app. v1 makes no network request to fetch or refresh prices; a new table ships with a new release ([statistics.md](statistics.md)).
 - v1 network access is allowed only for:
-  - account-scoped source APIs after explicit opt-in for that source;
+  - account-scoped source APIs using the user's existing local sign-in for that source (Cursor / Grok Build desktop);
   - iCloud Drive and the iCloud Documents mobile-report container through system services after explicit iCloud sync opt-in;
   - optional user-configured S3-compatible object storage (AWS SigV4) over HTTPS for all public endpoints—with plain HTTP permitted only when the user explicitly configures a loopback, private LAN (RFC 1918 / IPv6 ULA / link-local), Tailscale/CGNAT (`100.64.0.0/10`), or `.local`/`.lan`/`.internal` endpoint—after explicit S3 sync opt-in (on macOS) or QR / `ttsync1:` Sync Key pairing (on iOS), sending and reading only the existing aggregate usage snapshots ([sync.md](sync.md)) and mobile report ([mobile-report.md](mobile-report.md)) to and from the user's own bucket; and
   - update checks and verified DMG downloads as bounded below.
@@ -40,7 +40,7 @@ Status: Implemented v1 (2026-11-14); S3 sync network boundary added (2026-12-02,
   - On macOS, S3 credentials live in `~/Library/Application Support/Token Taken/s3-sync.json` (respecting `TOKEN_TAKEN_SUPPORT_DIR`) with `0600` owner-only permissions and are never synced.
   - On iOS (`TokenTakenMobile`), paired S3 credentials live in the iOS Keychain.
   - Credentials leave a device only through explicit, user-initiated pairing via copying a `ttsync1:` Sync Key to the clipboard or displaying/scanning its QR code ([sync.md](sync.md), [ADR-0022](../decisions/0022-s3-sync-and-mobile-pairing.md)).
-- Where an opt-in account source reads a supported client's existing session (such as Cursor), Token Taken reads it read-only in memory only and MUST NOT store, sync, or log it (see [ADR-0010](../decisions/0010-cursor-account-usage.md)).
+- Where an account source reads a supported client's existing session (such as Cursor), Token Taken reads it read-only in memory only and MUST NOT store, sync, or log it (see [ADR-0010](../decisions/0010-cursor-account-usage.md)).
 - App logs, CLI output, and exports MUST NOT contain prompts, responses, or file paths.
 - Errors shown to users should identify the affected source and operation without echoing sensitive record contents.
 - Source-reported cost may be stored locally where supported, but MUST NOT be synced; sync restrictions are defined in [sync.md](sync.md).

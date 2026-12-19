@@ -86,6 +86,8 @@ final class RefreshCoordinator {
     @ObservationIgnored private var lastRemoteReadAttemptAt: Date?
     @ObservationIgnored private var wakeRemoteRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var trailingRemoteRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var deferredRemoteRetryAfterRefresh = false
+    @ObservationIgnored private var pendingForegroundRemoteRefresh = false
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryTask: Task<Void, Never>?
     @ObservationIgnored private var remoteRetryAttempt = 0
@@ -157,12 +159,6 @@ final class RefreshCoordinator {
         }
         settings.onSyncConfigChange = { [weak self] in
             self?.handleSyncConfigurationChange()
-        }
-        // Enabling account-wide collection is a user action worth a fresh read; disabling keeps the
-        // account device's cached rows, which stay visible and stop being replaced.
-        settings.onCursorAccountCollectionChange = { [weak self] in
-            guard let self, self.settings.cursorAccountCollection else { return }
-            Task { [weak self] in await self?.refresh(userInitiated: true) }
         }
     }
 
@@ -293,9 +289,22 @@ final class RefreshCoordinator {
         defer {
             setRefreshing(false)
             resumePendingRemoteRetryIfNeeded()
+            if deferredRemoteRetryAfterRefresh {
+                let readFailed = syncReadFailed || lastRemoteReadFailed
+                deferredRemoteRetryAfterRefresh = false
+                if !isSystemSleeping, settings.syncEnabled, remoteRetryTask == nil {
+                    updateRemoteRetry(isRetry: false, readFailed: readFailed)
+                }
+            }
+            if pendingForegroundRemoteRefresh {
+                pendingForegroundRemoteRefresh = false
+                refreshRemotesIfNeeded()
+            }
             notifyIfChanged()
         }
         cancelRemoteRetry()
+        deferredRemoteRetryAfterRefresh = false
+        pendingForegroundRemoteRefresh = false
         wakeRemoteRefreshTask?.cancel()
         wakeRemoteRefreshTask = nil
         trailingRemoteRefreshTask?.cancel()
@@ -326,6 +335,9 @@ final class RefreshCoordinator {
             remotesGeneration = nil
         }
 
+        if userInitiated {
+            CursorCollector.clearKeychainDecline(in: CollectorStateFile<CollectionStamp>.defaultDirectory)
+        }
         let collectors = makeCollectors()
         let store = store
         let device = LocalDevice.device(withID: deviceID)
@@ -461,6 +473,8 @@ final class RefreshCoordinator {
         syncTask?.cancel()
         syncTask = nil
         cancelRemoteRetry()
+        deferredRemoteRetryAfterRefresh = false
+        pendingForegroundRemoteRefresh = false
         lastRemoteReadSuccessAt = nil
         lastRemoteReadAttemptAt = nil
         if settings.syncMode != .s3 {
@@ -546,10 +560,14 @@ final class RefreshCoordinator {
     }
 
     func refreshRemotesIfNeeded(now: Date = .now) {
-        guard canAttemptRemoteRead,
-              !isSystemSleeping,
-              !isRefreshing,
-              activeRemoteReadCount == 0,
+        guard canAttemptRemoteRead, !isSystemSleeping else {
+            return
+        }
+        if isRefreshing {
+            pendingForegroundRemoteRefresh = true
+            return
+        }
+        guard activeRemoteReadCount == 0,
               readRemotesTask == nil
         else {
             return
@@ -620,6 +638,7 @@ final class RefreshCoordinator {
     private func readRemotes(isRetry: Bool = false) async {
         guard !Task.isCancelled else { return }
         guard settings.syncMode != .off else { return }
+        deferredRemoteRetryAfterRefresh = false
         remoteReadSequence &+= 1
         let readSequence = remoteReadSequence
         activeRemoteReadCount += 1
@@ -745,7 +764,11 @@ final class RefreshCoordinator {
             }
             guard let self, !Task.isCancelled, self.settings.syncEnabled else { return }
             self.remoteRetryTask = nil
-            guard !self.isRefreshing, self.activeRemoteReadCount == 0 else { return }
+            if self.isRefreshing {
+                self.deferredRemoteRetryAfterRefresh = true
+                return
+            }
+            guard self.activeRemoteReadCount == 0 else { return }
             await self.readRemotes(isRetry: true)
         }
     }
@@ -754,6 +777,7 @@ final class RefreshCoordinator {
         remoteRetryTask?.cancel()
         remoteRetryTask = nil
         remoteRetryAttempt = 0
+        deferredRemoteRetryAfterRefresh = false
         if clearSleepResume {
             hadPendingRemoteRetryBeforeSleep = false
             pendingRemoteReadFailureBeforeSleep = false
@@ -1358,9 +1382,7 @@ final class RefreshCoordinator {
         collectors.append(DeepSeekCollector(deviceID: deviceID, stateDirectory: state))
         collectors.append(GrokCollector(deviceID: deviceID, stateDirectory: state))
         collectors.append(GeminiCollector(deviceID: deviceID, stateDirectory: state))
-        if settings.cursorAccountCollection {
-            collectors.append(CursorCollector(deviceID: deviceID, stateDirectory: state))
-        }
+        collectors.append(CursorCollector(deviceID: deviceID, stateDirectory: state))
         return collectors
     }
 
@@ -1476,6 +1498,8 @@ final class RefreshCoordinator {
         wakeRemoteRefreshTask = nil
         trailingRemoteRefreshTask?.cancel()
         trailingRemoteRefreshTask = nil
+        deferredRemoteRetryAfterRefresh = false
+        pendingForegroundRemoteRefresh = false
         cancelRemoteRetry(clearSleepResume: false)
         cancelPersistedMobileRemovalRetry()
     }

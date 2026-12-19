@@ -11,6 +11,16 @@ public enum SourcePresentation {
         groupAliases[rawSourceID] ?? rawSourceID
     }
 
+    public static func isAliased(_ rawSourceID: String) -> Bool {
+        groupAliases[rawSourceID] != nil
+    }
+
+    public static func orderedMemberIDs(for presentationID: String) -> [String] {
+        let canonical = canonicalID(for: presentationID)
+        let aliases = groupAliases.compactMap { $0.value == canonical ? $0.key : nil }.sorted()
+        return [canonical] + aliases
+    }
+
     public static func memberIDs(for presentationID: String) -> Set<String> {
         let canonical = canonicalID(for: presentationID)
         var members: Set<String> = [canonical]

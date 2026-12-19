@@ -239,15 +239,6 @@ final class AppSettings {
         onSyncConfigChange?()
     }
 
-    /// Opt-in: Cursor usage only exists behind the account's own sign-in on cursor.com.
-    var cursorAccountCollection: Bool {
-        didSet {
-            guard cursorAccountCollection != oldValue else { return }
-            defaults.set(cursorAccountCollection, forKey: Keys.cursorAccountCollection)
-            onCursorAccountCollectionChange?()
-        }
-    }
-
     /// Publication of this Mac's usage report for the iPhone app follows active Sync (ADR-0011).
     var mobileReportEnabled: Bool { syncMode != .off }
 
@@ -266,6 +257,15 @@ final class AppSettings {
             guard autoUpdateEnabled != oldValue else { return }
             defaults.set(autoUpdateEnabled, forKey: Keys.autoUpdateEnabled)
             onAutoUpdateEnabledChange?(autoUpdateEnabled)
+        }
+    }
+
+    /// Whether the status item is shown in the macOS menu bar.
+    var showMenuBarItem: Bool {
+        didSet {
+            guard showMenuBarItem != oldValue else { return }
+            defaults.set(showMenuBarItem, forKey: Keys.showMenuBarItem)
+            onShowMenuBarItemChange?(showMenuBarItem)
         }
     }
 
@@ -320,14 +320,15 @@ final class AppSettings {
     @ObservationIgnored private var isUpdatingS3Config = false
     @ObservationIgnored var onSyncEnabledChange: (() -> Void)?
     @ObservationIgnored var onSyncConfigChange: (() -> Void)?
-    @ObservationIgnored var onCursorAccountCollectionChange: (() -> Void)?
     @ObservationIgnored var onAutoUpdateEnabledChange: ((Bool) -> Void)?
+    @ObservationIgnored var onShowMenuBarItemChange: ((Bool) -> Void)?
     @ObservationIgnored var onUpdateChannelChange: ((UpdateChannel) -> Void)?
     @ObservationIgnored var onLanguageChange: (() -> Void)?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.removeObject(forKey: Keys.refreshIntervalMinutes)
+        defaults.removeObject(forKey: "cursorAccountCollection")
         defaults.register(defaults: [
             Keys.theme: AppTheme.liquidGlass.rawValue,
             Keys.appIconChoice: AppIconChoice.liquidGlass.rawValue,
@@ -337,8 +338,8 @@ final class AppSettings {
             Keys.language: AppLanguage.system.rawValue,
             Keys.numberUnits: NumberUnits.automatic.rawValue,
             Keys.syncEnabled: false,
-            Keys.cursorAccountCollection: false,
             Keys.autoUpdateEnabled: true,
+            Keys.showMenuBarItem: true,
         ])
 
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
@@ -384,7 +385,6 @@ final class AppSettings {
         let isSyntheticLaunch = false
         #endif
         s3Config = isSyntheticLaunch ? nil : S3CredentialStore.load()
-        cursorAccountCollection = defaults.bool(forKey: Keys.cursorAccountCollection)
         let hadLegacyMobileReport = defaults.bool(forKey: Keys.mobileReportEnabled)
         if initialSyncMode == .off && hadLegacyMobileReport {
             needsLegacyICloudMobileReportCleanup = true
@@ -395,6 +395,7 @@ final class AppSettings {
             }
         }
         autoUpdateEnabled = defaults.bool(forKey: Keys.autoUpdateEnabled)
+        showMenuBarItem = defaults.object(forKey: Keys.showMenuBarItem) as? Bool ?? true
         let defaultUpdateChannel = UpdateChecker.bundleAppVersion(
             .main,
             releaseVersionInfoKey: TokenTakenUpdates.releaseVersionInfoKey
@@ -446,9 +447,9 @@ final class AppSettings {
         static let tokscalePathOverride = "tokscalePathOverride"
         static let syncMode = "syncMode"
         static let syncEnabled = "syncEnabled"
-        static let cursorAccountCollection = "cursorAccountCollection"
         static let mobileReportEnabled = "mobileReportEnabled"
         static let autoUpdateEnabled = "autoUpdateEnabled"
+        static let showMenuBarItem = "showMenuBarItem"
         static let updateChannel = TokenTakenUpdates.defaultsKeys.channel
     }
 }

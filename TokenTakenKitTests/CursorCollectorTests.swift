@@ -90,10 +90,39 @@ final class CursorCollectorTests: XCTestCase {
         }
     }
 
+    private final class CallCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored = 0
+
+        var count: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return stored
+        }
+
+        func increment() {
+            lock.lock()
+            stored += 1
+            lock.unlock()
+        }
+    }
+
     private func collector(
-        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+        stateDirectory: URL? = nil,
+        now: Date? = nil,
+        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
+        keychainPassword: @escaping CursorSafeStorage.PasswordProvider = {
+            throw CursorSafeStorage.Error.keychainItemNotFound
+        }
     ) -> CursorCollector {
-        CursorCollector(home: directory, timeZone: utc, now: now, fetch: fetch)
+        CursorCollector(
+            home: directory,
+            stateDirectory: stateDirectory,
+            timeZone: utc,
+            now: now ?? self.now,
+            fetch: fetch,
+            keychainPassword: keychainPassword
+        )
     }
 
     /// Reordered columns, a quoted model name, a cache-write row, a degenerate zero row and an older historical
@@ -557,5 +586,258 @@ final class CursorCollectorTests: XCTestCase {
         XCTAssertEqual(bracketOnly.rawModelID, "[effort=high]")
         XCTAssertEqual(bracketOnly.counts, TokenCounts(input: 10, cacheRead: 0, cacheWrite: 0, output: 5))
         XCTAssertEqual(bracketOnly.eventCount, 1)
+    }
+
+    func testSafeStorageEncryptDecryptRoundTrip() throws {
+        let password = Data("synthetic-cursor-safe-storage-password".utf8)
+        let samples = [
+            "synthetic-session-token-value",
+            "0123456789abcdef",
+            "header.eyJzdWIiOiJhdXRoMHx1c2VyX3Rlc3QifQ.signature-synthetic-value",
+        ]
+
+        for token in samples {
+            let encrypted = try CursorSafeStorage.encrypt(token, password: password)
+            XCTAssertTrue(encrypted.hasPrefix(CursorSafeStorage.prefix))
+            let encoded = String(encrypted.dropFirst(CursorSafeStorage.prefix.count))
+            let payload = try XCTUnwrap(Data(base64Encoded: encoded))
+            XCTAssertEqual(payload.prefix(3), Data("v10".utf8))
+            XCTAssertEqual((payload.count - 3) % 16, 0)
+            XCTAssertEqual(try CursorSafeStorage.decrypt(encrypted, password: password), token)
+        }
+    }
+
+    func testCollectDecryptsSafeStorageV1TokenAndSendsPlaintextInRequest() async throws {
+        let password = Data("synthetic-cursor-safe-storage-password".utf8)
+        let payload = Data(#"{"sub":"auth0|user_from_encrypted_jwt","exp":1}"#.utf8)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let plaintextToken = "header.\(payload).signature-synthetic"
+        let encrypted = try CursorSafeStorage.encrypt(plaintextToken, password: password)
+        try makeStateDatabase(token: encrypted)
+
+        let stateDir = directory.appendingPathComponent("state", isDirectory: true)
+        let captured = CapturedRequest()
+        let counter = CallCounter()
+        let batch = try await collector(
+            stateDirectory: stateDir,
+            fetch: respond(export, captured: captured),
+            keychainPassword: {
+                counter.increment()
+                return password
+            }
+        ).collect()
+
+        XCTAssertEqual(counter.count, 1)
+        XCTAssertEqual(batch.daily.count, 4)
+        XCTAssertEqual(batch.accountDevice?.id, CursorCollector.accountID(identifier: "user_from_encrypted_jwt"))
+        let request = try XCTUnwrap(captured.request)
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "Cookie"),
+            "WorkosCursorSessionToken=user_from_encrypted_jwt%3A%3A\(plaintextToken)"
+        )
+    }
+
+    func testSafeStorageWrongPasswordThrowsWithoutLeakingSecrets() async throws {
+        let secretToken = "synthetic-secret-token-never-leak-12345"
+        let correctPassword = Data("correct-keychain-password-secret".utf8)
+        let wrongPassword = Data("wrong-keychain-password-secret".utf8)
+        let encrypted = try CursorSafeStorage.encrypt(secretToken, password: correctPassword)
+
+        do {
+            _ = try CursorSafeStorage.decrypt(encrypted, password: wrongPassword)
+            XCTFail("Decrypting with the wrong password must fail")
+        } catch let error as CursorSafeStorage.Error {
+            XCTAssertEqual(error, .decryptionFailed)
+            let description = error.errorDescription ?? ""
+            XCTAssertFalse(description.contains(secretToken))
+            XCTAssertFalse(description.contains("correct-keychain-password-secret"))
+            XCTAssertFalse(description.contains("wrong-keychain-password-secret"))
+            XCTAssertFalse(description.contains(encrypted))
+        }
+
+        try makeStateDatabase(token: encrypted)
+        try writeCLIConfig(["authInfo": ["userId": identifier]])
+        do {
+            _ = try await collector(
+                fetch: respond(export),
+                keychainPassword: { wrongPassword }
+            ).collect()
+            XCTFail("Collecting with the wrong Keychain password must fail")
+        } catch let error as CollectorError {
+            guard case .invalidOutput(let message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertFalse(message.contains(secretToken))
+            XCTAssertFalse(message.contains("correct-keychain-password-secret"))
+            XCTAssertFalse(message.contains("wrong-keychain-password-secret"))
+            XCTAssertFalse(message.contains(encrypted))
+        }
+    }
+
+    func testKeychainDeclineWritesMarkerBacksOffFor24HoursAndClearsOnSuccess() async throws {
+        let password = Data("synthetic-cursor-safe-storage-password".utf8)
+        let plaintextToken = "synthetic-encrypted-session-token-value"
+        let encrypted = try CursorSafeStorage.encrypt(plaintextToken, password: password)
+        try makeStateDatabase(token: encrypted)
+        try writeCLIConfig(["authInfo": ["userId": identifier]])
+
+        let stateDir = directory.appendingPathComponent("state", isDirectory: true)
+        let markerURL = stateDir.appendingPathComponent(CursorCollector.keychainDeclinedMarkerFilename)
+        let counter = CallCounter()
+
+        // First attempt: Keychain declines, writes marker, and surfaces the backoff message.
+        do {
+            _ = try await collector(
+                stateDirectory: stateDir,
+                now: now,
+                fetch: respond(export),
+                keychainPassword: {
+                    counter.increment()
+                    throw CursorSafeStorage.Error.keychainDeclined
+                }
+            ).collect()
+            XCTFail("Declined Keychain access must fail")
+        } catch let error as CollectorError {
+            guard case .invalidOutput(let message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(message, "Keychain access to Cursor's sign-in was declined; it will be asked again later")
+        }
+        XCTAssertEqual(counter.count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: markerURL.path))
+
+        // Second attempt within 24 hours: skips Keychain completely.
+        do {
+            _ = try await collector(
+                stateDirectory: stateDir,
+                now: now.addingTimeInterval(23 * 60 * 60),
+                fetch: respond(export),
+                keychainPassword: {
+                    counter.increment()
+                    throw CursorSafeStorage.Error.keychainDeclined
+                }
+            ).collect()
+            XCTFail("Collection during decline backoff must fail")
+        } catch let error as CollectorError {
+            guard case .invalidOutput(let message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(message, "Keychain access to Cursor's sign-in was declined; it will be asked again later")
+        }
+        XCTAssertEqual(counter.count, 1)
+
+        // After 24 hours: retries Keychain and deletes the marker upon successful decrypt.
+        let captured = CapturedRequest()
+        let batch = try await collector(
+            stateDirectory: stateDir,
+            now: now.addingTimeInterval(24 * 60 * 60 + 1),
+            fetch: respond(export, captured: captured),
+            keychainPassword: {
+                counter.increment()
+                return password
+            }
+        ).collect()
+        XCTAssertEqual(counter.count, 2)
+        XCTAssertEqual(batch.daily.count, 4)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markerURL.path))
+        XCTAssertEqual(
+            captured.request?.value(forHTTPHeaderField: "Cookie"),
+            "WorkosCursorSessionToken=user_synthetic_1%3A%3A\(plaintextToken)"
+        )
+    }
+
+    func testKeychainDeclineWithoutStateDirectoryDoesNotBackOff() async throws {
+        let password = Data("synthetic-cursor-safe-storage-password".utf8)
+        let encrypted = try CursorSafeStorage.encrypt("synthetic-encrypted-session-token-value", password: password)
+        try makeStateDatabase(token: encrypted)
+        try writeCLIConfig(["authInfo": ["userId": identifier]])
+
+        let counter = CallCounter()
+        for _ in 0..<2 {
+            do {
+                _ = try await collector(
+                    stateDirectory: nil,
+                    fetch: respond(export),
+                    keychainPassword: {
+                        counter.increment()
+                        throw CursorSafeStorage.Error.keychainDeclined
+                    }
+                ).collect()
+                XCTFail("Declined Keychain access must fail")
+            } catch let error as CollectorError {
+                guard case .invalidOutput(let message) = error else {
+                    return XCTFail("Unexpected error: \(error)")
+                }
+                XCTAssertEqual(message, "Keychain access to Cursor's sign-in was declined; it will be asked again later")
+            }
+        }
+        XCTAssertEqual(counter.count, 2)
+    }
+
+    func testUnknownSafeStorageVersionIsUnavailableWithoutTouchingKeychain() async throws {
+        try makeStateDatabase(token: "cursor-safe-storage:v2:c3ludGhldGlj")
+        let counter = CallCounter()
+
+        do {
+            _ = try await collector(
+                fetch: respond(export),
+                keychainPassword: {
+                    counter.increment()
+                    return Data("unused".utf8)
+                }
+            ).collect()
+            XCTFail("An unknown cursor-safe-storage version must be unavailable")
+        } catch let error as CollectorError {
+            guard case .sourceUnavailable = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        XCTAssertEqual(counter.count, 0)
+    }
+
+    func testPlaintextTokenDoesNotTouchKeychain() async throws {
+        try makeStateDatabase(token: "synthetic-session-token-value")
+        try writeCLIConfig(["authInfo": ["userId": identifier]])
+        let counter = CallCounter()
+
+        let batch = try await collector(
+            fetch: respond(export),
+            keychainPassword: {
+                counter.increment()
+                throw CursorSafeStorage.Error.keychainDeclined
+            }
+        ).collect()
+
+        XCTAssertEqual(batch.daily.count, 4)
+        XCTAssertEqual(counter.count, 0)
+    }
+
+    func testMissingKeychainItemIsActionableFailure() async throws {
+        let encrypted = try CursorSafeStorage.encrypt(
+            "synthetic-encrypted-session-token-value",
+            password: Data("synthetic-password".utf8)
+        )
+        try makeStateDatabase(token: encrypted)
+
+        do {
+            _ = try await collector(
+                fetch: respond(export),
+                keychainPassword: { throw CursorSafeStorage.Error.keychainItemNotFound }
+            ).collect()
+            XCTFail("A missing Keychain item must fail")
+        } catch let error as CollectorError {
+            guard case .invalidOutput(let message) = error else { return XCTFail("Unexpected error: \(error)") }
+            XCTAssertEqual(message, CursorCollector.keychainItemMissingMessage)
+        }
+    }
+
+    func testClearKeychainDeclineRemovesMarker() throws {
+        let state = directory.appendingPathComponent("state", isDirectory: true)
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        let marker = state.appendingPathComponent(CursorCollector.keychainDeclinedMarkerFilename)
+        try Data("0".utf8).write(to: marker)
+        CursorCollector.clearKeychainDecline(in: state)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
     }
 }

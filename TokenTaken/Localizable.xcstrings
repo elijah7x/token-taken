@@ -995,38 +995,6 @@
         }
       }
     },
-    "Account source info" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account source info"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "账号来源说明"
-          }
-        }
-      }
-    },
-    "Account sources" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account sources"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "账号来源"
-          }
-        }
-      }
-    },
     "Account usage files are still syncing or couldn't be read, so that account's history isn't included yet." : {
       "localizations" : {
         "en" : {
@@ -3072,18 +3040,18 @@
         }
       }
     },
-    "Grok Build (Cursor) account usage" : {
+    "Grok Build includes usage formerly shown as Cursor, read from this Mac's sign-in and deduplicated across your Macs." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grok Build (Cursor) account usage"
+            "value" : "Grok Build includes usage formerly shown as Cursor, read from this Mac's sign-in and deduplicated across your Macs."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grok Build (Cursor) 账号用量"
+            "value" : "Grok Build 已包含原 Cursor 的用量，读取本机登录状态，并在多台 Mac 间自动去重。"
           }
         }
       }
@@ -4404,22 +4372,6 @@
         }
       }
     },
-    "Not collected yet" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not collected yet"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "尚未采集"
-          }
-        }
-      }
-    },
     "Not installed" : {
       "localizations" : {
         "en" : {
@@ -5340,22 +5292,6 @@
         }
       }
     },
-    "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reads the desktop app's Cursor sign-in on this Mac and downloads this account's usage export from cursor.com. Shown under Grok Build alongside local Grok Build CLI usage."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "读取本机桌面端的 Cursor 登录状态，从 cursor.com 下载该账号的用量导出。展示时会与本机 Grok Build CLI 用量合并为 Grok Build。"
-          }
-        }
-      }
-    },
     "Reasoning" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5950,6 +5886,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示费用估算"
+          }
+        }
+      }
+    },
+    "Show in menu bar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in menu bar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在菜单栏显示"
           }
         }
       }
@@ -7846,6 +7798,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "麦田"
+          }
+        }
+      }
+    },
+    "When off, Token Taken stays in the Dock instead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, Token Taken stays in the Dock instead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后，Token Taken 会改为保留在程序坞中。"
           }
         }
       }

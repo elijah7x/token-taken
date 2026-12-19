@@ -209,7 +209,9 @@ final class MainWindowCoordinator: NSObject, NSWindowDelegate {
         hostingController = nil
         window = nil
 
-        NSApp.setActivationPolicy(.accessory)
+        if settings.showMenuBarItem {
+            NSApp.setActivationPolicy(.accessory)
+        }
 
         pressureReliefTask?.cancel()
         pressureReliefTask = Task { @MainActor [weak self] in

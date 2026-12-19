@@ -99,7 +99,6 @@ struct SyntheticLaunchOptions {
             "appLanguage": simplifiedChinese ? AppLanguage.simplifiedChinese.rawValue : AppLanguage.english.rawValue,
             "numberUnits": NumberUnits.automatic.rawValue,
             "syncEnabled": partial,
-            "cursorAccountCollection": false,
             "autoUpdateEnabled": false,
             "updateChannel": UpdateChannel.stable.rawValue,
         ], forName: suiteName)
@@ -185,10 +184,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settings.onLanguageChange = { [weak self] in
             self?.installMainMenu()
         }
+        settings.onShowMenuBarItemChange = { [weak self] show in
+            guard let self else { return }
+            if show {
+                self.menuBarController?.install()
+                // The window was closed while hidden, so the Dock icon was kept; return to menu-bar-only.
+                if self.mainWindowCoordinator?.isWindowVisible != true {
+                    NSApp.setActivationPolicy(.accessory)
+                }
+            } else {
+                self.menuBarController?.teardown()
+                if self.mainWindowCoordinator?.isWindowVisible != true {
+                    self.mainWindowCoordinator?.presentWindow()
+                }
+            }
+        }
         settings.applyAppearance()
         ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
 
-        menuBarController.install()
+        if settings.showMenuBarItem {
+            menuBarController.install()
+        }
         mainWindowCoordinator.presentWindow()
 
         installDayChangedObserverIfNeeded()
