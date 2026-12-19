@@ -101,40 +101,85 @@ struct SummaryRail: View {
     }
 }
 
-/// Devices in the tray: each Mac as a stacked block, plus any remote Mac that could not be read.
-struct TrayDevices: View {
+/// Divider-free device breakdown and sync status card inside the bottom-left utility dock popover.
+struct TrayDevicesPopoverContent: View {
     let summary: UsageSummary
+    let now: Date
     var isCollecting = false
+    let syncMode: SyncMode
+    let syncModeLabel: LocalizedStringKey
+    let hasSevereSyncIssue: Bool
+    var syncErrorMessage: String? = nil
+    var onOpenSyncSettings: (() -> Void)? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
     @Environment(\.locale) private var locale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Devices")
-                .font(ThemeFont.role(.sectionHeader))
-                .foregroundStyle(Palette.ink3)
-                .padding(.bottom, 6)
-                .accessibilityAddTraits(.isHeader)
-            deviceTimeline
+        let readableMacs = model.readableMacs(in: summary, now: now)
+        let missingMacs = model.missingRemoteDevices(in: summary, now: now)
+        let totalMacCount = max(1, readableMacs.count + missingMacs.count)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(totalMacCount > 1 ? "Devices" : "This Mac")
+                    .font(ThemeFont.role(.sectionHeader))
+                    .foregroundStyle(Palette.ink3)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 8)
+
+                Text(syncModeLabel)
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(hasSevereSyncIssue ? Palette.healthWarn : Palette.ink3)
+                    .lineLimit(1)
+            }
+
+            if let syncErrorMessage, !syncErrorMessage.isEmpty {
+                Text(verbatim: syncErrorMessage)
+                    .font(ThemeFont.role(.caption))
+                    .foregroundStyle(Palette.healthWarn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            deviceList(
+                readableMacs: readableMacs,
+                missingMacs: missingMacs,
+                totalMacCount: totalMacCount
+            )
+
+            if let onOpenSyncSettings {
+                Button("Sync settings…", action: onOpenSyncSettings)
+                    .buttonStyle(.plain)
+                    .font(ThemeFont.role(.control))
+                    .foregroundStyle(Palette.roleAccent)
+                    .contentShape(Rectangle())
+                    .padding(.top, 2)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var deviceTimeline: some View {
-        VisibleMinuteTimeline { now in
+    @ViewBuilder
+    private func deviceList(
+        readableMacs: [Breakdown],
+        missingMacs: [RemoteDeviceStatus],
+        totalMacCount: Int
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
             if isCollecting {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .center, spacing: 6) {
-                        Text(verbatim: Host.current().localizedName ?? "Mac")
+                let macName = Host.current().localizedName ?? "Mac"
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: macName)
                             .font(ThemeFont.role(.bodyStrong))
                             .foregroundStyle(Palette.ink1)
                             .lineLimit(1)
-                        ThisMacBadge()
+                        if totalMacCount > 1 {
+                            ThisMacBadge()
+                        }
                     }
-                    Text(verbatim: "—")
-                        .font(ThemeFont.role(.numericCaption))
-                        .foregroundStyle(Palette.ink2)
                     Text("Summarising…")
                         .font(ThemeFont.role(.caption))
                         .foregroundStyle(Palette.ink3)
@@ -142,24 +187,119 @@ struct TrayDevices: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: Host.current().localizedName ?? "Mac") + Text(verbatim: ", ") + Text("This Mac"))
+                .accessibilityLabel(Text(verbatim: "\(macName), \(String(localized: "This Mac", locale: locale))"))
                 .accessibilityValue(Text("Summarising…"))
+            } else if readableMacs.isEmpty && missingMacs.isEmpty {
+                let localDevice = summary.devices.first { $0.kind != .account }
+                let fallback = Breakdown(
+                    id: LocalDevice.storedID() ?? localDevice?.id ?? "local",
+                    name: localDevice?.name ?? Host.current().localizedName ?? "Mac",
+                    counts: .zero
+                )
+                readableDeviceRow(fallback, totalMacCount: totalMacCount, forceLocal: true)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(summary.byDevice.filter { deviceKind($0) != .account }) { device in
-                        deviceBlock(device, now: now)
-                    }
+                ForEach(readableMacs) { device in
+                    readableDeviceRow(device, totalMacCount: totalMacCount)
+                }
 
-                    // A remote Mac whose snapshot could not be read adds no rows; keep it visible, not silently absent.
-                    ForEach(missingRemoteDevices(now: now), id: \.deviceID) { remote in
-                        missingRemoteDeviceBlock(remote, now: now)
-                    }
+                // A remote Mac whose snapshot could not be read adds no rows; keep it visible, not silently absent.
+                ForEach(missingMacs, id: \.deviceID) { remote in
+                    missingRemoteDeviceRow(remote)
                 }
             }
         }
     }
 
-    private func missingRemoteDeviceBlock(_ remote: RemoteDeviceStatus, now: Date) -> some View {
+    private func readableDeviceRow(
+        _ device: Breakdown,
+        totalMacCount: Int,
+        forceLocal: Bool = false
+    ) -> some View {
+        let isLocal = forceLocal || model.isLocalDevice(device, in: summary)
+        let remote = isLocal ? nil : model.remoteMacStatus(for: device, in: summary)
+        let isRemotePartial = remote?.presentationState(now: now) == .partial
+        let hidesShare = hidesDeviceShare(now: now)
+
+        let rowContent = VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                (device.name == device.id ? Text("Unknown Mac") : Text(verbatim: device.name))
+                    .font(ThemeFont.role(.bodyStrong))
+                    .foregroundStyle(Palette.ink1)
+                    .lineLimit(1)
+                if isLocal && totalMacCount > 1 {
+                    ThisMacBadge()
+                }
+
+                Spacer(minLength: 8)
+
+                Text(verbatim: TokenFormat.short(device.counts.total))
+                    .font(ThemeFont.make(12.5, weight: .semibold, numeric: true))
+                    .foregroundStyle(Palette.ink1)
+                    .fixedSize()
+
+                Group {
+                    if hidesShare {
+                        Text("Included")
+                    } else {
+                        Text(verbatim: Share.percent(device.counts.total, of: summary.total.total, locale: locale))
+                    }
+                }
+                .font(ThemeFont.role(.numericCaption))
+                .foregroundStyle(Palette.ink3)
+                .fixedSize()
+                .frame(minWidth: 42, alignment: .trailing)
+            }
+
+            if totalMacCount > 1 && !hidesShare {
+                FullWidthProportionBar(
+                    ratio: Share.ratio(device.counts.total, of: summary.total.total),
+                    color: isLocal ? Palette.ink2.opacity(0.55) : Palette.ink3.opacity(0.32),
+                    height: 2.5
+                )
+            }
+
+            if isRemotePartial, let remote {
+                VStack(alignment: .leading, spacing: 3) {
+                    (remote.lastWrite.map { model.relativeDeviceUpdateText(for: $0, now: now, locale: locale) }
+                        ?? Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced"))
+                        .font(ThemeFont.make(11, weight: .regular))
+                        .foregroundStyle(Palette.ink3)
+                        .monospacedDigit()
+                        .lineLimit(1)
+
+                    PartialDataHelp(reasons: remote.partialReasons)
+                }
+            } else if let update = updateStatus(for: device, isLocal: isLocal, now: now) {
+                update.text
+                    .font(ThemeFont.make(11, weight: update.isWarning ? .medium : .regular))
+                    .foregroundStyle(update.isWarning ? Palette.healthWarn : Palette.ink3)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        return Group {
+            if isRemotePartial {
+                rowContent
+                    .accessibilityElement(children: .combine)
+            } else {
+                rowContent
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(deviceAccessibilityLabel(device, isLocal: isLocal))
+                    .accessibilityValue(
+                        deviceAccessibilityValue(
+                            device,
+                            isLocal: isLocal,
+                            hidesShare: hidesShare,
+                            now: now
+                        )
+                    )
+            }
+        }
+    }
+
+    private func missingRemoteDeviceRow(_ remote: RemoteDeviceStatus) -> some View {
         let state = remote.presentationState(now: now)
         let isUnavailable = state == .unavailable
         let isPartial = state == .partial
@@ -182,132 +322,60 @@ struct TrayDevices: View {
                     .foregroundStyle(isUnavailable ? Palette.healthWarn : Palette.ink2)
                     .lineLimit(1)
             }
-            if isPartial {
-                DataHoverPopover(width: 280) {
-                    Group {
-                        if remote.hasOnlyMinorPartialGaps {
-                            remote.lastWrite.map { relativeUpdateText(for: $0, now: now) } ?? Text("Synced")
-                        } else {
-                            Text("Partially synced")
-                        }
-                    }
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .contentShape(Rectangle())
-                } content: {
-                    PartialDataHelp(reasons: remote.partialReasons)
-                }
-            } else if isUnavailable {
-                Text(remoteLabelKey(for: state))
-                    .font(ThemeFont.role(.caption))
+
+            if isUnavailable {
+                Text("Unavailable")
+                    .font(ThemeFont.make(11, weight: .medium))
                     .foregroundStyle(Palette.healthWarn)
                     .lineLimit(1)
-            } else {
-                (remote.lastWrite.map { relativeUpdateText(for: $0, now: now) } ?? Text("Synced earlier"))
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink3)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: isPartial ? .contain : .combine)
-    }
-
-    private func deviceBlock(_ device: Breakdown, now: Date) -> some View {
-        let isLocal = isLocalDevice(device)
-        let isAccount = deviceKind(device) == .account
-        let remote = (!isLocal && !isAccount) ? remoteStatus(for: device) : nil
-        let isRemotePartial = remote?.presentationState(now: now) == .partial
-        let blockContent = VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .center, spacing: 6) {
-                Text(verbatim: device.name)
-                    .font(ThemeFont.role(.bodyStrong))
-                    .foregroundStyle(Palette.ink1)
-                    .lineLimit(1)
-                if isAccount {
-                    AccountBadge()
-                }
-                if isLocal {
-                    ThisMacBadge()
-                }
-            }
-
-            Group {
-                if hidesDeviceShare(now: now) {
-                    Text(verbatim: "\(TokenFormat.short(device.counts.total)) · ") + Text("Included")
-                } else {
-                    Text(verbatim: "\(TokenFormat.short(device.counts.total)) · \(Share.percent(device.counts.total, of: summary.total.total))")
-                }
-            }
-            .font(ThemeFont.role(.numericCaption))
-            .foregroundStyle(Palette.ink2)
-            .lineLimit(1)
-
-            if isRemotePartial, let remote {
-                DataHoverPopover(width: 280) {
-                    HStack(spacing: 4) {
-                        remote.lastWrite.map { relativeUpdateText(for: $0, now: now) }
-                            ?? Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced")
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 10))
-                            .accessibilityHidden(true)
-                    }
+            } else if isPartial {
+                (remote.lastWrite.map { model.relativeDeviceUpdateText(for: $0, now: now, locale: locale) }
+                    ?? Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced"))
                     .font(ThemeFont.make(11, weight: .regular))
                     .foregroundStyle(Palette.ink3)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .contentShape(Rectangle())
-                } content: {
-                    PartialDataHelp(reasons: remote.partialReasons)
-                }
-            } else if let update = updateStatus(for: device, isLocal: isLocal, now: now) {
-                update.text
-                    .font(ThemeFont.make(11, weight: update.isWarning ? .medium : .regular))
-                    .foregroundStyle(update.isWarning ? Palette.healthWarn : Palette.ink3)
+
+                PartialDataHelp(reasons: remote.partialReasons)
+            } else {
+                (remote.lastWrite.map { model.relativeDeviceUpdateText(for: $0, now: now, locale: locale) }
+                    ?? Text("Synced earlier"))
+                    .font(ThemeFont.make(11, weight: .regular))
+                    .foregroundStyle(Palette.ink3)
                     .monospacedDigit()
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-
-        return Group {
-            if isRemotePartial {
-                blockContent
-                    .accessibilityElement(children: .contain)
-            } else {
-                blockContent
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(deviceAccessibilityLabel(device, isAccount: isAccount, isLocal: isLocal))
-                    .accessibilityValue(deviceAccessibilityValue(device, isLocal: isLocal, now: now))
-            }
-        }
+        .accessibilityElement(children: .combine)
     }
 
-    private func deviceAccessibilityLabel(_ device: Breakdown, isAccount: Bool, isLocal: Bool) -> Text {
-        var label = Text(verbatim: device.name)
-        if isAccount {
-            label = label + Text(verbatim: ", ") + Text("Account")
-        }
+    private func deviceAccessibilityLabel(_ device: Breakdown, isLocal: Bool) -> Text {
+        let name = device.name == device.id
+            ? String(localized: "Unknown Mac", locale: locale)
+            : device.name
         if isLocal {
-            label = label + Text(verbatim: ", ") + Text("This Mac")
+            return Text(verbatim: "\(name), \(String(localized: "This Mac", locale: locale))")
         }
-        return label
+        return Text(verbatim: name)
     }
 
-    private func deviceAccessibilityValue(_ device: Breakdown, isLocal: Bool, now: Date) -> Text {
-        var value = Text("\(TokenFormat.spoken(device.counts.total)) tokens")
-        if hidesDeviceShare(now: now) {
-            value = value + Text(verbatim: ", ") + Text("Included")
-        } else {
-            value = value + Text(verbatim: ", \(Share.percent(device.counts.total, of: summary.total.total))")
+    private func deviceAccessibilityValue(
+        _ device: Breakdown,
+        isLocal: Bool,
+        hidesShare: Bool,
+        now: Date
+    ) -> Text {
+        var parts = [
+            String(localized: "\(TokenFormat.spoken(device.counts.total)) tokens", locale: locale),
+            hidesShare
+                ? String(localized: "Included", locale: locale)
+                : Share.percent(device.counts.total, of: summary.total.total, locale: locale)
+        ]
+        if let update = updateStatusText(for: device, isLocal: isLocal, now: now) {
+            parts.append(update.text)
         }
-        if let update = updateStatus(for: device, isLocal: isLocal, now: now) {
-            value = value + Text(verbatim: ", ") + update.text
-        }
-        return value
+        return Text(verbatim: parts.joined(separator: ", "))
     }
 
     private func updateStatus(
@@ -315,33 +383,42 @@ struct TrayDevices: View {
         isLocal: Bool,
         now: Date
     ) -> (text: Text, isWarning: Bool)? {
-        // An account device is neither this Mac nor another one; it has no local collection state.
-        if deviceKind(device) == .account { return nil }
+        guard let status = updateStatusText(for: device, isLocal: isLocal, now: now) else {
+            return nil
+        }
+        return (Text(verbatim: status.text), status.isWarning)
+    }
+
+    private func updateStatusText(
+        for device: Breakdown,
+        isLocal: Bool,
+        now: Date
+    ) -> (text: String, isWarning: Bool)? {
         if isLocal {
             if model.storageError != nil || model.readError != nil {
-                return (Text("Storage unavailable"), true)
+                return (String(localized: "Storage unavailable", locale: locale), true)
             }
             guard let refreshCoordinator else {
-                return (Text("Not updated yet"), false)
+                return (String(localized: "Not updated yet", locale: locale), false)
             }
             if refreshCoordinator.isRefreshing {
-                return (Text("Updating…"), false)
+                return (String(localized: "Updating…", locale: locale), false)
             }
             switch refreshCoordinator.engineStatus {
             case .found:
                 break
             case .missing:
-                return (Text("Collection engine not found"), true)
+                return (String(localized: "Collection engine not found", locale: locale), true)
             case .invalidOverride:
-                return (Text("Invalid engine override"), true)
+                return (String(localized: "Invalid engine override", locale: locale), true)
             }
             if let lastScan = model.lastUpdated {
-                return (relativeUpdateText(for: lastScan, now: now), false)
+                return (model.relativeDeviceUpdateString(for: lastScan, now: now, locale: locale), false)
             }
-            return (Text("Not updated yet"), false)
+            return (String(localized: "Not updated yet", locale: locale), false)
         }
 
-        guard let remote = remoteStatus(for: device) else {
+        guard let remote = model.remoteMacStatus(for: device, in: summary) else {
             return nil
         }
 
@@ -350,60 +427,30 @@ struct TrayDevices: View {
         switch effectiveState {
         case .ok, .stale:
             if let lastWrite = remote.lastWrite {
-                return (relativeUpdateText(for: lastWrite, now: now), false)
+                return (model.relativeDeviceUpdateString(for: lastWrite, now: now, locale: locale), false)
             }
             if effectiveState == .stale {
-                return (Text("Synced earlier"), false)
+                return (String(localized: "Synced earlier", locale: locale), false)
             }
             return nil
         case .partial:
             if let lastWrite = remote.lastWrite {
-                return (relativeUpdateText(for: lastWrite, now: now), false)
+                return (model.relativeDeviceUpdateString(for: lastWrite, now: now, locale: locale), false)
             }
-            return (Text(remote.hasOnlyMinorPartialGaps ? "Synced" : "Partially synced"), false)
+            return (
+                remote.hasOnlyMinorPartialGaps
+                    ? String(localized: "Synced", locale: locale)
+                    : String(localized: "Partially synced", locale: locale),
+                false
+            )
         case .unavailable:
-            return (Text("Unavailable"), true)
-        }
-    }
-
-    private func remoteStatus(for device: Breakdown) -> RemoteDeviceStatus? {
-        model.remoteDevices.first {
-            $0.deviceID == device.id || $0.displayName == device.name
-        }
-    }
-
-    private func remoteLabelKey(for state: RemoteDeviceStatus.State) -> LocalizedStringKey {
-        switch state {
-        case .ok: "Synced"
-        case .stale: "Synced earlier"
-        case .partial: "Partially synced"
-        case .unavailable: "Unavailable"
-        }
-    }
-
-    private func relativeUpdateText(for date: Date, now: Date) -> Text {
-        if now.timeIntervalSince(date) < 60 {
-            return Text("Updated just now")
-        }
-        return Text("Updated \(relativeTime(for: date, now: now))")
-    }
-
-    private func relativeTime(for date: Date, now: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        formatter.locale = locale
-        return formatter.localizedString(for: min(date, now), relativeTo: now)
-    }
-
-    private func missingRemoteDevices(now: Date) -> [RemoteDeviceStatus] {
-        model.remoteMacs.filter { remote in
-            remote.presentationState(now: now) != .ok && !summary.byDevice.contains { $0.id == remote.deviceID }
+            return (String(localized: "Unavailable", locale: locale), true)
         }
     }
 
     /// Avoids showing misleading device shares when another Mac is unavailable or missing daily totals.
     private func hidesDeviceShare(now: Date) -> Bool {
-        model.remoteDevices.contains { remote in
+        model.remoteMacs.contains { remote in
             let state = remote.presentationState(now: now)
             if state == .unavailable { return true }
             if state == .partial {
@@ -412,35 +459,86 @@ struct TrayDevices: View {
             return false
         }
     }
+}
 
-    private func deviceKind(_ device: Breakdown) -> DeviceKind {
+extension AppModel {
+    func deviceKind(of device: Breakdown, in summary: UsageSummary) -> DeviceKind {
         summary.devices.first { $0.id == device.id }?.kind ?? .mac
     }
 
-    private func isLocalDevice(_ device: Breakdown) -> Bool {
-        if deviceKind(device) == .account { return false }
+    func isLocalDevice(_ device: Breakdown, in summary: UsageSummary) -> Bool {
+        if deviceKind(of: device, in: summary) == .account { return false }
         if let storedID = LocalDevice.storedID(), summary.devices.contains(where: { $0.id == storedID }) {
             return device.id == storedID
         }
-        if !model.remoteDevices.isEmpty {
-            return !model.remoteDevices.contains { $0.deviceID == device.id }
+        if !remoteDevices.isEmpty {
+            return !remoteDevices.contains { $0.deviceID == device.id }
         }
         return summary.devices.first?.id == device.id
+    }
+
+    func remoteMacStatus(for device: Breakdown, in summary: UsageSummary) -> RemoteDeviceStatus? {
+        if let exact = remoteMacs.first(where: { $0.deviceID == device.id }) {
+            return exact
+        }
+        return remoteMacs.first { remote in
+            remote.displayName == device.name && !summary.byDevice.contains(where: { $0.id == remote.deviceID })
+        }
+    }
+
+    func readableMacs(in summary: UsageSummary, now: Date) -> [Breakdown] {
+        var list = summary.byDevice.filter { deviceKind(of: $0, in: summary) != .account }
+        var seenIDs = Set(list.map(\.id))
+
+        let localID = LocalDevice.storedID()
+            ?? summary.devices.first(where: { device in
+                device.kind != .account && !remoteMacs.contains(where: { $0.deviceID == device.id })
+            })?.id
+        if let localID, !seenIDs.contains(localID), !remoteMacs.isEmpty {
+            let localName = summary.devices.first(where: { $0.id == localID })?.name
+                ?? Host.current().localizedName
+                ?? "Mac"
+            list.append(Breakdown(id: localID, name: localName, counts: .zero))
+            seenIDs.insert(localID)
+        }
+
+        for remote in remoteMacs where !seenIDs.contains(remote.deviceID) {
+            let state = remote.presentationState(now: now)
+            if state == .ok || state == .stale {
+                list.append(Breakdown(id: remote.deviceID, name: remote.displayName, counts: .zero))
+                seenIDs.insert(remote.deviceID)
+            }
+        }
+        return list
+    }
+
+    func missingRemoteDevices(in summary: UsageSummary, now: Date) -> [RemoteDeviceStatus] {
+        remoteMacs.filter { remote in
+            let state = remote.presentationState(now: now)
+            return (state == .unavailable || state == .partial)
+                && !summary.byDevice.contains { $0.id == remote.deviceID }
+        }
+    }
+
+    func relativeDeviceUpdateString(for date: Date, now: Date, locale: Locale) -> String {
+        if now.timeIntervalSince(date) < 60 {
+            return String(localized: "Updated just now", locale: locale)
+        }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.locale = locale
+        let relative = formatter.localizedString(for: min(date, now), relativeTo: now)
+        return String(localized: "Updated \(relative)", locale: locale)
+    }
+
+    func relativeDeviceUpdateText(for date: Date, now: Date, locale: Locale) -> Text {
+        Text(verbatim: relativeDeviceUpdateString(for: date, now: now, locale: locale))
     }
 }
 
 private struct ThisMacBadge: View {
     var body: some View {
         Text("This Mac")
-            .font(ThemeFont.role(.caption))
-            .foregroundStyle(Palette.ink3)
-            .fixedSize()
-    }
-}
-
-private struct AccountBadge: View {
-    var body: some View {
-        Text("Account")
             .font(ThemeFont.role(.caption))
             .foregroundStyle(Palette.ink3)
             .fixedSize()

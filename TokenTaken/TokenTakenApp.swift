@@ -93,7 +93,6 @@ struct SyntheticLaunchOptions {
         defaults.removePersistentDomain(forName: suiteName)
         defaults.setPersistentDomain([
             "theme": field ? AppTheme.field.rawValue : AppTheme.liquidGlass.rawValue,
-            "appIconChoice": AppIconChoice.liquidGlass.rawValue,
             "liquidView": lens ? LiquidView.lens.rawValue : LiquidView.confluence.rawValue,
             "appearance": dark ? AppAppearance.dark.rawValue : AppAppearance.light.rawValue,
             "appLanguage": simplifiedChinese ? AppLanguage.simplifiedChinese.rawValue : AppLanguage.english.rawValue,
@@ -200,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         settings.applyAppearance()
-        ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+        ThemeAppIcon.apply(settings.theme)
 
         if settings.showMenuBarItem {
             menuBarController.install()

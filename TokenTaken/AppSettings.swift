@@ -114,18 +114,8 @@ final class AppSettings {
             defaults.set(theme.rawValue, forKey: Keys.theme)
             ThemeRuntime.isField = theme == .field
             applyAppearance()
-            if appIconChoice == .automatic {
-                ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
-            }
+            ThemeAppIcon.apply(theme)
             formatRevision &+= 1
-        }
-    }
-
-    var appIconChoice: AppIconChoice {
-        didSet {
-            guard appIconChoice != oldValue else { return }
-            defaults.set(appIconChoice.rawValue, forKey: Keys.appIconChoice)
-            ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
         }
     }
 
@@ -331,7 +321,6 @@ final class AppSettings {
         defaults.removeObject(forKey: "cursorAccountCollection")
         defaults.register(defaults: [
             Keys.theme: AppTheme.liquidGlass.rawValue,
-            Keys.appIconChoice: AppIconChoice.liquidGlass.rawValue,
             Keys.liquidView: LiquidView.confluence.rawValue,
             Keys.appearance: AppAppearance.system.rawValue,
             Keys.interfaceTransparency: Self.defaultInterfaceTransparency,
@@ -354,18 +343,6 @@ final class AppSettings {
             }
         }
         theme = storedTheme
-
-        let rawIconChoice = defaults.string(forKey: Keys.appIconChoice)
-        let storedIconChoice: AppIconChoice
-        if let rawIconChoice, let parsedIconChoice = AppIconChoice(rawValue: rawIconChoice) {
-            storedIconChoice = parsedIconChoice
-        } else {
-            storedIconChoice = .liquidGlass
-            if let rawIconChoice, !rawIconChoice.isEmpty {
-                defaults.set(storedIconChoice.rawValue, forKey: Keys.appIconChoice)
-            }
-        }
-        appIconChoice = storedIconChoice
         liquidView = LiquidView(rawValue: defaults.string(forKey: Keys.liquidView) ?? "") ?? .confluence
         ThemeRuntime.isField = storedTheme == .field
         interfaceTransparency = defaults.object(forKey: Keys.interfaceTransparency) as? Double ?? Self.defaultInterfaceTransparency
@@ -407,11 +384,11 @@ final class AppSettings {
         launchAtLoginStatus = SMAppService.mainApp.status
         applyUnitStyle(bumpRevision: false)
         // NSApp is not up yet while the app's state is built; apply once launch finishes so a session
-        // that only opens the menu bar panel still gets the chosen appearance, app icon, and legacy icon cleanup.
+        // that only opens the menu bar panel still gets the chosen appearance and runtime app icon.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             applyAppearance()
-            ThemeAppIcon.apply(choice: appIconChoice, theme: theme, defaults: defaults)
+            ThemeAppIcon.apply(theme)
         }
     }
 
@@ -436,7 +413,6 @@ final class AppSettings {
 
     private enum Keys {
         static let theme = "theme"
-        static let appIconChoice = "appIconChoice"
         static let liquidView = "liquidView"
         static let appearance = "appearance"
         static let interfaceTransparency = "interfaceTransparency"

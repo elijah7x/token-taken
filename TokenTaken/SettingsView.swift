@@ -73,6 +73,8 @@ struct SettingsView: View {
             SourcesSettingsTab()
         case .sync:
             SyncSettingsTab()
+        case .licenseAndPrivacy:
+            LicensePrivacySettingsTab()
         case .about:
             AboutSettingsTab()
         }
@@ -775,6 +777,11 @@ private struct GeneralSettingsTab: View {
     @Environment(AppModel.self) private var model
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
     @Environment(\.locale) private var locale
+    @State private var cliStatus: CLIInstaller.Status = .notInstalled
+    @State private var installationMessage: String?
+    @State private var installationFailed = false
+    @State private var cliStatusTask: Task<CLIInstaller.Status, Never>?
+    @State private var cliStatusGeneration: UInt64 = 0
 
     var body: some View {
         @Bindable var settings = settings
@@ -839,12 +846,6 @@ private struct GeneralSettingsTab: View {
                             Text("Liquid Glass").tag(AppTheme.liquidGlass)
                             Text("Field").tag(AppTheme.field)
                         }
-                    }
-
-                    SettingsRowDivider()
-
-                    SettingsControlRow(title: "App icon") {
-                        AppIconPicker(selection: $settings.appIconChoice, currentTheme: settings.theme)
                     }
 
                     if settings.theme == .liquidGlass {
@@ -958,9 +959,52 @@ private struct GeneralSettingsTab: View {
                     }
                 }
             }
+
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                SettingsGroupCaption(title: "Command-Line Tool")
+
+                SettingsRowsGroup {
+                    HStack(alignment: .center, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: "token-taken")
+                                .font(SettingsType.rowTitle)
+                                .foregroundStyle(Palette.settingsPrimaryText)
+                            cliStatusLabel
+                        }
+                        Spacer(minLength: 12)
+                        HStack(spacing: 8) {
+                            SettingsSecondaryButton("Install", action: installCLI)
+                            SettingsSecondaryButton("Uninstall", action: uninstallCLI)
+                                .disabled(cliStatus == .notInstalled)
+                        }
+                    }
+                    .padding(.leading, SettingsMetrics.rowLeading)
+                    .padding(.trailing, SettingsMetrics.rowTrailing)
+                    .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+
+                    if let installationMessage {
+                        SettingsRowDivider()
+
+                        Text(installationMessage)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(installationFailed ? SourceHealth.State.failed.dotColor : Palette.settingsSecondaryText)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, SettingsMetrics.rowLeading)
+                            .padding(.trailing, SettingsMetrics.rowTrailing)
+                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
         }
         .onAppear {
             settings.refreshLaunchAtLoginStatus()
+            refreshCLIStatus()
+        }
+        .onDisappear {
+            cliStatusTask?.cancel()
+            cliStatusTask = nil
         }
     }
 
@@ -981,89 +1025,86 @@ private struct GeneralSettingsTab: View {
         }
         return Text("Not updated yet")
     }
-}
 
-private struct AppIconPicker: View {
-    @Binding var selection: AppIconChoice
-    let currentTheme: AppTheme
-
-    @FocusState private var focusedChoice: AppIconChoice?
-    @State private var hoveredChoice: AppIconChoice?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: SettingsVisualTileMetrics.spacing) {
-            ForEach(AppIconChoice.allCases) { choice in
-                optionButton(choice)
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("App icon"))
-    }
-
-    private func optionButton(_ choice: AppIconChoice) -> some View {
-        let isSelected = selection == choice
-        let isHovered = hoveredChoice == choice
-
-        return SettingsVisualTile(
-            title: choice.title,
-            isSelected: isSelected,
-            isHovered: isHovered,
-            action: { selection = choice }
-        ) {
-            ZStack {
-                Image(nsImage: ThemeAppIcon.previewImage(for: choice, theme: currentTheme))
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 38, height: 38)
+    @ViewBuilder
+    private var cliStatusLabel: some View {
+        switch cliStatus {
+        case .installed(let url):
+            Text("Installed at \(url.path)")
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.settingsSecondaryText)
+                .lineLimit(2)
+                .truncationMode(.middle)
+        case .broken(let url):
+            HStack(spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
                     .accessibilityHidden(true)
-
-                if choice == .automatic {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                        .frame(width: 16, height: 16)
-                        .background {
-                            Circle()
-                                .fill(Palette.settingsInputFill)
-                                .overlay {
-                                    Circle().strokeBorder(Palette.hairline, lineWidth: 0.5)
-                                }
-                        }
-                        .padding(4)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .accessibilityHidden(true)
-                }
+                Text("Broken link at \(url.path) — reinstall or uninstall to fix")
+                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .font(SettingsType.rowDetail)
+            .foregroundStyle(Palette.healthWarn)
+        case .notInstalled:
+            Text("Not installed · Use token-taken in Terminal")
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.settingsSecondaryText)
         }
-        .onHover { hovering in
-            if hovering {
-                hoveredChoice = choice
-            } else if hoveredChoice == choice {
-                hoveredChoice = nil
-            }
-        }
-        .focused($focusedChoice, equals: choice)
-        .onKeyPress(.leftArrow) {
-            moveSelection(by: -1)
-            return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            moveSelection(by: 1)
-            return .handled
-        }
-        .accessibilityLabel(Text(choice.title))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func moveSelection(by offset: Int) {
-        let choices = AppIconChoice.allCases
-        guard let index = choices.firstIndex(of: selection) else { return }
-        let next = choices[min(max(index + offset, 0), choices.count - 1)]
-        selection = next
-        focusedChoice = next
+    private func refreshCLIStatus() {
+        cliStatusGeneration &+= 1
+        let generation = cliStatusGeneration
+        cliStatusTask?.cancel()
+        let task = Task.detached(priority: .utility) {
+            CLIInstaller.detectStatus()
+        }
+        cliStatusTask = task
+        Task { @MainActor in
+            let detected = await task.value
+            guard !task.isCancelled, cliStatusGeneration == generation else { return }
+            cliStatus = detected
+        }
+    }
+
+    private func installCLI() {
+        do {
+            if let result = try CLIInstaller.install() {
+                if let exportLine = result.exportPATHLine {
+                    installationMessage = String(
+                        localized: "Installed at \(result.destination.path)\nThis folder is not in PATH. Add to your shell profile:\n\(exportLine)"
+                    )
+                } else {
+                    installationMessage = String(localized: "Installed at \(result.destination.path)")
+                }
+                installationFailed = false
+                refreshCLIStatus()
+            }
+        } catch {
+            installationMessage = error.localizedDescription
+            installationFailed = true
+            refreshCLIStatus()
+        }
+    }
+
+    private func uninstallCLI() {
+        do {
+            switch cliStatus {
+            case .installed(let url), .broken(let url):
+                if try CLIInstaller.uninstall(at: url) {
+                    installationMessage = String(localized: "Removed \(url.path)")
+                    installationFailed = false
+                }
+            case .notInstalled:
+                break
+            }
+            refreshCLIStatus()
+        } catch {
+            installationMessage = error.localizedDescription
+            installationFailed = true
+            refreshCLIStatus()
+        }
     }
 }
 
@@ -1328,7 +1369,7 @@ private struct SourcesSettingsTab: View {
         let ledger = makeLedger()
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Installed harnesses")
+                SettingsGroupCaption(title: "Installed data sources")
 
                 SettingsRowsGroup {
                     VisibleMinuteTimeline { now in
@@ -1368,7 +1409,7 @@ private struct SourcesSettingsTab: View {
                     }
                 }
 
-                Text("Harnesses are detected automatically from local logs.")
+                Text("Data sources are detected automatically from local logs.")
                     .font(SettingsType.rowDetail)
                     .foregroundStyle(Palette.settingsSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1422,11 +1463,11 @@ private struct SourcesSettingsTab: View {
             VStack(alignment: .leading, spacing: 2) {
                 Group {
                     if installed.isEmpty {
-                        Text("No installed harnesses found")
+                        Text("No installed data sources found")
                     } else if installed.count == 1 {
-                        Text("1 harness")
+                        Text("1 data source")
                     } else {
-                        Text("\(installed.count) harnesses")
+                        Text("\(installed.count) data sources")
                     }
                 }
                 .font(SettingsType.rowTitle)
@@ -1755,7 +1796,7 @@ private struct InstalledHarnessTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: entry.source.name))
         .accessibilityValue(Text(verbatim: accessibilityValueText))
-        .accessibilityHint(Text("Press to show harness details"))
+        .accessibilityHint(Text("Press to show data source details"))
     }
 
     @ViewBuilder
@@ -1906,7 +1947,7 @@ private struct NotInstalledHarnessTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: source.name))
         .accessibilityValue(Text("Not installed"))
-        .accessibilityHint(Text("Press to show harness details"))
+        .accessibilityHint(Text("Press to show data source details"))
     }
 }
 
@@ -1991,6 +2032,8 @@ private struct SyncSettingsTab: View {
     @Environment(AppModel.self) private var model
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isSyncDetailsExpanded = false
     @State private var iCloudRootAvailable = true
     @State private var isEditingS3 = false
     @State private var draftPreset: S3ProviderPreset = .cloudflareR2
@@ -2010,6 +2053,65 @@ private struct SyncSettingsTab: View {
     @State private var iCloudCheckTask: Task<Bool, Never>?
     @State private var iCloudCheckGeneration: UInt64 = 0
 
+    private struct CollapsedSyncSummary {
+        let text: String
+        let isWarning: Bool
+    }
+
+    private var activeLocale: Locale {
+        settings.language.locale ?? locale
+    }
+
+    private var activeRemovalFailure: MobileReportRemovalFailure? {
+        refreshCoordinator?.mobileReportRemovalFailure ?? model.mobileReportRemovalFailure
+    }
+
+    private var hasMobileReportRemovalFailure: Bool {
+        activeRemovalFailure != nil
+    }
+
+    private var isSyncConfigured: Bool {
+        switch settings.syncMode {
+        case .off:
+            false
+        case .iCloud:
+            true
+        case .s3:
+            settings.s3Config?.isComplete == true
+        }
+    }
+
+    private var hasActiveSyncIssue: Bool {
+        let mobileStatus = refreshCoordinator?.mobileReportStatus ?? .disabled
+        let mobileFailed: Bool = if case .failed = mobileStatus { true } else { false }
+        let mobileUnavailable: Bool = if case .unavailable = mobileStatus { true } else { false }
+        switch settings.syncMode {
+        case .off:
+            return false
+        case .iCloud:
+            let iCloudUnavailable = refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable
+            return iCloudUnavailable || refreshCoordinator?.syncFailed == true || mobileFailed || mobileUnavailable
+        case .s3:
+            return refreshCoordinator?.syncFailed == true || s3FormError != nil || mobileFailed || mobileUnavailable
+        }
+    }
+
+    private var shouldAutoExpandSyncDetails: Bool {
+        guard settings.syncMode != .off else { return false }
+        return !isSyncConfigured || isEditingS3 || hasActiveSyncIssue || hasMobileReportRemovalFailure
+    }
+
+    private var showsSyncDetails: Bool {
+        if settings.syncMode != .off {
+            return isSyncDetailsExpanded
+        }
+        return hasMobileReportRemovalFailure
+    }
+
+    private var syncRevealAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86)
+    }
+
     private var syncMethodHelp: LocalizedStringKey? {
         switch settings.syncMode {
         case .off:
@@ -2018,6 +2120,100 @@ private struct SyncSettingsTab: View {
             "Only aggregate token counts and a random device ID are stored in iCloud Drive."
         case .s3:
             "Only aggregate token counts and a random device ID are stored in your S3 bucket."
+        }
+    }
+
+    private var collapsedSyncSummary: CollapsedSyncSummary? {
+        guard settings.syncMode != .off else { return nil }
+        let mobileStatus = refreshCoordinator?.mobileReportStatus ?? .disabled
+        let isMobilePublished: Bool = if case .published = mobileStatus { true } else { false }
+        let isMobileFailed: Bool = if case .failed = mobileStatus { true } else { false }
+        let isMobileUnavailable: Bool = if case .unavailable = mobileStatus { true } else { false }
+        let hasRemovalIssue = hasMobileReportRemovalFailure
+
+        switch settings.syncMode {
+        case .off:
+            return nil
+
+        case .iCloud:
+            var parts = [String(localized: "iCloud Drive", locale: activeLocale)]
+            let iCloudUnavailable = refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable
+            let syncFailed = refreshCoordinator?.syncFailed == true
+            let notSignedIn = isMobileUnavailable && refreshCoordinator?.iCloudSignedIn == false
+            let isWarning: Bool
+            if iCloudUnavailable || syncFailed || notSignedIn {
+                parts.append(String(localized: "Unavailable", locale: activeLocale))
+                isWarning = true
+            } else if isMobileFailed {
+                parts.append(String(localized: "Publish failed", locale: activeLocale))
+                isWarning = true
+            } else if isMobileUnavailable {
+                if refreshCoordinator?.isRefreshing == true {
+                    parts.append(String(localized: "Syncing…", locale: activeLocale))
+                } else {
+                    parts.append(String(localized: "Connected", locale: activeLocale))
+                }
+                parts.append(String(localized: "iPhone report unavailable", locale: activeLocale))
+                isWarning = true
+            } else {
+                if refreshCoordinator?.isRefreshing == true {
+                    parts.append(String(localized: "Syncing…", locale: activeLocale))
+                } else {
+                    parts.append(String(localized: "Connected", locale: activeLocale))
+                }
+                isWarning = hasRemovalIssue
+            }
+            if isMobilePublished {
+                parts.append(String(localized: "iPhone report published", locale: activeLocale))
+            }
+            return CollapsedSyncSummary(text: parts.joined(separator: " · "), isWarning: isWarning)
+
+        case .s3:
+            guard let config = settings.s3Config, config.isComplete else {
+                return CollapsedSyncSummary(
+                    text: String(localized: "S3 sync is not configured on this Mac.", locale: activeLocale),
+                    isWarning: true
+                )
+            }
+            var parts: [String] = []
+            let providerName = presetShortTitleString(config.preset)
+            if config.preset == .custom {
+                let summary = config.displaySummary
+                parts.append(summary.isEmpty ? providerName : summary)
+            } else if !config.bucket.isEmpty {
+                parts.append("\(providerName) · \(config.bucket)")
+            } else if !config.endpointHost.isEmpty {
+                parts.append("\(providerName) · \(config.endpointHost)")
+            } else {
+                parts.append(providerName)
+            }
+
+            let syncFailed = refreshCoordinator?.syncFailed == true
+            let hasFormError = s3FormError != nil
+            let isWarning: Bool
+            if syncFailed || hasFormError {
+                parts.append(String(localized: "Connection failed", locale: activeLocale))
+                isWarning = true
+            } else if isMobileFailed {
+                parts.append(String(localized: "Connected", locale: activeLocale))
+                parts.append(String(localized: "Publish failed", locale: activeLocale))
+                isWarning = true
+            } else if isMobileUnavailable {
+                parts.append(String(localized: "Connected", locale: activeLocale))
+                parts.append(String(localized: "iPhone report unavailable", locale: activeLocale))
+                isWarning = true
+            } else {
+                if refreshCoordinator?.isRefreshing == true {
+                    parts.append(String(localized: "Syncing…", locale: activeLocale))
+                } else {
+                    parts.append(String(localized: "Connected", locale: activeLocale))
+                }
+                isWarning = hasRemovalIssue
+            }
+            if isMobilePublished {
+                parts.append(String(localized: "iPhone report published", locale: activeLocale))
+            }
+            return CollapsedSyncSummary(text: parts.joined(separator: " · "), isWarning: isWarning)
         }
     }
 
@@ -2049,127 +2245,120 @@ private struct SyncSettingsTab: View {
     }
 
     var body: some View {
-        @Bindable var settings = settings
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
                 SettingsGroupCaption(title: "Sync")
 
                 SettingsRowsGroup {
-                    SettingsControlRow(title: "Sync method", help: syncMethodHelp) {
-                        GlassMenuPicker("Sync method", selection: $settings.syncMode) {
-                            Text(syncModeTitle(settings.syncMode))
-                        } options: {
-                            Text("Off").tag(SyncMode.off)
-                            Text("iCloud Drive").tag(SyncMode.iCloud)
-                            Text("S3 object storage").tag(SyncMode.s3)
-                        }
-                    }
+                    syncParentRow
 
-                    if settings.syncMode == .iCloud {
-                        if refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable {
-                            SettingsRowDivider()
-                            syncWarningRow(Text("iCloud Drive is not available on this Mac."))
-                        } else if refreshCoordinator?.syncFailed == true {
-                            SettingsRowDivider()
-                            syncWarningRow(Text("Unavailable"))
-                        }
-
-                        SettingsRowDivider()
-                        iPhoneSyncStatusRow(for: .iCloud)
-                    } else if settings.syncMode == .s3 {
-                        if let config = settings.s3Config, !isEditingS3 {
-                            SettingsRowDivider()
-                            s3SummaryRow(config)
-                            SettingsRowDivider()
-                            s3PairingRow(config)
-                        } else {
-                            SettingsRowDivider()
-                            s3QuickPairRow
-                            SettingsRowDivider()
-                            s3ProviderRow
-                            SettingsRowDivider()
-                            s3FieldRow("Endpoint") {
-                                TextField(
-                                    "",
-                                    text: $draftEndpoint,
-                                    prompt: Text(verbatim: draftPreset.endpointPlaceholder)
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel(Text("Endpoint"))
-                            }
-                            SettingsRowDivider()
-                            s3FieldRow("Bucket") {
-                                TextField(
-                                    "",
-                                    text: $draftBucket,
-                                    prompt: Text("Bucket name")
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel(Text("Bucket"))
-                            }
-                            SettingsRowDivider()
-                            s3FieldRow("Path prefix") {
-                                TextField(
-                                    "",
-                                    text: $draftPrefix,
-                                    prompt: Text("Leave empty for bucket root")
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel(Text("Path prefix"))
-                            }
-                            SettingsRowDivider()
-                            s3FieldRow("Access Key ID") {
-                                TextField(
-                                    "",
-                                    text: $draftAccessKeyID,
-                                    prompt: Text("Access Key ID")
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel(Text("Access Key ID"))
-                            }
-                            SettingsRowDivider()
-                            s3FieldRow("Secret Access Key") {
-                                SecureField(
-                                    "",
-                                    text: $draftSecretAccessKey,
-                                    prompt: Text("Secret Access Key")
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel(Text("Secret Access Key"))
-                            }
-                            if draftPreset == .custom {
+                    SyncDetailsReveal(isExpanded: showsSyncDetails) {
+                        if settings.syncMode == .iCloud {
+                            if refreshCoordinator?.iCloudAvailable == false || !iCloudRootAvailable {
                                 SettingsRowDivider()
-                                s3FieldRow("Region") {
+                                syncWarningRow(Text("iCloud Drive is not available on this Mac."))
+                            } else if refreshCoordinator?.syncFailed == true {
+                                SettingsRowDivider()
+                                syncWarningRow(Text("Unavailable"))
+                            }
+
+                            SettingsRowDivider()
+                            iPhoneSyncStatusRow(for: .iCloud)
+                        } else if settings.syncMode == .s3 {
+                            if let config = settings.s3Config, !isEditingS3 {
+                                SettingsRowDivider()
+                                s3SummaryRow(config)
+                                SettingsRowDivider()
+                                s3PairingRow(config)
+                            } else {
+                                SettingsRowDivider()
+                                s3QuickPairRow
+                                SettingsRowDivider()
+                                s3ProviderRow
+                                SettingsRowDivider()
+                                s3FieldRow("Endpoint") {
                                     TextField(
                                         "",
-                                        text: $draftRegion,
-                                        prompt: Text(verbatim: "us-east-1")
+                                        text: $draftEndpoint,
+                                        prompt: Text(verbatim: draftPreset.endpointPlaceholder)
                                     )
                                     .labelsHidden()
-                                    .accessibilityLabel(Text("Region"))
+                                    .accessibilityLabel(Text("Endpoint"))
                                 }
                                 SettingsRowDivider()
-                                SettingsControlRow(title: "Addressing style") {
-                                    GlassMenuPicker("Addressing style", selection: $draftAddressingStyle) {
-                                        Text(addressingStyleTitle(draftAddressingStyle))
-                                    } options: {
-                                        Text("Path-style").tag(S3AddressingStyle.path)
-                                        Text("Virtual-hosted").tag(S3AddressingStyle.virtualHosted)
-                                    }
-                                    .disabled(isProbingS3)
+                                s3FieldRow("Bucket") {
+                                    TextField(
+                                        "",
+                                        text: $draftBucket,
+                                        prompt: Text("Bucket name")
+                                    )
+                                    .labelsHidden()
+                                    .accessibilityLabel(Text("Bucket"))
                                 }
+                                SettingsRowDivider()
+                                s3FieldRow("Path prefix") {
+                                    TextField(
+                                        "",
+                                        text: $draftPrefix,
+                                        prompt: Text("Leave empty for bucket root")
+                                    )
+                                    .labelsHidden()
+                                    .accessibilityLabel(Text("Path prefix"))
+                                }
+                                SettingsRowDivider()
+                                s3FieldRow("Access Key ID") {
+                                    TextField(
+                                        "",
+                                        text: $draftAccessKeyID,
+                                        prompt: Text("Access Key ID")
+                                    )
+                                    .labelsHidden()
+                                    .accessibilityLabel(Text("Access Key ID"))
+                                }
+                                SettingsRowDivider()
+                                s3FieldRow("Secret Access Key") {
+                                    SecureField(
+                                        "",
+                                        text: $draftSecretAccessKey,
+                                        prompt: Text("Secret Access Key")
+                                    )
+                                    .labelsHidden()
+                                    .accessibilityLabel(Text("Secret Access Key"))
+                                }
+                                if draftPreset == .custom {
+                                    SettingsRowDivider()
+                                    s3FieldRow("Region") {
+                                        TextField(
+                                            "",
+                                            text: $draftRegion,
+                                            prompt: Text(verbatim: "us-east-1")
+                                        )
+                                        .labelsHidden()
+                                        .accessibilityLabel(Text("Region"))
+                                    }
+                                    SettingsRowDivider()
+                                    SettingsControlRow(title: "Addressing style") {
+                                        GlassMenuPicker("Addressing style", selection: $draftAddressingStyle) {
+                                            Text(addressingStyleTitle(draftAddressingStyle))
+                                        } options: {
+                                            Text("Path-style").tag(S3AddressingStyle.path)
+                                            Text("Virtual-hosted").tag(S3AddressingStyle.virtualHosted)
+                                        }
+                                        .disabled(isProbingS3)
+                                    }
+                                }
+                                SettingsRowDivider()
+                                s3FormFooterRow
                             }
+
                             SettingsRowDivider()
-                            s3FormFooterRow
+                            iPhoneSyncStatusRow(for: .s3)
                         }
 
-                        SettingsRowDivider()
-                        iPhoneSyncStatusRow(for: .s3)
-                    }
-
-                    if let removalFailure = refreshCoordinator?.mobileReportRemovalFailure ?? model.mobileReportRemovalFailure {
-                        SettingsRowDivider()
-                        mobileReportRemovalFailureRow(removalFailure)
+                        if let removalFailure = activeRemovalFailure {
+                            SettingsRowDivider()
+                            mobileReportRemovalFailureRow(removalFailure)
+                        }
                     }
                 }
             }
@@ -2237,7 +2426,10 @@ private struct SyncSettingsTab: View {
                 }
             }
         }
-        .onAppear(perform: refreshICloudRootAvailability)
+        .onAppear {
+            refreshICloudRootAvailability()
+            setSyncDetailsExpanded(shouldAutoExpandSyncDetails, animated: false)
+        }
         .onChange(of: model.lastUpdated) { _, _ in refreshICloudRootAvailability() }
         .onChange(of: refreshCoordinator?.isRefreshing) { _, refreshing in
             if refreshing == false {
@@ -2254,6 +2446,27 @@ private struct SyncSettingsTab: View {
                 s3FormError = nil
                 isShowingQRPopover = false
             }
+            setSyncDetailsExpanded(shouldAutoExpandSyncDetails)
+        }
+        .onChange(of: isSyncConfigured) { _, configured in
+            if settings.syncMode != .off && !configured {
+                setSyncDetailsExpanded(true)
+            }
+        }
+        .onChange(of: isEditingS3) { _, editing in
+            if editing {
+                setSyncDetailsExpanded(true)
+            }
+        }
+        .onChange(of: hasActiveSyncIssue) { _, hasIssue in
+            if hasIssue {
+                setSyncDetailsExpanded(true)
+            }
+        }
+        .onChange(of: hasMobileReportRemovalFailure) { _, hasFailure in
+            if hasFailure {
+                setSyncDetailsExpanded(true)
+            }
         }
         .onDisappear {
             probeTask?.cancel()
@@ -2263,6 +2476,85 @@ private struct SyncSettingsTab: View {
             iCloudCheckTask?.cancel()
             iCloudCheckTask = nil
         }
+    }
+
+    private var syncParentRow: some View {
+        @Bindable var settings = settings
+        let isCollapsible = settings.syncMode != .off
+        let showSummary = isCollapsible && !isSyncDetailsExpanded
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sync method")
+                    .font(SettingsType.rowTitle)
+                    .foregroundStyle(Palette.settingsPrimaryText)
+
+                if showSummary, let summary = collapsedSyncSummary {
+                    HStack(alignment: .center, spacing: 6) {
+                        Circle()
+                            .fill(summary.isWarning ? Palette.healthWarn : Palette.healthOK)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(verbatim: summary.text)
+                            .font(SettingsType.rowDetail)
+                            .foregroundStyle(summary.isWarning ? Palette.healthWarn : Palette.settingsSecondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                } else if let help = syncMethodHelp {
+                    Text(help)
+                        .font(SettingsType.rowDetail)
+                        .foregroundStyle(Palette.settingsSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isCollapsible {
+                    toggleSyncDetails()
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            HStack(spacing: 6) {
+                GlassMenuPicker("Sync method", selection: $settings.syncMode) {
+                    Text(syncModeTitle(settings.syncMode))
+                } options: {
+                    Text("Off").tag(SyncMode.off)
+                    Text("iCloud Drive").tag(SyncMode.iCloud)
+                    Text("S3 object storage").tag(SyncMode.s3)
+                }
+
+                if isCollapsible {
+                    SyncDisclosureButton(
+                        isExpanded: isSyncDetailsExpanded,
+                        action: toggleSyncDetails
+                    )
+                }
+            }
+        }
+        .padding(.leading, SettingsMetrics.rowLeading)
+        .padding(.trailing, SettingsMetrics.rowTrailing)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+    }
+
+    private func setSyncDetailsExpanded(_ expanded: Bool, animated: Bool = true) {
+        guard isSyncDetailsExpanded != expanded else { return }
+        if !expanded {
+            isShowingQRPopover = false
+        }
+        if animated, let animation = syncRevealAnimation {
+            withAnimation(animation) {
+                isSyncDetailsExpanded = expanded
+            }
+        } else {
+            isSyncDetailsExpanded = expanded
+        }
+    }
+
+    private func toggleSyncDetails() {
+        guard settings.syncMode != .off else { return }
+        setSyncDetailsExpanded(!isSyncDetailsExpanded)
     }
 
     // MARK: - iPhone sync status row
@@ -2674,6 +2966,16 @@ private struct SyncSettingsTab: View {
         }
     }
 
+    private func presetShortTitleString(_ preset: S3ProviderPreset) -> String {
+        switch preset {
+        case .cloudflareR2: String(localized: "Cloudflare R2", locale: activeLocale)
+        case .aliyunOSS: String(localized: "Aliyun OSS", locale: activeLocale)
+        case .tencentCOS: String(localized: "Tencent COS", locale: activeLocale)
+        case .backblazeB2: String(localized: "Backblaze B2", locale: activeLocale)
+        case .custom: String(localized: "Custom S3", locale: activeLocale)
+        }
+    }
+
     private func addressingStyleTitle(_ style: S3AddressingStyle) -> LocalizedStringKey {
         switch style {
         case .path: "Path-style"
@@ -2770,6 +3072,61 @@ private struct SyncSettingsTab: View {
         .padding(.vertical, SettingsMetrics.rowVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SyncDisclosureButton: View {
+    let isExpanded: Bool
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        Button(action: action) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHovered ? Palette.settingsPrimaryText : Palette.settingsSecondaryText)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .animation(
+                    reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82),
+                    value: isExpanded
+                )
+                .frame(width: 28, height: 28)
+                .background {
+                    shape.fill(isHovered ? Palette.settingsOverlay(0.07) : .clear)
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(Text(isExpanded ? "Hide sync details" : "Show sync details"))
+        .accessibilityLabel(Text(isExpanded ? "Hide sync details" : "Show sync details"))
+    }
+}
+
+private struct SyncDetailsReveal<Content: View>: View {
+    let isExpanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .opacity.combined(with: .move(edge: .top))
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 }
 
@@ -2995,7 +3352,7 @@ private struct AboutStickyStatusPills: View {
 
     private var identityPill: some View {
         HStack(spacing: 6) {
-            Image(nsImage: ThemeAppIcon.activeImage(choice: settings.appIconChoice, theme: settings.theme))
+            Image(nsImage: ThemeAppIcon.image(for: settings.theme))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 20, height: 20)
@@ -3173,7 +3530,7 @@ private struct AboutStickyStatusPills: View {
 
 private struct BundledAboutResources: Sendable {
     let changelogText: String?
-    let thirdPartyNoticesURL: URL?
+    let thirdPartyNoticesText: String?
 }
 
 private final class BundledAboutResourcesCache: @unchecked Sendable {
@@ -3197,10 +3554,14 @@ private final class BundledAboutResourcesCache: @unchecked Sendable {
         } else {
             nil
         }
-        let noticesURL = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")
+        let thirdPartyNoticesText: String? = if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
+            try? String(contentsOf: url, encoding: .utf8)
+        } else {
+            nil
+        }
         let loaded = BundledAboutResources(
             changelogText: changelogText,
-            thirdPartyNoticesURL: noticesURL
+            thirdPartyNoticesText: thirdPartyNoticesText
         )
         lock.lock()
         defer { lock.unlock() }
@@ -3212,18 +3573,165 @@ private final class BundledAboutResourcesCache: @unchecked Sendable {
     }
 }
 
+// MARK: - License & Privacy
+
+private struct LicensePrivacySettingsTab: View {
+    @State private var thirdPartyNoticesText: String? = BundledAboutResourcesCache.shared.cachedValue()?.thirdPartyNoticesText
+    @State private var isShowingThirdPartyNotices = false
+    @State private var bundledResourcesTask: Task<BundledAboutResources, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                SettingsGroupCaption(title: "License")
+
+                SettingsRowsGroup {
+                    SettingsValueRow(label: "License", value: Text(verbatim: "MIT"))
+                    SettingsRowDivider()
+                    SettingsValueRow(
+                        label: "Acknowledgements",
+                        value: Text(verbatim: "tokscale, TokenTracker, Token Monitor")
+                    )
+                    SettingsRowDivider()
+                    SettingsControlRow(title: "Open-source licenses") {
+                        HStack(spacing: 0) {
+                            SettingsSecondaryButton("Third-party notices") {
+                                isShowingThirdPartyNotices = true
+                            }
+                            .disabled(thirdPartyNoticesText == nil)
+                        }
+                        .accessibilityElement(children: .contain)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
+                SettingsGroupCaption(title: "Privacy")
+
+                SettingsRowsGroup {
+                    SettingsDetailRow(
+                        title: "Local logs",
+                        detail: "Read-only parsing on this Mac. Existing tool logs are never modified or deleted."
+                    )
+                    SettingsRowDivider()
+                    SettingsDetailRow(
+                        title: "Content & credentials",
+                        detail: "Prompts, responses, file paths, and project names stay on this Mac. S3 credentials stay local unless you explicitly copy a Sync Key or scan a pairing QR code."
+                    )
+                    SettingsRowDivider()
+                    SettingsDetailRow(
+                        title: "Telemetry",
+                        detail: "No analytics, crash uploads, or tracking."
+                    )
+                    SettingsRowDivider()
+                    SettingsDetailRow(
+                        title: "Optional sync",
+                        detail: "When enabled, aggregate token counts by harness and model, device names and random IDs, timestamps, time zones, and sync status are stored in your own iCloud or S3 bucket."
+                    )
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingThirdPartyNotices) {
+            ThirdPartyNoticesSheet(noticesText: thirdPartyNoticesText ?? "")
+        }
+        .onAppear(perform: loadBundledResources)
+        .onDisappear {
+            bundledResourcesTask?.cancel()
+            bundledResourcesTask = nil
+        }
+    }
+
+    private func loadBundledResources() {
+        if let cached = BundledAboutResourcesCache.shared.cachedValue() {
+            thirdPartyNoticesText = cached.thirdPartyNoticesText
+            return
+        }
+        bundledResourcesTask?.cancel()
+        let task = Task.detached(priority: .utility) {
+            BundledAboutResourcesCache.shared.loadIfNeeded()
+        }
+        bundledResourcesTask = task
+        Task { @MainActor in
+            let resources = await task.value
+            guard !task.isCancelled else { return }
+            thirdPartyNoticesText = resources.thirdPartyNoticesText
+        }
+    }
+}
+
+private struct ThirdPartyNoticesSheet: View {
+    let noticesText: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                Text("Third-party notices")
+                    .font(SettingsType.sectionHeader)
+                    .foregroundStyle(Palette.settingsPrimaryText)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 12)
+
+                SettingsSecondaryButton("Close") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                .help(Text("Close (Esc)"))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+
+            Divider()
+
+            ThirdPartyNoticesTextView(text: noticesText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 620, height: 480)
+        .background(Palette.solid)
+    }
+}
+
+private struct ThirdPartyNoticesTextView: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSTextView.scrollableTextView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        if let textView = scrollView.documentView as? NSTextView {
+            textView.isEditable = false
+            textView.isSelectable = true
+            textView.isRichText = false
+            textView.importsGraphics = false
+            textView.drawsBackground = false
+            textView.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+            textView.textColor = NSColor.secondaryLabelColor
+            textView.textContainerInset = NSSize(width: 18, height: 14)
+            textView.textContainer?.lineFragmentPadding = 0
+            textView.string = text
+        }
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        if textView.string != text {
+            textView.string = text
+        }
+    }
+}
+
+// MARK: - Version
+
 private struct AboutSettingsTab: View {
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var cliStatus: CLIInstaller.Status = .notInstalled
     @State private var bundledChangelogText: String? = BundledAboutResourcesCache.shared.cachedValue()?.changelogText
-    @State private var thirdPartyNoticesURL: URL? = BundledAboutResourcesCache.shared.cachedValue()?.thirdPartyNoticesURL
-    @State private var installationMessage: String?
-    @State private var installationFailed = false
     @State private var isWhatsNewExpanded = false
-    @State private var cliStatusTask: Task<CLIInstaller.Status, Never>?
-    @State private var cliStatusGeneration: UInt64 = 0
     @State private var bundledResourcesTask: Task<BundledAboutResources, Never>?
 
     private static let releasesURL = TokenTakenUpdates.releasesPageURL
@@ -3347,7 +3855,7 @@ private struct AboutSettingsTab: View {
 
                 SettingsRowsGroup {
                     HStack(spacing: 14) {
-                        Image(nsImage: ThemeAppIcon.activeImage(choice: settings.appIconChoice, theme: settings.theme))
+                        Image(nsImage: ThemeAppIcon.image(for: settings.theme))
                             .resizable()
                             .interpolation(.high)
                             .frame(width: 56, height: 56)
@@ -3398,71 +3906,8 @@ private struct AboutSettingsTab: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
-
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "Command-Line Tool")
-
-                SettingsRowsGroup {
-                    HStack(alignment: .center, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: "token-taken")
-                                .font(SettingsType.rowTitle)
-                                .foregroundStyle(Palette.settingsPrimaryText)
-                            cliStatusLabel
-                        }
-                        Spacer(minLength: 12)
-                        HStack(spacing: 8) {
-                            secondaryActionButton("Install", action: install)
-                            secondaryActionButton("Uninstall", action: uninstall)
-                                .disabled(cliStatus == .notInstalled)
-                        }
-                    }
-                    .padding(.leading, SettingsMetrics.rowLeading)
-                    .padding(.trailing, SettingsMetrics.rowTrailing)
-                    .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-
-                    if let installationMessage {
-                        SettingsRowDivider()
-
-                        Text(installationMessage)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(installationFailed ? SourceHealth.State.failed.dotColor : Palette.settingsSecondaryText)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, SettingsMetrics.rowLeading)
-                            .padding(.trailing, SettingsMetrics.rowTrailing)
-                            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionHeaderSpacing) {
-                SettingsGroupCaption(title: "License & Privacy")
-
-                SettingsRowsGroup {
-                    AboutValueRow(label: "License", value: Text(verbatim: "MIT"))
-                    SettingsRowDivider()
-                    AboutValueRow(label: "Acknowledgements", value: Text(verbatim: "tokscale, TokenTracker, Token Monitor"))
-                    SettingsRowDivider()
-                    SettingsControlRow(title: "Open-source licenses") {
-                        HStack(spacing: 0) {
-                            secondaryActionButton("Third-party notices") {
-                                if let thirdPartyNoticesURL {
-                                    NSWorkspace.shared.open(thirdPartyNoticesURL)
-                                }
-                            }
-                            .disabled(thirdPartyNoticesURL == nil)
-                        }
-                        .accessibilityElement(children: .contain)
-                    }
-                    SettingsRowDivider()
-                    AboutValueRow(label: "Privacy", value: Text("Read-only local Agent logs, no content uploads, no telemetry"))
-                }
-            }
         }
         .onAppear {
-            refreshCLIStatus()
             loadBundledResources()
             consumeExpandWhatsNewIfNeeded()
         }
@@ -3472,8 +3917,6 @@ private struct AboutSettingsTab: View {
             }
         }
         .onDisappear {
-            cliStatusTask?.cancel()
-            cliStatusTask = nil
             bundledResourcesTask?.cancel()
             bundledResourcesTask = nil
         }
@@ -3711,33 +4154,6 @@ private struct AboutSettingsTab: View {
             )
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    @ViewBuilder
-    private var cliStatusLabel: some View {
-        switch cliStatus {
-        case .installed(let url):
-            Text("Installed at \(url.path)")
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.settingsSecondaryText)
-                .lineLimit(2)
-                .truncationMode(.middle)
-        case .broken(let url):
-            HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .accessibilityHidden(true)
-                Text("Broken link at \(url.path) — reinstall or uninstall to fix")
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-            }
-            .font(SettingsType.rowDetail)
-            .foregroundStyle(Palette.healthWarn)
-        case .notInstalled:
-            Text("Not installed · Use token-taken in Terminal")
-                .font(SettingsType.rowDetail)
-                .foregroundStyle(Palette.settingsSecondaryText)
-        }
     }
 
     private var channelDetailText: String {
@@ -4002,25 +4418,9 @@ private struct AboutSettingsTab: View {
             .buttonStyle(SettingsProminentButtonStyle())
     }
 
-    private func refreshCLIStatus() {
-        cliStatusGeneration &+= 1
-        let generation = cliStatusGeneration
-        cliStatusTask?.cancel()
-        let task = Task.detached(priority: .utility) {
-            CLIInstaller.detectStatus()
-        }
-        cliStatusTask = task
-        Task { @MainActor in
-            let detected = await task.value
-            guard !task.isCancelled, cliStatusGeneration == generation else { return }
-            cliStatus = detected
-        }
-    }
-
     private func loadBundledResources() {
         if let cached = BundledAboutResourcesCache.shared.cachedValue() {
             bundledChangelogText = cached.changelogText
-            thirdPartyNoticesURL = cached.thirdPartyNoticesURL
             return
         }
         bundledResourcesTask?.cancel()
@@ -4032,46 +4432,6 @@ private struct AboutSettingsTab: View {
             let resources = await task.value
             guard !task.isCancelled else { return }
             bundledChangelogText = resources.changelogText
-            thirdPartyNoticesURL = resources.thirdPartyNoticesURL
-        }
-    }
-
-    private func install() {
-        do {
-            if let result = try CLIInstaller.install() {
-                if let exportLine = result.exportPATHLine {
-                    installationMessage = String(
-                        localized: "Installed at \(result.destination.path)\nThis folder is not in PATH. Add to your shell profile:\n\(exportLine)"
-                    )
-                } else {
-                    installationMessage = String(localized: "Installed at \(result.destination.path)")
-                }
-                installationFailed = false
-                refreshCLIStatus()
-            }
-        } catch {
-            installationMessage = error.localizedDescription
-            installationFailed = true
-            refreshCLIStatus()
-        }
-    }
-
-    private func uninstall() {
-        do {
-            switch cliStatus {
-            case .installed(let url), .broken(let url):
-                if try CLIInstaller.uninstall(at: url) {
-                    installationMessage = String(localized: "Removed \(url.path)")
-                    installationFailed = false
-                }
-            case .notInstalled:
-                break
-            }
-            refreshCLIStatus()
-        } catch {
-            installationMessage = error.localizedDescription
-            installationFailed = true
-            refreshCLIStatus()
         }
     }
 }
@@ -4176,7 +4536,7 @@ private struct SettingsProminentButtonStyle: ButtonStyle {
     }
 }
 
-private struct AboutValueRow: View {
+private struct SettingsValueRow: View {
     let label: LocalizedStringKey
     let value: Text
 
@@ -4194,6 +4554,27 @@ private struct AboutValueRow: View {
         .padding(.leading, SettingsMetrics.rowLeading)
         .padding(.trailing, SettingsMetrics.rowTrailing)
         .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SettingsDetailRow: View {
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(SettingsType.rowTitle)
+                .foregroundStyle(Palette.settingsPrimaryText)
+            Text(detail)
+                .font(SettingsType.rowDetail)
+                .foregroundStyle(Palette.settingsSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, SettingsMetrics.rowLeading)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }

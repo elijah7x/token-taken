@@ -357,6 +357,22 @@
         }
       }
     },
+    "%lld Macs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Macs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台 Mac"
+          }
+        }
+      }
+    },
     "%lld Macs are stale" : {
       "localizations" : {
         "en" : {
@@ -461,6 +477,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 台 Mac 数据不可用"
+          }
+        }
+      }
+    },
+    "%lld Macs · %lld unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Macs · %lld unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台 Mac · %lld 台不可用"
+          }
+        }
+      }
+    },
+    "%lld Macs · Partially synced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Macs · Partially synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台 Mac · 未完全同步"
+          }
+        }
+      }
+    },
+    "%lld Macs · Updating…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Macs · Updating…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台 Mac · 正在更新…"
+          }
+        }
+      }
+    },
+    "%lld data sources" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld data sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个数据源"
           }
         }
       }
@@ -769,6 +849,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 台 Mac 数据不可用"
+          }
+        }
+      }
+    },
+    "1 data source" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 data source"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个数据源"
           }
         }
       }
@@ -1307,22 +1403,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新验证步骤超时。"
-          }
-        }
-      }
-    },
-    "App icon" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App icon"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用图标"
           }
         }
       }
@@ -2181,6 +2261,22 @@
         }
       }
     },
+    "Content & credentials" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content & credentials"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内容与凭据"
+          }
+        }
+      }
+    },
     "Copied" : {
       "localizations" : {
         "en" : {
@@ -2629,6 +2725,22 @@
         }
       }
     },
+    "Data Sources" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data Sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据源"
+          }
+        }
+      }
+    },
     "Data collection" : {
       "localizations" : {
         "en" : {
@@ -2641,6 +2753,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "数据采集"
+          }
+        }
+      }
+    },
+    "Data sources are detected automatically from local logs." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data sources are detected automatically from local logs."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据源会自动从本机日志中检测。"
           }
         }
       }
@@ -3152,6 +3280,22 @@
         }
       }
     },
+    "Hide sync details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide sync details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起同步详情"
+          }
+        }
+      }
+    },
     "Higher values make the window more solid" : {
       "localizations" : {
         "en" : {
@@ -3422,6 +3566,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已安装到 %@\n此目录不在 PATH 中，请添加到你的 shell 配置文件：\n%@"
+          }
+        }
+      }
+    },
+    "Installed data sources" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed data sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检测到的数据源"
           }
         }
       }
@@ -3908,6 +4068,22 @@
         }
       }
     },
+    "Local logs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local logs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地日志"
+          }
+        }
+      }
+    },
     "Local only" : {
       "localizations" : {
         "en" : {
@@ -3936,22 +4112,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主要来自 %@"
-          }
-        }
-      }
-    },
-    "Match theme" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Match theme"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跟随主题"
           }
         }
       }
@@ -4166,6 +4326,22 @@
         }
       }
     },
+    "No analytics, crash uploads, or tracking." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No analytics, crash uploads, or tracking."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无任何使用分析、崩溃上报或行为追踪。"
+          }
+        }
+      }
+    },
     "No input tokens in this period." : {
       "localizations" : {
         "en" : {
@@ -4178,6 +4354,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本时段没有输入 token。"
+          }
+        }
+      }
+    },
+    "No installed data sources found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No installed data sources found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未检测到已安装的数据源"
           }
         }
       }
@@ -4368,6 +4560,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未检查"
+          }
+        }
+      }
+    },
+    "Not configured" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not configured"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置"
           }
         }
       }
@@ -4658,6 +4866,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开设置"
+          }
+        }
+      }
+    },
+    "Optional sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可选同步"
           }
         }
       }
@@ -5024,6 +5248,22 @@
         }
       }
     },
+    "Press to show data source details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press to show data source details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按回车查看数据源详情"
+          }
+        }
+      }
+    },
     "Press to show harness details" : {
       "localizations" : {
         "en" : {
@@ -5072,6 +5312,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐私"
+          }
+        }
+      }
+    },
+    "Prompts, responses, file paths, and project names stay on this Mac. S3 credentials stay local unless you explicitly copy a Sync Key or scan a pairing QR code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompts, responses, file paths, and project names stay on this Mac. S3 credentials stay local unless you explicitly copy a Sync Key or scan a pairing QR code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话内容、文件路径与项目名称均留在本机；S3 凭据仅存本地，只在你主动复制同步密钥或扫描配对二维码时传入另一台设备。"
           }
         }
       }
@@ -5262,6 +5518,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "只读读取本机 Agent 日志，不上传内容，无遥测"
+          }
+        }
+      }
+    },
+    "Read-only parsing on this Mac. Existing tool logs are never modified or deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read-only parsing on this Mac. Existing tool logs are never modified or deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在本机只读解析，不会修改或删除任何现有工具日志。"
           }
         }
       }
@@ -5938,6 +6210,22 @@
         }
       }
     },
+    "Show sync details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show sync details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开同步详情"
+          }
+        }
+      }
+    },
     "Show top 4" : {
       "localizations" : {
         "en" : {
@@ -5998,6 +6286,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示构成详情"
+          }
+        }
+      }
+    },
+    "Shows device details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows device details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看设备明细"
           }
         }
       }
@@ -6240,6 +6544,22 @@
         }
       }
     },
+    "Sync unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步不可用"
+          }
+        }
+      }
+    },
     "Synced" : {
       "localizations" : {
         "en" : {
@@ -6294,6 +6614,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "茶垄"
+          }
+        }
+      }
+    },
+    "Telemetry" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telemetry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遥测"
           }
         }
       }
@@ -7630,6 +7966,12 @@
     },
     "Version" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7802,6 +8144,22 @@
         }
       }
     },
+    "When enabled, aggregate token counts by harness and model, device names and random IDs, timestamps, time zones, and sync status are stored in your own iCloud or S3 bucket." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When enabled, aggregate token counts by harness and model, device names and random IDs, timestamps, time zones, and sync status are stored in your own iCloud or S3 bucket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启后，仅将按工具与模型汇总的 Token 计数、设备名称与随机 ID、时间戳、时区及同步状态存至你自己的 iCloud 或 S3 存储桶。"
+          }
+        }
+      }
+    },
     "When off, Token Taken stays in the Dock instead." : {
       "localizations" : {
         "en" : {
@@ -7968,6 +8326,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud 同步"
+          }
+        }
+      }
+    },
+    "iPhone report published" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone report published"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已发布 iPhone 报告"
+          }
+        }
+      }
+    },
+    "iPhone report unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone report unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 报告不可用"
           }
         }
       }

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 import TokenTakenKit
 
@@ -218,67 +219,32 @@ enum FieldTreemap {
 
 // MARK: - App icon
 
-enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
-    case automatic = "automatic"
-    case liquidGlass = "liquid-glass"
-    case field = "field"
-
-    var id: String { rawValue }
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .automatic: "Match theme"
-        case .liquidGlass: "Liquid Glass"
-        case .field: "Field"
-        }
-    }
-
-    func resolvedTheme(for current: AppTheme) -> AppTheme {
-        switch self {
-        case .automatic: current
-        case .liquidGlass: .liquidGlass
-        case .field: .field
-        }
-    }
-}
-
-/// Manages the runtime Dock/application icon choice while keeping bundled Field artwork
-/// available for previews and share cards. Never writes a custom icon onto the app bundle in Finder;
-/// removes legacy custom Finder icons once.
+/// Manages the runtime Dock/application icon for the active theme while leaving the signed bundle untouched.
 @MainActor
 enum ThemeAppIcon {
     static let defaultImage: NSImage =
         Bundle.main.image(forResource: "AppIcon")
         ?? NSImage(named: NSImage.applicationIconName)
         ?? NSApplication.shared.applicationIconImage
-    private static let fieldImage = bundledIcon("FieldAppIcon")
-    private static let legacyIconCleanupKey = "legacyThemeAppIconCleanupComplete"
-    private static var cleanupAttempted = false
+    private static var cachedFieldImage: NSImage?
     private static var lastAppliedTheme: AppTheme?
+    private static let legacyIconCleanupKey = "legacyThemeAppIconCleanupComplete"
+    private static let legacyFieldIconSHA256 = "8587e0d4bc193194829dcbfa57a49c977024bc1e2ecafc98ba0b5134a302052b"
+    private static var cleanupAttempted = false
 
-    private static func bundledIcon(_ name: String) -> NSImage? {
-        Bundle.main.url(forResource: name, withExtension: "icns").flatMap(NSImage.init(contentsOf:))
-    }
-
-    static func image(for theme: AppTheme) -> NSImage? {
+    static func image(for theme: AppTheme) -> NSImage {
         switch theme {
-        case .field: fieldImage
-        case .liquidGlass: nil
+        case .liquidGlass:
+            return defaultImage
+        case .field:
+            if let cachedFieldImage { return cachedFieldImage }
+            let rendered = buildFieldShaderImage(from: defaultImage)
+            cachedFieldImage = rendered
+            return rendered
         }
     }
 
-    static func previewImage(for choice: AppIconChoice, theme: AppTheme) -> NSImage {
-        switch choice.resolvedTheme(for: theme) {
-        case .field: fieldImage ?? defaultImage
-        case .liquidGlass: defaultImage
-        }
-    }
-
-    static func activeImage(choice: AppIconChoice, theme: AppTheme) -> NSImage {
-        previewImage(for: choice, theme: theme)
-    }
-
-    static func apply(choice: AppIconChoice, theme: AppTheme, defaults: UserDefaults = .standard) {
+    static func apply(_ theme: AppTheme, force: Bool = false, defaults: UserDefaults = .standard) {
         #if DEBUG
         if SyntheticLaunchOptions.current != nil { return }
         #endif
@@ -286,44 +252,36 @@ enum ThemeAppIcon {
         guard NSApp != nil else { return }
         // Capture the bundle's default icon before mutating `applicationIconImage`.
         _ = defaultImage
-        let target = choice.resolvedTheme(for: theme)
-        guard lastAppliedTheme != target else { return }
-        lastAppliedTheme = target
-        NSApplication.shared.applicationIconImage = (target == .liquidGlass ? nil : image(for: target))
+        guard force || lastAppliedTheme != theme else { return }
+        lastAppliedTheme = theme
+        NSApplication.shared.applicationIconImage = (theme == .liquidGlass ? nil : image(for: .field))
         NSApplication.shared.dockTile.display()
     }
 
-    static func apply(_ theme: AppTheme, defaults: UserDefaults = .standard) {
-        apply(choice: .liquidGlass, theme: theme, defaults: defaults)
-    }
-
-    /// Removes only a recognized legacy Field icon. Other custom icons belong to the user and stay intact.
+    /// Removes only a recognized legacy Field Finder icon written by older releases.
+    /// User-installed custom icons are preserved untouched.
     private static func removeLegacyFinderIconIfNeeded(defaults: UserDefaults) {
         guard !cleanupAttempted, !defaults.bool(forKey: legacyIconCleanupKey) else { return }
         cleanupAttempted = true
         let path = Bundle.main.bundlePath
-        guard let isLegacyThemeIcon = legacyThemeIconStatus(at: path) else { return }
-        if !isLegacyThemeIcon {
+        guard let isLegacy = isLegacyFieldFinderIcon(at: path) else { return }
+        if !isLegacy {
             defaults.set(true, forKey: legacyIconCleanupKey)
             return
         }
-        let removed = NSWorkspace.shared.setIcon(nil, forFile: path, options: [])
-        if removed {
+        if NSWorkspace.shared.setIcon(nil, forFile: path, options: []) {
             defaults.set(true, forKey: legacyIconCleanupKey)
         }
     }
 
-    private static func legacyThemeIconStatus(at path: String) -> Bool? {
-        let currentData = normalizedIconData(NSWorkspace.shared.icon(forFile: path))
-        guard let currentData else { return nil }
-        for image in [fieldImage] {
-            guard let legacyData = normalizedIconData(image) else { return nil }
-            if legacyData == currentData { return true }
+    private static func isLegacyFieldFinderIcon(at path: String) -> Bool? {
+        guard let digest = normalizedIconDigest(NSWorkspace.shared.icon(forFile: path)) else {
+            return nil
         }
-        return false
+        return digest == legacyFieldIconSHA256
     }
 
-    private static func normalizedIconData(_ image: NSImage?) -> Data? {
+    private static func normalizedIconDigest(_ image: NSImage?) -> String? {
         guard let image, let representation = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: 128,
@@ -333,9 +291,11 @@ enum ThemeAppIcon {
             hasAlpha: true,
             isPlanar: false,
             colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ) else { return nil }
+            bytesPerRow: 128 * 4,
+            bitsPerPixel: 32
+        ), let bitmapData = representation.bitmapData else {
+            return nil
+        }
 
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -348,6 +308,141 @@ enum ThemeAppIcon {
             operation: .sourceOver,
             fraction: 1
         )
-        return representation.representation(using: .png, properties: [:])
+        let rawBytes = Data(bytes: bitmapData, count: 128 * 128 * 4)
+        return SHA256.hash(data: rawBytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    struct FieldShaderParameters: Sendable {
+        let coinHue: Double
+        let coinSatScale: Double
+        let coinLightScale: Double
+        let plateHue: Double
+        let plateSatScale: Double
+
+        /// Approved Field shader parameters matching the design-archive shader gallery 1:1.
+        static let fieldDefault = FieldShaderParameters(
+            coinHue: 33.8,
+            coinSatScale: 0.425,
+            coinLightScale: 0.898,
+            plateHue: 30.9,
+            plateSatScale: 0.678
+        )
+    }
+
+    private static func buildFieldShaderImage(
+        from source: NSImage,
+        parameters: FieldShaderParameters = .fieldDefault
+    ) -> NSImage {
+        let size = 512
+        let drawRect = CGRect(x: 0, y: 0, width: size, height: size)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: size,
+                  height: size,
+                  bitsPerComponent: 8,
+                  bytesPerRow: size * 4,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+              ),
+              let rawData = context.data
+        else {
+            return source
+        }
+
+        context.clear(drawRect)
+        if let bestBitmap = source.representations
+            .compactMap({ $0 as? NSBitmapImageRep })
+            .filter({ $0.pixelsWide >= size && $0.pixelsHigh >= size })
+            .min(by: { $0.pixelsWide < $1.pixelsWide }),
+           let sourceCG = bestBitmap.cgImage
+        {
+            context.interpolationQuality = .high
+            context.draw(sourceCG, in: drawRect)
+        } else {
+            var proposed = drawRect
+            if let sourceCG = source.cgImage(forProposedRect: &proposed, context: nil, hints: nil) {
+                context.interpolationQuality = .high
+                context.draw(sourceCG, in: drawRect)
+            } else {
+                NSGraphicsContext.saveGraphicsState()
+                let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
+                NSGraphicsContext.current = graphicsContext
+                graphicsContext.imageInterpolation = .high
+                source.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+
+        let coinBasis = hslBasis(hue: parameters.coinHue)
+        let plateBasis = hslBasis(hue: parameters.plateHue)
+        let anchor = 0.65 * parameters.coinLightScale
+
+        let pixels = rawData.bindMemory(to: UInt8.self, capacity: size * size * 4)
+        for index in 0..<(size * size) {
+            let offset = index * 4
+            let aByte = pixels[offset + 3]
+            if aByte == 0 { continue }
+
+            let a = Double(aByte) / 255.0
+            let r = min(max(Double(pixels[offset]) / 255.0 / a, 0.0), 1.0)
+            let g = min(max(Double(pixels[offset + 1]) / 255.0 / a, 0.0), 1.0)
+            let b = min(max(Double(pixels[offset + 2]) / 255.0 / a, 0.0), 1.0)
+
+            let hi = max(r, max(g, b))
+            let lo = min(r, min(g, b))
+            let chroma = hi - lo
+            let l = (hi + lo) * 0.5
+            let denom = 1.0 - abs(2.0 * l - 1.0)
+            let s = (chroma > 1e-6 && denom > 1e-6) ? min(max(chroma / denom, 0.0), 1.0) : 0.0
+
+            // Chroma separates the sculpted coin from the low-saturation mist plate while preserving white T/gloss.
+            let w = smoothstep(0.14, 0.36, chroma)
+            let gloss = 1.0 - smoothstep(0.93, 1.0, l)
+
+            let cl = l <= 0.65
+                ? l * parameters.coinLightScale
+                : anchor + (l - 0.65) * (1.0 - anchor) / 0.35
+            let ca = min(cl, 1.0 - cl) * min(max(s * parameters.coinSatScale, 0.0), 1.0) * gloss
+            let pa = min(l, 1.0 - l) * min(max(s * parameters.plateSatScale, 0.0), 1.0) * gloss
+
+            let pR = l + pa * plateBasis.r
+            let pG = l + pa * plateBasis.g
+            let pB = l + pa * plateBasis.b
+            let cR = cl + ca * coinBasis.r
+            let cG = cl + ca * coinBasis.g
+            let cB = cl + ca * coinBasis.b
+
+            let outR = min(max(pR + w * (cR - pR), 0.0), 1.0)
+            let outG = min(max(pG + w * (cG - pG), 0.0), 1.0)
+            let outB = min(max(pB + w * (cB - pB), 0.0), 1.0)
+
+            let maxPremul = Int(aByte)
+            pixels[offset] = UInt8(min(max(Int((outR * Double(aByte)).rounded()), 0), maxPremul))
+            pixels[offset + 1] = UInt8(min(max(Int((outG * Double(aByte)).rounded()), 0), maxPremul))
+            pixels[offset + 2] = UInt8(min(max(Int((outB * Double(aByte)).rounded()), 0), maxPremul))
+        }
+
+        guard let outputCG = context.makeImage() else { return source }
+        let rep = NSBitmapImageRep(cgImage: outputCG)
+        let imageSize = NSSize(width: size, height: size)
+        rep.size = imageSize
+        let result = NSImage(size: imageSize)
+        result.addRepresentation(rep)
+        return result
+    }
+
+    private static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
+        let t = min(max((x - edge0) / (edge1 - edge0), 0.0), 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    private static func hslBasis(hue: Double) -> (r: Double, g: Double, b: Double) {
+        func component(_ n: Double) -> Double {
+            let k = (n + hue / 30.0).truncatingRemainder(dividingBy: 12.0)
+            let wrapped = k < 0 ? k + 12.0 : k
+            return -max(-1.0, min(wrapped - 3.0, 9.0 - wrapped, 1.0))
+        }
+        return (component(0), component(8), component(4))
     }
 }

@@ -57,6 +57,7 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
     case general
     case sources
     case sync
+    case licenseAndPrivacy
     case about
 
     var id: Self { self }
@@ -64,9 +65,10 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .general: "General"
-        case .sources: "Harnesses"
+        case .sources: "Data Sources"
         case .sync: "Sync"
-        case .about: "About"
+        case .licenseAndPrivacy: "License & Privacy"
+        case .about: "Version"
         }
     }
 
@@ -75,6 +77,7 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
         case .general: "gearshape"
         case .sources: "tray"
         case .sync: "icloud"
+        case .licenseAndPrivacy: "hand.raised"
         case .about: "info.circle"
         }
     }
@@ -145,10 +148,10 @@ struct MainWindowView: View {
         .fontDesign(settings.theme == .field ? .serif : nil)
         .onAppear {
             settings.applyAppearance()
-            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+            ThemeAppIcon.apply(settings.theme, force: true)
         }
         .onChange(of: colorScheme) {
-            ThemeAppIcon.apply(choice: settings.appIconChoice, theme: settings.theme)
+            ThemeAppIcon.apply(settings.theme)
         }
         .onChange(of: dimension) {
             highlight = nil
@@ -633,16 +636,8 @@ private struct Tray: View {
 
                 Spacer(minLength: 20)
 
-                TrayDevices(summary: model.summary, isCollecting: isFirstLaunchCollecting)
-                    .padding(.horizontal, 4)
-
-                if ThemeKind.current != .field {
-                    Rectangle().fill(Palette.hairline).frame(height: ThemeChrome.ruleWidth)
-                        .padding(.vertical, 12)
-                }
-
-                TrayFooter(isFirstLaunchCollecting: isFirstLaunchCollecting)
-                    .padding(.top, ThemeKind.current == .field ? 20 : 0)
+                TrayUtilityDock(isFirstLaunchCollecting: isFirstLaunchCollecting)
+                    .padding(.horizontal, -8)
             case .settings:
                 SettingsSidebar()
             }
@@ -666,24 +661,29 @@ private struct Tray: View {
     }
 }
 
-/// Collection/sync mode on the left, refresh and Settings on the right.
-private struct TrayFooter: View {
+/// Unified, divider-free sync/device utility dock at the bottom of the tray.
+private struct TrayUtilityDock: View {
     let isFirstLaunchCollecting: Bool
 
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
     @Environment(RefreshCoordinator.self) private var refreshCoordinator: RefreshCoordinator?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.locale) private var locale
+    @State private var isHovered = false
 
-    var body: some View {
-        HStack(spacing: 6) {
-            VisibleMinuteTimeline { now in
-                modeIndicator(now: now)
-            }
-            Spacer(minLength: 4)
-            RefreshNowButton(refreshCoordinator: refreshCoordinator)
-            TraySettingsButton()
-        }
+    private enum ChevronVisibility {
+        case none
+        case always
+        case hoverOnly
+    }
+
+    private struct TriggerSubtitle {
+        let text: Text
+        var isWarning = false
+        var chevronVisibility: ChevronVisibility = .none
     }
 
     private var syncModeLabel: LocalizedStringKey {
@@ -691,6 +691,126 @@ private struct TrayFooter: View {
         case .off: "Local only"
         case .iCloud: "iCloud sync"
         case .s3: "S3 sync"
+        }
+    }
+
+    var body: some View {
+        let shape = RadiusRole.inner.shape
+        let showsBorder = ThemeKind.current == .field || reduceTransparency || colorSchemeContrast == .increased
+
+        VisibleMinuteTimeline { now in
+            let summary = model.summary
+            let readableMacs = model.readableMacs(in: summary, now: now)
+            let missingMacs = model.missingRemoteDevices(in: summary, now: now)
+            let totalMacCount = max(1, readableMacs.count + missingMacs.count)
+            let unavailableCount = countUnavailableMacs(
+                readableMacs: readableMacs,
+                missingMacs: missingMacs,
+                summary: summary,
+                now: now
+            )
+            let isRefreshing = isFirstLaunchCollecting || refreshCoordinator?.isRefreshing == true
+            let severeSyncIssue = !isFirstLaunchCollecting
+                && hasSevereSyncIssue(unavailableCount: unavailableCount, now: now)
+            let severeIssue = !isFirstLaunchCollecting && (hasSevereLocalIssue || severeSyncIssue)
+            let softIssue = !isFirstLaunchCollecting && !severeIssue && !isRefreshing && hasSoftSyncIssue(now: now)
+            let subtitle = triggerSubtitle(
+                totalMacCount: totalMacCount,
+                unavailableCount: unavailableCount,
+                isRefreshing: isRefreshing,
+                now: now
+            )
+            let openSyncSettings: (() -> Void)? = (settings.syncMode != .off || severeSyncIssue)
+                ? { router.openSettings(syncIssue: true) }
+                : nil
+
+            HStack(alignment: .center, spacing: 6) {
+                DataHoverPopover(width: 296, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .center, spacing: 5) {
+                            syncModeIcon(color: severeIssue ? Palette.healthWarn : Palette.ink3)
+
+                            Text(syncModeLabel)
+                                .font(ThemeFont.make(12, weight: .medium))
+                                .foregroundStyle(severeIssue ? Palette.healthWarn : Palette.ink1)
+                                .lineLimit(1)
+
+                            statusGlyph(
+                                hasSevereIssue: severeIssue,
+                                hasSoftIssue: softIssue,
+                                isRefreshing: isRefreshing
+                            )
+                        }
+
+                        HStack(alignment: .center, spacing: 4) {
+                            subtitle.text
+                                .font(ThemeFont.make(11, weight: subtitle.isWarning ? .medium : .regular))
+                                .foregroundStyle(subtitle.isWarning ? Palette.healthWarn : Palette.ink3)
+                                .monospacedDigit()
+                                .lineLimit(1)
+
+                            if subtitle.chevronVisibility == .always
+                                || (subtitle.chevronVisibility == .hoverOnly && isHovered)
+                            {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundStyle(Palette.ink3.opacity(isHovered ? 0.85 : 0.45))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        RadiusRole.badge.shape.fill(
+                            isHovered
+                                ? (ThemeKind.current == .field
+                                    ? FieldPalette.panel.opacity(0.65)
+                                    : Palette.settingsOverlay(0.045))
+                                : .clear
+                        )
+                    }
+                    .contentShape(RadiusRole.badge.shape)
+                    .onHover { isHovered = $0 }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(triggerAccessibilityLabel(totalMacCount: totalMacCount))
+                    .accessibilityValue(
+                        triggerAccessibilityValue(
+                            unavailableCount: unavailableCount,
+                            hasSoftIssue: softIssue,
+                            isRefreshing: isRefreshing,
+                            now: now
+                        )
+                    )
+                    .accessibilityHint(Text("Shows device details"))
+                } content: {
+                    TrayDevicesPopoverContent(
+                        summary: summary,
+                        now: now,
+                        isCollecting: isFirstLaunchCollecting,
+                        syncMode: settings.syncMode,
+                        syncModeLabel: syncModeLabel,
+                        hasSevereSyncIssue: severeSyncIssue,
+                        syncErrorMessage: syncErrorMessage,
+                        onOpenSyncSettings: openSyncSettings
+                    )
+                }
+
+                HStack(spacing: 2) {
+                    RefreshNowButton(refreshCoordinator: refreshCoordinator, compact: true)
+                    TraySettingsButton()
+                }
+            }
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .background { shape.fill(Palette.settingsTrayFill) }
+        .overlay {
+            if showsBorder {
+                shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
+            }
         }
     }
 
@@ -702,275 +822,384 @@ private struct TrayFooter: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
-        case .iCloud:
-            Image(systemName: "icloud")
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-        case .s3:
-            S3CloudGlyph()
-                .stroke(
-                    color,
-                    style: StrokeStyle(lineWidth: S3CloudGlyph.pen, lineCap: .round, lineJoin: .round)
-                )
-                .frame(width: S3CloudGlyph.width, height: S3CloudGlyph.height)
+        case .iCloud, .s3:
+            LayeredSyncCloudIcon(color: color)
                 .accessibilityHidden(true)
         }
     }
 
     @ViewBuilder
-    private func modeIndicator(now: Date) -> some View {
-        if settings.syncMode == .off {
-            HStack(spacing: 6) {
-                syncModeIcon(color: Palette.ink3)
-                Text(syncModeLabel)
-                    .font(ThemeFont.role(.caption))
-                    .foregroundStyle(Palette.ink2)
-                    .lineLimit(1)
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            let isRefreshing = isFirstLaunchCollecting || refreshCoordinator?.isRefreshing == true
-            let hasSevereWarning = !isRefreshing && hasSevereSyncIssue(now: now)
-            let hasSoftWarning = !isRefreshing && !hasSevereWarning && hasSoftSyncIssue(now: now)
-            if hasSevereWarning {
-                Button {
-                    router.openSettings(syncIssue: true)
-                } label: {
-                    HStack(spacing: 6) {
-                        syncModeIcon(color: Palette.healthWarn)
-                        Text(syncModeLabel)
-                            .font(ThemeFont.role(.sectionHeader))
-                            .foregroundStyle(Palette.healthWarn)
-                            .lineLimit(1)
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Palette.healthWarn)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(syncWarningTooltip)
-                .accessibilityLabel(Text(syncModeLabel))
-                .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
-                .accessibilityHint(Text("Opens Settings"))
-            } else if hasSoftWarning {
-                DataHoverPopover(width: 280) {
-                    HStack(spacing: 5) {
-                        syncModeIcon(color: Palette.ink3)
-                        Text(syncModeLabel)
-                            .font(ThemeFont.role(.caption))
-                            .foregroundStyle(Palette.ink2)
-                            .lineLimit(1)
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Palette.ink3)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                } content: {
-                    PartialDataHelp(
-                        reasons: model.aggregatedPartialReasons(now: now),
-                        actionTitle: "Sync settings…"
-                    ) {
-                        router.openSettings(syncIssue: true)
-                    }
-                }
-                .accessibilityLabel(Text(syncModeLabel))
-                .accessibilityValue(Text(syncWarningAccessibilityValue(now: now)))
-            } else {
-                HStack(spacing: 6) {
-                    syncModeIcon(color: Palette.ink3)
-                    Text(syncModeLabel)
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink2)
-                        .lineLimit(1)
-                    Circle()
-                        .fill(isRefreshing ? Palette.healthScan : Palette.healthOK)
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(syncModeLabel))
-                .accessibilityValue(Text(isRefreshing ? "Updating…" : "Synced"))
-            }
+    private func statusGlyph(
+        hasSevereIssue: Bool,
+        hasSoftIssue: Bool,
+        isRefreshing: Bool
+    ) -> some View {
+        if hasSevereIssue {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.healthWarn)
+                .accessibilityHidden(true)
+        } else if hasSoftIssue {
+            Image(systemName: "info.circle")
+                .font(.system(size: 10))
+                .foregroundStyle(Palette.ink3)
+                .accessibilityHidden(true)
+        } else if isRefreshing {
+            Circle()
+                .fill(Palette.healthScan)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+        } else if settings.syncMode != .off {
+            Circle()
+                .fill(Palette.healthOK)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
         }
     }
 
-    private func hasSevereSyncIssue(now: Date) -> Bool {
+    private func countUnavailableMacs(
+        readableMacs: [Breakdown],
+        missingMacs: [RemoteDeviceStatus],
+        summary: UsageSummary,
+        now: Date
+    ) -> Int {
+        let readableUnavailable = readableMacs.reduce(0) { count, device in
+            guard !model.isLocalDevice(device, in: summary) else { return count }
+            return count + (model.remoteMacStatus(for: device, in: summary)?.presentationState(now: now) == .unavailable ? 1 : 0)
+        }
+        let missingUnavailable = missingMacs.reduce(0) { count, remote in
+            count + (remote.presentationState(now: now) == .unavailable ? 1 : 0)
+        }
+        return readableUnavailable + missingUnavailable
+    }
+
+    private var hasSevereLocalIssue: Bool {
+        if model.storageError != nil || model.readError != nil {
+            return true
+        }
+        guard let engineStatus = refreshCoordinator?.engineStatus else {
+            return false
+        }
+        switch engineStatus {
+        case .found:
+            return false
+        case .missing, .invalidOverride:
+            return true
+        }
+    }
+
+    private var hasSyncTransportFailure: Bool {
         switch settings.syncMode {
         case .off:
             return false
         case .iCloud:
-            if refreshCoordinator?.iCloudAvailable == false || refreshCoordinator?.syncFailed == true || ICloudSync.defaultRoot == nil {
-                return true
-            }
+            return refreshCoordinator?.iCloudAvailable == false
+                || refreshCoordinator?.syncFailed == true
+                || ICloudSync.defaultRoot == nil
         case .s3:
-            if settings.s3Config?.isComplete != true
+            return settings.s3Config?.isComplete != true
                 || refreshCoordinator?.syncBackendAvailable == false
-                || refreshCoordinator?.syncFailed == true {
-                return true
-            }
+                || refreshCoordinator?.syncFailed == true
         }
-        if model.dataIssues(now: now).unavailableDevices > 0 {
-            return true
+    }
+
+    private func hasSevereSyncIssue(unavailableCount: Int, now: Date) -> Bool {
+        guard settings.syncMode != .off else {
+            return unavailableCount > 0
         }
-        return model.remoteDevices.contains { $0.presentationState(now: now) == .unavailable }
+        return hasSyncTransportFailure
+            || unavailableCount > 0
+            || model.remoteMacs.contains { $0.presentationState(now: now) == .unavailable }
     }
 
     private func hasSoftSyncIssue(now: Date) -> Bool {
         guard settings.syncMode != .off else { return false }
-        let issues = model.dataIssues(now: now)
-        return issues.partialDevices > 0 || model.remoteDevices.contains { $0.presentationState(now: now) == .partial }
+        return model.remoteMacs.contains { $0.presentationState(now: now) == .partial }
     }
 
-    private var syncWarningTooltip: String {
+    private func hasMajorPartialGap(now: Date) -> Bool {
+        model.remoteMacs.contains { remote in
+            remote.presentationState(now: now) == .partial && !remote.hasOnlyMinorPartialGaps
+        }
+    }
+
+    private func triggerSubtitle(
+        totalMacCount: Int,
+        unavailableCount: Int,
+        isRefreshing: Bool,
+        now: Date
+    ) -> TriggerSubtitle {
+        if isFirstLaunchCollecting {
+            return TriggerSubtitle(text: Text("Summarising…"))
+        }
+        if model.storageError != nil || model.readError != nil {
+            return TriggerSubtitle(text: Text("Storage unavailable"), isWarning: true)
+        }
+        if let engineStatus = refreshCoordinator?.engineStatus {
+            switch engineStatus {
+            case .found:
+                break
+            case .missing:
+                return TriggerSubtitle(text: Text("Collection engine not found"), isWarning: true)
+            case .invalidOverride:
+                return TriggerSubtitle(text: Text("Invalid engine override"), isWarning: true)
+            }
+        }
+        if hasSyncTransportFailure {
+            return TriggerSubtitle(text: Text("Sync unavailable"), isWarning: true)
+        }
+        if unavailableCount > 0 && totalMacCount > 1 {
+            return TriggerSubtitle(
+                text: Text("\(totalMacCount) Macs · \(unavailableCount) unavailable"),
+                isWarning: true
+            )
+        }
+        if unavailableCount > 0 {
+            return TriggerSubtitle(text: Text("Unavailable"), isWarning: true)
+        }
+        if isRefreshing {
+            return TriggerSubtitle(
+                text: totalMacCount > 1
+                    ? Text("\(totalMacCount) Macs · Updating…")
+                    : Text("Updating…")
+            )
+        }
+        if totalMacCount > 1 && hasMajorPartialGap(now: now) {
+            return TriggerSubtitle(text: Text("\(totalMacCount) Macs · Partially synced"))
+        }
+        if totalMacCount > 1 {
+            return TriggerSubtitle(
+                text: Text("\(totalMacCount) Macs"),
+                chevronVisibility: .always
+            )
+        }
+        let localUpdateText = model.lastUpdated.map {
+            model.relativeDeviceUpdateText(for: $0, now: now, locale: locale)
+        } ?? Text("Not updated yet")
+        return TriggerSubtitle(
+            text: localUpdateText,
+            chevronVisibility: .hoverOnly
+        )
+    }
+
+    private var syncErrorMessage: String? {
+        guard !isFirstLaunchCollecting else { return nil }
         switch settings.syncMode {
         case .off:
-            return ""
+            return nil
         case .iCloud:
             if refreshCoordinator?.iCloudAvailable == false || ICloudSync.defaultRoot == nil {
-                return String(localized: "iCloud Drive is not available on this Mac.")
+                return String(localized: "iCloud Drive is not available on this Mac.", locale: locale)
             }
-            return model.statusTooltip(refreshCoordinator: refreshCoordinator)
+            if refreshCoordinator?.syncFailed == true {
+                if let summary = refreshCoordinator?.syncErrorSummary, !summary.isEmpty {
+                    return summary
+                }
+                return String(localized: "Sync unavailable", locale: locale)
+            }
+            return nil
         case .s3:
             if settings.s3Config?.isComplete != true || refreshCoordinator?.syncBackendAvailable == false {
-                return String(localized: "S3 sync is not configured on this Mac.")
+                return String(localized: "S3 sync is not configured on this Mac.", locale: locale)
             }
-            if let summary = refreshCoordinator?.syncErrorSummary, !summary.isEmpty {
-                return summary
+            if refreshCoordinator?.syncFailed == true {
+                if let summary = refreshCoordinator?.syncErrorSummary, !summary.isEmpty {
+                    return summary
+                }
+                return String(localized: "Could not connect to S3 bucket", locale: locale)
             }
-            let tooltip = model.statusTooltip(refreshCoordinator: refreshCoordinator)
-            if !tooltip.isEmpty {
-                return tooltip
-            }
-            return String(localized: "Could not connect to S3 bucket")
+            return nil
         }
     }
 
-    private func syncWarningAccessibilityValue(now: Date) -> LocalizedStringKey {
-        let backendUnavailable: Bool = switch settings.syncMode {
-        case .off:
-            false
-        case .iCloud:
-            refreshCoordinator?.iCloudAvailable == false || ICloudSync.defaultRoot == nil
-        case .s3:
-            settings.s3Config?.isComplete != true || refreshCoordinator?.syncBackendAvailable == false
+    private var syncModeTitle: String {
+        switch settings.syncMode {
+        case .off: String(localized: "Local only", locale: locale)
+        case .iCloud: String(localized: "iCloud sync", locale: locale)
+        case .s3: String(localized: "S3 sync", locale: locale)
         }
-        if backendUnavailable
-            || refreshCoordinator?.syncFailed == true
-            || model.remoteDevices.contains(where: { $0.presentationState(now: now) == .unavailable }) {
-            return "Unavailable"
+    }
+
+    private func triggerAccessibilityLabel(totalMacCount: Int) -> Text {
+        let countText = totalMacCount > 1
+            ? String(localized: "\(totalMacCount) Macs", locale: locale)
+            : String(localized: "This Mac", locale: locale)
+        return Text(verbatim: "\(syncModeTitle), \(countText)")
+    }
+
+    private func triggerAccessibilityValue(
+        unavailableCount: Int,
+        hasSoftIssue: Bool,
+        isRefreshing: Bool,
+        now: Date
+    ) -> Text {
+        if isFirstLaunchCollecting {
+            return Text("Summarising…")
         }
-        if model.remoteDevices.contains(where: { $0.presentationState(now: now) == .partial }) {
-            return "Partially synced"
+        if model.storageError != nil || model.readError != nil {
+            return Text("Storage unavailable")
         }
-        return "Synced"
+        if let engineStatus = refreshCoordinator?.engineStatus {
+            switch engineStatus {
+            case .found:
+                break
+            case .missing:
+                return Text("Collection engine not found")
+            case .invalidOverride:
+                return Text("Invalid engine override")
+            }
+        }
+        if hasSyncTransportFailure {
+            return Text("Sync unavailable")
+        }
+        if unavailableCount > 0 {
+            return unavailableCount == 1
+                ? Text("1 Mac unavailable")
+                : Text("\(unavailableCount) Macs unavailable")
+        }
+        if isRefreshing {
+            return Text("Updating…")
+        }
+        if hasSoftIssue || hasMajorPartialGap(now: now) {
+            return Text("Partially synced")
+        }
+        let localUpdateText = model.lastUpdated.map {
+            model.relativeDeviceUpdateString(for: $0, now: now, locale: locale)
+        } ?? String(localized: "Not updated yet", locale: locale)
+        if settings.syncMode != .off {
+            return Text(verbatim: "\(String(localized: "Synced", locale: locale)), \(localUpdateText)")
+        }
+        return Text(verbatim: localUpdateText)
     }
 }
 
-/// Windswept tangent-arc cloud glyph sized to optically match SF Symbols `icloud` at 11.5 pt medium.
-private struct S3CloudGlyph: Shape {
-    static let width: CGFloat = 15.8
-    static let height: CGFloat = 10.6
-    static let pen: CGFloat = 1.15
-    static let floorY = pen / 2
-    static let mid = width / 2
+/// Overlapping dual-cloud sync icon inspired by Apple's iCloud silhouette and BeRead's IC1 Duotone Micro-Fill system.
+struct LayeredSyncCloudIcon: View {
+    let color: Color
 
-    static func scale(_ rect: CGRect) -> CGFloat {
-        min(rect.width / width, rect.height / height)
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let viewWidth: CGFloat = 17
+    private static let viewHeight: CGFloat = 12.5
+    private static let logicalSize: CGFloat = 24
+    private static let verticalCenterLogical: CGFloat = 12.6
+    private static let strokeWidth: CGFloat = 1.25
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let backFillOpacity = isDark ? 0.15 : 0.12
+        let backStrokeOpacity = isDark ? 0.46 : 0.42
+        let frontFillOpacity = isDark ? 0.24 : 0.18
+        let frontStrokeOpacity = isDark ? 0.78 : 0.74
+
+        Canvas { context, size in
+            let scale = min(size.width / Self.logicalSize, size.height / 17.6)
+            let transform = CGAffineTransform(
+                a: scale, b: 0, c: 0, d: scale,
+                tx: (size.width - Self.logicalSize * scale) * 0.5,
+                ty: (size.height - Self.verticalCenterLogical * 2 * scale) * 0.5
+            )
+            let strokeStyle = StrokeStyle(
+                lineWidth: Self.strokeWidth,
+                lineCap: .round,
+                lineJoin: .round
+            )
+
+            let backPath = Self.backCloudPath().applying(transform)
+            let frontPath = Self.frontCloudPath().applying(transform)
+
+            // Carve out the front cloud silhouette via an even-odd inverse clip so the back cloud's
+            // fill and secondary stroke never muddy the front cloud's translucent micro-fill.
+            context.drawLayer { layer in
+                var inverseMask = Path(CGRect(origin: .zero, size: size))
+                inverseMask.addPath(frontPath)
+                layer.clip(to: inverseMask, style: FillStyle(eoFill: true))
+                layer.fill(backPath, with: .color(color.opacity(backFillOpacity)))
+                layer.stroke(backPath, with: .color(color.opacity(backStrokeOpacity)), style: strokeStyle)
+            }
+
+            context.fill(frontPath, with: .color(color.opacity(frontFillOpacity)))
+            context.stroke(frontPath, with: .color(color.opacity(frontStrokeOpacity)), style: strokeStyle)
+        }
+        .frame(width: Self.viewWidth, height: Self.viewHeight)
     }
 
-    static func lineWidth(in rect: CGRect) -> CGFloat {
-        pen * scale(rect)
-    }
-
-    func path(in rect: CGRect) -> Path {
-        guard rect.width > 0, rect.height > 0 else { return Path() }
-        return Path(Self.wind(in: rect, yDown: true))
-    }
-
-    private static func fit(_ path: CGPath, _ rect: CGRect, _ down: Bool) -> CGPath {
-        let s = scale(rect)
-        let sy = down ? -s : s
-        var t = CGAffineTransform(
-            a: s, b: 0, c: 0, d: sy,
-            tx: rect.midX - mid * s,
-            ty: rect.midY - height * sy / 2
-        )
-        return path.copy(using: &t) ?? path
-    }
-
-    private struct Circle {
-        let c: CGPoint
-        let r: CGFloat
+    private struct CircleArc {
+        let center: CGPoint
+        let radius: CGFloat
 
         init(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
-            c = CGPoint(x: x, y: y)
-            r = radius
+            self.center = CGPoint(x: x, y: y)
+            self.radius = radius
         }
 
-        func angle(to other: Circle) -> CGFloat {
-            atan2(other.c.y - c.y, other.c.x - c.x)
+        func angle(to point: CGPoint) -> CGFloat {
+            atan2(point.y - center.y, point.x - center.x)
         }
 
-        func point(_ a: CGFloat) -> CGPoint {
-            CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
-        }
-
-        func arc(_ p: CGMutablePath, _ start: CGFloat, _ end: CGFloat, cw: Bool = true) {
-            if p.isEmpty { p.move(to: point(start)) }
-            p.addArc(center: c, radius: r, startAngle: start, endAngle: end, clockwise: cw)
-        }
-
-        // The upper intersection of the two expanded circles is the center
-        // of a reverse arc. Each radius through it gives an exact contact normal.
-        func shoulder(to b: Circle, radius f: CGFloat) -> Circle {
-            let dx = b.c.x - c.x, dy = b.c.y - c.y
+        /// Upper intersection point (smaller Y in y-down coordinates) with `other`, where `self.center.x < other.center.x`.
+        func upperIntersection(with other: CircleArc) -> CGPoint {
+            let dx = other.center.x - center.x
+            let dy = other.center.y - center.y
             let d = hypot(dx, dy)
-            let u = r + f, v = b.r + f
-            let a = (u * u - v * v + d * d) / (2 * d)
-            let h = sqrt(u * u - a * a)
-            return Circle(
-                c.x + (dx * a - dy * h) / d,
-                c.y + (dy * a + dx * h) / d,
-                f
+            let a = (radius * radius - other.radius * other.radius + d * d) / (2 * d)
+            let h = sqrt(max(0, radius * radius - a * a))
+            let ux = dx / d
+            let uy = dy / d
+            return CGPoint(
+                x: center.x + a * ux + h * uy,
+                y: center.y + a * uy - h * ux
             )
         }
     }
 
-    private static let bottom = -CGFloat.pi / 2
+    /// Builds a closed three-lobe cloud path with a flat horizontal baseline in 24×24 y-down logical space.
+    private static func cloudPath(left: CircleArc, dome: CircleArc, right: CircleArc) -> Path {
+        let leftToDome = left.upperIntersection(with: dome)
+        let domeToRight = dome.upperIntersection(with: right)
+        let bottomAngle = CGFloat.pi / 2
 
-    private static func crest(
-        _ p: CGMutablePath,
-        _ left: Circle,
-        _ dome: Circle,
-        _ right: Circle,
-        from start: CGFloat = bottom,
-        to end: CGFloat = bottom,
-        fillet: CGFloat = 0.85
-    ) {
-        let a = left.shoulder(to: dome, radius: fillet)
-        let b = dome.shoulder(to: right, radius: fillet)
-        left.arc(p, start, left.angle(to: a))
-        a.arc(p, a.angle(to: left), a.angle(to: dome), cw: false)
-        dome.arc(p, dome.angle(to: a), dome.angle(to: b))
-        b.arc(p, b.angle(to: dome), b.angle(to: right), cw: false)
-        right.arc(p, right.angle(to: b), end)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: left.center.x, y: left.center.y + left.radius))
+        path.addArc(
+            center: left.center,
+            radius: left.radius,
+            startAngle: bottomAngle,
+            endAngle: left.angle(to: leftToDome),
+            clockwise: false
+        )
+        path.addArc(
+            center: dome.center,
+            radius: dome.radius,
+            startAngle: dome.angle(to: leftToDome),
+            endAngle: dome.angle(to: domeToRight),
+            clockwise: false
+        )
+        path.addArc(
+            center: right.center,
+            radius: right.radius,
+            startAngle: right.angle(to: domeToRight),
+            endAngle: bottomAngle,
+            clockwise: false
+        )
+        path.closeSubpath()
+        return Path(path)
     }
 
-    private static func wind(in rect: CGRect, yDown: Bool = true) -> CGPath {
-        let p = CGMutablePath()
-        let l = Circle(3.55, 3.55, 3.55 - floorY)
-        let r = Circle(12.52, 3.28, 3.28 - floorY)
-        let entry = bottom + 0.63
-        let tip = l.point(entry)
-        p.move(to: CGPoint(x: tip.x - 2.18 * sin(entry), y: tip.y + 2.18 * cos(entry)))
-        p.addLine(to: tip)
-        crest(p, l, Circle(8.87, 5.79, height - floorY - 5.79), r, from: entry)
-        p.addLine(to: CGPoint(x: 8.05, y: floorY))
-        return fit(p, rect, yDown)
+    private static func backCloudPath() -> Path {
+        cloudPath(
+            left: CircleArc(4.2, 13.7, 2.6),
+            dome: CircleArc(7.9, 10.2, 3.1),
+            right: CircleArc(11.4, 13.7, 2.6)
+        )
+    }
+
+    private static func frontCloudPath() -> Path {
+        cloudPath(
+            left: CircleArc(8.3, 16.1, 3.5),
+            dome: CircleArc(13.9, 10.8, 5.2),
+            right: CircleArc(19.0, 16.1, 3.5)
+        )
     }
 }
 
@@ -996,6 +1225,7 @@ private struct TraySettingsButton: View {
 
 struct RefreshNowButton: View {
     let refreshCoordinator: RefreshCoordinator?
+    var compact: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isSpinning = false
@@ -1006,7 +1236,7 @@ struct RefreshNowButton: View {
     }
 
     private var showsUpdatingText: Bool {
-        isRefreshing && reduceMotion
+        isRefreshing && reduceMotion && !compact
     }
 
     private var shouldSpin: Bool {
