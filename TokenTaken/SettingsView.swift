@@ -1727,57 +1727,21 @@ private struct InstalledHarnessTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        if let infoNote = entry.infoNote {
-            HStack(spacing: 2) {
-                DataHoverPopover(width: 280) {
-                    HStack(spacing: 8) {
-                        SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
+        DataHoverPopover(width: 280) {
+            HStack(spacing: 8) {
+                SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
 
-                        Text(verbatim: entry.source.name)
-                            .font(ThemeFont.make(13, weight: .regular))
-                            .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .opacity(isDimmedIdle ? 0.7 : 1.0)
-                    .frame(height: 40)
-                    .contentShape(Rectangle())
-                } content: {
-                    popoverContent
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: entry.source.name))
-                .accessibilityValue(Text(verbatim: accessibilityValueText))
-                .accessibilityHint(Text("Press to show harness details"))
+                Text(verbatim: entry.source.name)
+                    .font(ThemeFont.make(13, weight: .regular))
+                    .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
-                DataHoverPopover(width: 280) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(Palette.settingsTertiaryText)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                } content: {
-                    Text(infoNote)
-                        .font(SettingsType.rowDetail)
-                        .foregroundStyle(Palette.settingsSecondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .opacity(isDimmedIdle ? 0.7 : 1.0)
-                .accessibilityLabel(Text(infoNote))
+                Spacer(minLength: 6)
 
-                DataHoverPopover(width: 280) {
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 4)
-                        trailingIndicator
-                    }
-                    .opacity(isDimmedIdle ? 0.7 : 1.0)
-                    .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .trailing)
-                    .contentShape(Rectangle())
-                } content: {
-                    popoverContent
-                }
-                .accessibilityHidden(true)
+                trailingIndicator
             }
+            .opacity(isDimmedIdle ? 0.7 : 1.0)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
             .background {
@@ -1785,37 +1749,13 @@ private struct InstalledHarnessTile: View {
             }
             .contentShape(shape)
             .onHover { isHovered = $0 }
-        } else {
-            DataHoverPopover(width: 280) {
-                HStack(spacing: 8) {
-                    SourceIcon(sourceID: entry.source.id, name: entry.source.name, size: 20)
-
-                    Text(verbatim: entry.source.name)
-                        .font(ThemeFont.make(13, weight: .regular))
-                        .foregroundStyle(isDimmedIdle ? Palette.settingsSecondaryText : Palette.settingsPrimaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Spacer(minLength: 6)
-
-                    trailingIndicator
-                }
-                .opacity(isDimmedIdle ? 0.7 : 1.0)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
-                .background {
-                    shape.fill(isHovered ? Palette.settingsOverlay(0.06) : .clear)
-                }
-                .contentShape(shape)
-                .onHover { isHovered = $0 }
-            } content: {
-                popoverContent
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: entry.source.name))
-            .accessibilityValue(Text(verbatim: accessibilityValueText))
-            .accessibilityHint(Text("Press to show harness details"))
+        } content: {
+            popoverContent
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: entry.source.name))
+        .accessibilityValue(Text(verbatim: accessibilityValueText))
+        .accessibilityHint(Text("Press to show harness details"))
     }
 
     @ViewBuilder
@@ -1856,6 +1796,13 @@ private struct InstalledHarnessTile: View {
             Text(verbatim: entry.source.name)
                 .font(ThemeFont.make(13, weight: .semibold))
                 .foregroundStyle(Palette.settingsPrimaryText)
+
+            if let infoNote = entry.infoNote {
+                Text(infoNote)
+                    .font(SettingsType.rowDetail)
+                    .foregroundStyle(Palette.settingsSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Group {
                 if monthTokens > 0 {
