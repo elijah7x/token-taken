@@ -5706,12 +5706,12 @@
         }
       }
     },
-    "Prompts, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code." : {
+    "Prompts, responses, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prompts, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code."
+            "value" : "Prompts, responses, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code."
           }
         },
         "zh-Hans" : {

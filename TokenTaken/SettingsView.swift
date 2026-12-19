@@ -3509,12 +3509,17 @@ private struct AboutSettingsTab: View {
         }
     }
 
-    private var stagedReadyUpdate: AvailableUpdate? {
+    private var readyUpdate: AvailableUpdate? {
         guard case .ready(let ready) = appUpdater.phase else { return nil }
-        if case .available(let available) = updateChecker.state, available.version > ready.version {
+        return ready
+    }
+
+    private var newerAvailableUpdate: AvailableUpdate? {
+        guard case .available(let available) = updateChecker.state else { return nil }
+        if let ready = readyUpdate, available.version <= ready.version {
             return nil
         }
-        return ready
+        return available
     }
 
     private var isUpdaterBusy: Bool {
@@ -3731,7 +3736,7 @@ private struct AboutSettingsTab: View {
                         .foregroundStyle(Palette.settingsSecondaryText)
                         .lineLimit(1)
                 }
-            } else if let ready = stagedReadyUpdate {
+            } else if let ready = readyUpdate, newerAvailableUpdate == nil {
                 statusDotLine(
                     color: Palette.healthOK,
                     text: String(localized: "Version \(ready.version.description) is ready to install", locale: activeLocale)
@@ -3846,7 +3851,24 @@ private struct AboutSettingsTab: View {
 
     @ViewBuilder
     private var actionSlot: some View {
-        if let ready = stagedReadyUpdate {
+        if let ready = readyUpdate, let newer = newerAvailableUpdate {
+            HStack(spacing: 8) {
+                AboutActionCapsuleButton("Restart now", isProminent: false) {
+                    appUpdater.installNowAndRelaunch()
+                }
+                .help(Text(verbatim: String(
+                    localized: "Installs Token Taken \(ready.version.releaseVersionString) and relaunches",
+                    locale: activeLocale
+                )))
+                AboutActionCapsuleButton("Download update", isProminent: true) {
+                    appUpdater.prepare(newer)
+                }
+                .help(Text(verbatim: String(
+                    localized: "Downloads Token Taken \(newer.version.releaseVersionString)",
+                    locale: activeLocale
+                )))
+            }
+        } else if let ready = readyUpdate {
             HStack(spacing: 8) {
                 AboutRecheckIconButton(
                     isChecking: updateChecker.isChecking,
@@ -3862,7 +3884,7 @@ private struct AboutSettingsTab: View {
                     locale: activeLocale
                 )))
             }
-        } else if case .available(let update) = updateChecker.state, !isUpdaterBusy {
+        } else if let update = newerAvailableUpdate, !isUpdaterBusy {
             HStack(spacing: 8) {
                 AboutRecheckIconButton(
                     isChecking: updateChecker.isChecking,
@@ -4169,7 +4191,7 @@ private struct AboutSettingsTab: View {
                         )
                         privacyBullet(
                             title: "Content & credentials",
-                            detail: "Prompts, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code."
+                            detail: "Prompts, responses, paths, and project names stay local; S3 credentials transfer only when you copy a Sync Key or scan a pairing QR code."
                         )
                         privacyBullet(
                             title: "Telemetry",
