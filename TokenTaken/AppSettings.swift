@@ -114,7 +114,6 @@ final class AppSettings {
             defaults.set(theme.rawValue, forKey: Keys.theme)
             ThemeRuntime.isField = theme == .field
             applyAppearance()
-            ThemeAppIcon.apply(theme)
             formatRevision &+= 1
         }
     }
@@ -384,11 +383,10 @@ final class AppSettings {
         launchAtLoginStatus = SMAppService.mainApp.status
         applyUnitStyle(bumpRevision: false)
         // NSApp is not up yet while the app's state is built; apply once launch finishes so a session
-        // that only opens the menu bar panel still gets the chosen appearance and runtime app icon.
+        // that only opens the menu bar panel still gets the chosen appearance.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             applyAppearance()
-            ThemeAppIcon.apply(theme)
         }
     }
 

@@ -16,7 +16,7 @@ Before building Token Taken, I tried several other usage trackers, only to run i
 
 ## What it does
 
-- **Native macOS dashboard, views & menu bar** — Day, week (Monday start), month, year, and all-time totals broken down by harness, model, and device. **Liquid Glass** pairs two interactive views—the **Confluence** ribbon reservoir and the **Lens** daily/hourly magnifier with a floating slice callout—alongside the hand-drawn **Field** botanical farm treemap, live switchable App Icons (Liquid Glass, Field, or Match theme), and a minimal menu bar extra for today's total.
+- **Native macOS dashboard, views & menu bar** — Day, week (Monday start), month, year, and all-time totals broken down by harness, model, and device. **Liquid Glass** pairs two interactive views—the **Confluence** ribbon reservoir and the **Lens** daily/hourly magnifier with a floating slice callout—alongside the hand-drawn **Field** botanical farm treemap and a minimal menu bar extra for today's total.
 
 - **20 supported harnesses** — Collects locally from 19 coding tools (Claude Code, Codex, Zcode, OpenCode, Kimi Code, Gemini CLI, pi, oh-my-pi, Factory Droid, Grok, Devin, Antigravity, MiniMax Code, DeepSeek Harness, CodeWhale, Command Code, Copilot, Tivano Code, and fx) plus Grok Build desktop account usage (formerly Cursor), collected automatically when signed in, while folding Tivano's one-shot local helper runs (Codex, Claude Code, and pi) into their respective harnesses without double counting.
 

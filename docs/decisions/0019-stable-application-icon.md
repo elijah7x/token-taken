@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; superseded in part by [ADR-0021](0021-settings-cards-app-icon-and-partial-data.md) (runtime Dock icon via `NSApp.applicationIconImage`; bundle-immutability and legacy Finder-icon cleanup remain in force), [ADR-0024](0024-retire-cosmos-theme.md) (Cosmos theme and `CosmosAppIcon.icns` removed), and the 2026-12-19 Settings/icon simplification (App Icon picker and `FieldAppIcon.icns` retired; switching to Field automatically applies a cached sRGB pixel-shader recolor of the default icon via `NSApp.applicationIconImage`, and legacy Finder-icon cleanup matches the retired `FieldAppIcon.icns` via its normalized 128×128 RGBA SHA-256 digest).
+Accepted (restored 2026-12-20): all runtime app-icon switching, pixel-shader recoloring, and legacy Finder-icon cleanup code (`ThemeAppIcon`) were removed because macOS Stage Manager ignores `NSApp.applicationIconImage` and reads only the signed bundle's static icon. Token Taken now uses its single compiled default `AppIcon` across all themes, system surfaces, and share cards.
 
 ## Date
 

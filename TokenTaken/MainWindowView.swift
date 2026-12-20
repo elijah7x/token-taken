@@ -101,7 +101,6 @@ struct MainWindowView: View {
     @State private var highlight: String?
     @State private var switchRowHeight: CGFloat = 52
     @State private var dashboardScrollChrome = DashboardScrollChrome()
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
 
     private var isFirstLaunchCollecting: Bool {
@@ -135,10 +134,6 @@ struct MainWindowView: View {
         .fontDesign(settings.theme == .field ? .serif : .default)
         .onAppear {
             settings.applyAppearance()
-            ThemeAppIcon.apply(settings.theme, force: true)
-        }
-        .onChange(of: colorScheme) {
-            ThemeAppIcon.apply(settings.theme)
         }
         .onChange(of: dimension) {
             highlight = nil

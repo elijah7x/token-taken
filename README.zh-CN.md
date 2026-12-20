@@ -16,7 +16,7 @@
 
 ## 主要功能
 
-- **原生 macOS 面板、多视图与菜单栏** — 按日、周（周一起始）、月、年及累计查看用量，按工具、模型与设备细分。**液态玻璃**（Liquid Glass）主题提供两种交互视图——展示流向与分类构成的**汇流**（Confluence）丝带水库，以及带悬浮切片浮层的**透镜**（Lens）每日/分时放大镜；同时内置手绘风**田野**（Field）植物农场地块视图、可实时切换的应用图标（液态玻璃、田野或跟随主题），以及极简菜单栏今日用量速览。
+- **原生 macOS 面板、多视图与菜单栏** — 按日、周（周一起始）、月、年及累计查看用量，按工具、模型与设备细分。**液态玻璃**（Liquid Glass）主题提供两种交互视图——展示流向与分类构成的**汇流**（Confluence）丝带水库，以及带悬浮切片浮层的**透镜**（Lens）每日/分时放大镜；同时内置手绘风**田野**（Field）植物农场地块视图与极简菜单栏今日用量速览。
 
 - **20 款编码工具覆盖** — 本地只读解析 19 款工具（Claude Code、Codex、Zcode、OpenCode、Kimi Code、Gemini CLI、pi、oh-my-pi、Factory Droid、Grok、Devin、Antigravity、MiniMax Code、DeepSeek Harness、CodeWhale、Command Code、Copilot、Tivano Code 与 fx），登录后自动采集 Grok Build 桌面端（原 Cursor）账号用量，并将 Tivano 在本机单次调用 Codex、Claude Code 与 pi 的辅助运行自动归入对应工具去重统计。
 

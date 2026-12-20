@@ -2192,11 +2192,15 @@ struct ShareCardView: View {
 
 @MainActor
 struct ShareBrandLogo: View {
-    let theme: AppTheme
     let size: CGFloat
 
+    private static let defaultAppIcon: NSImage =
+        Bundle.main.image(forResource: "AppIcon")
+        ?? NSImage(named: NSImage.applicationIconName)
+        ?? NSApplication.shared.applicationIconImage
+
     private var resolvedCGImage: CGImage? {
-        let nsImage = ThemeAppIcon.image(for: theme)
+        let nsImage = Self.defaultAppIcon
 
         // Select a high-resolution bitmap cut (>= 256px) directly so offscreen ImageRenderer
         // never picks the 16pt icon cut or drops lazy NSIconRef representations.

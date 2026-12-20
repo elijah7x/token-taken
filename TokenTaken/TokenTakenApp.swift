@@ -199,7 +199,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         settings.applyAppearance()
-        ThemeAppIcon.apply(settings.theme)
 
         if settings.showMenuBarItem {
             menuBarController.install()

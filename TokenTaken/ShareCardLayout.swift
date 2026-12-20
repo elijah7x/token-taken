@@ -335,7 +335,7 @@ struct ShareCardLayout<Visual: View>: View {
 
     private var brandMark: some View {
         HStack(alignment: .center, spacing: 12) {
-            ShareBrandLogo(theme: skin.theme, size: type.logoSize)
+            ShareBrandLogo(size: type.logoSize)
                 .accessibilityHidden(true)
 
             Text(verbatim: "Token Taken")
