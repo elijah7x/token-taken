@@ -389,7 +389,7 @@ private struct FieldPainter {
 
     private var sun: CGFloat { isDark ? -1 : 1 }
     private func tone(_ rgb: FieldRGB) -> FieldRGB {
-        isDark ? rgb.mix(FieldRGB("#2B3027"), 0.48) : rgb.mix(FieldRGB("#F8F7F3"), 0.9)
+        isDark ? rgb.mix(FieldRGB("#2B3027"), 0.48) : rgb.mix(FieldRGB("#F5F4F0"), 0.9)
     }
     private func P(_ u: CGFloat, _ v: CGFloat) -> CGPoint { FieldSceneModel.project(u, v) }
     private func fill(_ p: Path, _ rgb: FieldRGB, in g: GraphicsContext? = nil) { (g ?? ctx).fill(p, with: .color(rgb.color)) }
@@ -508,7 +508,7 @@ private struct FieldPainter {
                     cloud.addEllipse(in: CGRect(x: x + dx * w - rr * w, y: y + dy * w * 0.5 - rr * w * 0.62, width: rr * w * 2, height: rr * w * 1.24))
                 }
                 cloud.addRoundedRect(in: CGRect(x: x - 0.2 * w, y: y - 2, width: w * 1.2, height: w * 0.14), cornerSize: CGSize(width: w * 0.07, height: w * 0.07))
-                fill(cloud, FieldRGB("#FDFCF9", alpha: 0.92))
+                fill(cloud, FieldRGB("#FFFFFF", alpha: 0.92))
             }
             if season != .winter {
                 var birds = Path()
