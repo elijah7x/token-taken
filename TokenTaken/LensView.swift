@@ -2249,9 +2249,7 @@ private struct LensSliceOverlay: View {
                                 .accessibilityHidden(true)
 
                             Text(verbatim: item.name)
-                                .font(dimension == .models
-                                    ? .system(size: 11, weight: .medium, design: .monospaced)
-                                    : .system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(Palette.ink1)
                                 .lineLimit(1)
                                 .truncationMode(dimension == .models ? .middle : .tail)

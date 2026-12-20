@@ -1372,7 +1372,7 @@ struct ShareExportSheet: View {
             .frame(width: canvasSize.width, height: canvasSize.height)
             .environment(\.colorScheme, request.scheme)
             .environment(\.locale, request.locale)
-            .fontDesign(request.theme == .field ? .serif : nil)
+            .fontDesign(request.theme == .field ? .serif : .default)
 
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2.0

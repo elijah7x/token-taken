@@ -28,7 +28,7 @@ private struct MainWindowRootContainer: View {
             .environment(model)
             .environment(router)
             .environment(\.locale, locale)
-            .fontDesign(settings.theme == .field ? .serif : nil)
+            .fontDesign(settings.theme == .field ? .serif : .default)
 
         if let refreshCoordinator = hostState.refreshCoordinator {
             content.environment(refreshCoordinator)

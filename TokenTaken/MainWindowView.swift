@@ -91,20 +91,6 @@ enum SettingsSection: CaseIterable, Hashable, Identifiable {
 struct MainWindowView: View {
     static let windowID = "main"
 
-    private struct CollapsedBreakdownKey: Hashable {
-        let theme: AppTheme
-        let dimension: BreakdownDimension
-        let visibleCollapsedCount: Int
-        let hasFooter: Bool
-        let hasSecondaryLine: Bool
-    }
-
-    private struct BreakdownHeightSample: Equatable {
-        let key: CollapsedBreakdownKey
-        let expanded: Bool
-        let height: CGFloat
-    }
-
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(MainWindowRouter.self) private var router
@@ -113,10 +99,7 @@ struct MainWindowView: View {
     @State private var dimension: BreakdownDimension = .sources
     @State private var isPresentingShare = false
     @State private var highlight: String?
-    @State private var showsAllModels = false
-    @State private var showsAllSources = false
     @State private var switchRowHeight: CGFloat = 52
-    @State private var collapsedBreakdownHeights: [CollapsedBreakdownKey: CGFloat] = [:]
     @State private var dashboardScrollChrome = DashboardScrollChrome()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
@@ -149,7 +132,7 @@ struct MainWindowView: View {
         .sheet(isPresented: $isPresentingShare) {
             ShareExportSheet(dimension: dimension)
         }
-        .fontDesign(settings.theme == .field ? .serif : nil)
+        .fontDesign(settings.theme == .field ? .serif : .default)
         .onAppear {
             settings.applyAppearance()
             ThemeAppIcon.apply(settings.theme, force: true)
@@ -197,57 +180,8 @@ struct MainWindowView: View {
         dimension == .sources ? model.summary.bySource : model.summary.byModel
     }
 
-    private var isBreakdownExpandedBinding: Binding<Bool> {
-        switch dimension {
-        case .models: $showsAllModels
-        case .sources: $showsAllSources
-        }
-    }
-
-    private var isBreakdownOverflowExpanded: Bool {
-        let count = activeBreakdownItems.count
-        return isBreakdownExpandedBinding.wrappedValue && count > BreakdownCard.foldLimit(forCount: count)
-    }
-
-    private var hasSecondaryBreakdownLine: Bool {
-        dimension == .models && model.summary.bySource.filter { $0.counts.total > 0 }.count == 1
-    }
-
-    private var collapsedBreakdownKey: CollapsedBreakdownKey {
-        let count = activeBreakdownItems.count
-        let limit = BreakdownCard.foldLimit(forCount: count)
-        return CollapsedBreakdownKey(
-            theme: settings.theme,
-            dimension: dimension,
-            visibleCollapsedCount: min(count, limit),
-            hasFooter: count > limit,
-            hasSecondaryLine: hasSecondaryBreakdownLine
-        )
-    }
-
-    private var estimatedCollapsedBreakdownHeight: CGFloat {
-        let count = activeBreakdownItems.count
-        let limit = BreakdownCard.foldLimit(forCount: count)
-        return count == 0
-            ? 88
-            : CGFloat(min(count, limit)) * (hasSecondaryBreakdownLine ? 52 : 44)
-                + (count > limit ? 28 : 0)
-                + 48
-    }
-
     private func nonFieldHeroHeight(for viewportHeight: CGFloat) -> CGFloat {
-        max(
-            220,
-            floor(
-                viewportHeight
-                    - effectiveSwitchRowHeight
-                    - (collapsedBreakdownHeights[collapsedBreakdownKey] ?? estimatedCollapsedBreakdownHeight)
-            )
-        )
-    }
-
-    private var highlightBinding: Binding<String?> {
-        settings.theme == .liquidGlass ? .constant(nil) : $highlight
+        max(240, min(420, floor(viewportHeight - effectiveSwitchRowHeight - 236)))
     }
 
     private var breakdownCard: some View {
@@ -257,8 +191,7 @@ struct MainWindowView: View {
         return BreakdownCard(
             summary: model.summary,
             dimension: dimension,
-            isExpanded: isBreakdownExpandedBinding,
-            highlight: highlightBinding,
+            highlight: $highlight,
             itemSubtitles: fieldCrops.mapValues { $0.label(locale: locale) },
             itemColors: fieldCrops.mapValues(\.color)
         )
@@ -307,8 +240,6 @@ struct MainWindowView: View {
                 } else {
                     GeometryReader { proxy in
                         let heroHeight = nonFieldHeroHeight(for: proxy.size.height)
-                        let currentKey = collapsedBreakdownKey
-                        let currentExpanded = isBreakdownOverflowExpanded
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
                                 if settings.liquidView == .lens {
@@ -322,27 +253,20 @@ struct MainWindowView: View {
                                     .frame(maxWidth: .infinity)
                                     .frame(height: heroHeight)
                                 } else {
-                                    ConfluenceView(summary: model.summary, dimension: dimension)
-                                        .padding(.horizontal, 8)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: heroHeight)
+                                    ConfluenceView(
+                                        summary: model.summary,
+                                        dimension: dimension,
+                                        highlight: $highlight
+                                    )
+                                    .padding(.horizontal, 8)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: heroHeight)
                                 }
 
                                 breakdownCard
                                     .padding(.horizontal, 28)
-                                    .padding(.top, 24)
+                                    .padding(.top, 20)
                                     .padding(.bottom, 24)
-                                    .onGeometryChange(for: BreakdownHeightSample.self) { geometry in
-                                        BreakdownHeightSample(
-                                            key: currentKey,
-                                            expanded: currentExpanded,
-                                            height: geometry.size.height
-                                        )
-                                    } action: { sample in
-                                        if !sample.expanded, sample.height > 0 {
-                                            collapsedBreakdownHeights[sample.key] = sample.height
-                                        }
-                                    }
                             }
                             .padding(.top, effectiveSwitchRowHeight)
                         }

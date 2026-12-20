@@ -92,7 +92,7 @@ struct SummaryRail: View {
             }
             Text("estimate, not a bill")
             Text("Price table \(summary.cost.priceTableVersion)")
-                .font(.system(size: 11, design: .monospaced))
+                .font(ThemeFont.role(.caption))
                 .foregroundStyle(Palette.ink3)
         }
         .font(ThemeFont.role(.caption))
@@ -695,11 +695,10 @@ struct SectionHead: View {
 
 // MARK: - Bottom breakdown card
 
-/// Single-column breakdown list matching the active `BreakdownDimension`.
+/// Default-expanded dual-column proportional color-wash breakdown matching the active `BreakdownDimension`.
 struct BreakdownCard: View {
     let summary: UsageSummary
     let dimension: BreakdownDimension
-    @Binding var isExpanded: Bool
     @Binding var highlight: String?
     let itemSubtitles: [String: String]
     let itemColors: [String: Color]
@@ -707,30 +706,28 @@ struct BreakdownCard: View {
     init(
         summary: UsageSummary,
         dimension: BreakdownDimension,
-        isExpanded: Binding<Bool>,
         highlight: Binding<String?> = .constant(nil),
         itemSubtitles: [String: String] = [:],
         itemColors: [String: Color] = [:]
     ) {
         self.summary = summary
         self.dimension = dimension
-        self._isExpanded = isExpanded
         self._highlight = highlight
         self.itemSubtitles = itemSubtitles
         self.itemColors = itemColors
     }
 
-    // A footer that folds a single row saves nothing; show it instead.
-    static func foldLimit(forCount count: Int) -> Int {
-        count == 5 ? 5 : 4
-    }
-
-    private var limit: Int { Self.foldLimit(forCount: items.count) }
+    private static let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12),
+    ]
 
     @State private var cacheDetailItemID: String?
     @FocusState private var focusedItemID: String?
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var items: [Breakdown] {
         switch dimension {
@@ -753,14 +750,13 @@ struct BreakdownCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 12)
             } else {
-                let visible = isExpanded ? items : Array(items.prefix(limit))
-                let modelColors = dimension == .models ? Palette.modelColors(for: visible.map(\.id)) : [:]
-                // Row-independent, so resolved once for the whole list instead of per row.
+                let modelColors = dimension == .models ? Palette.modelColors(for: summary.byModel.map(\.id)) : [:]
+                let maxTotal = max(Int64(1), items.first?.counts.total ?? 1)
                 let soleSource = soleActiveSourceName
-                rowList(visible, modelColors: modelColors, soleSource: soleSource)
-
-                if items.count > limit {
-                    footer
+                LazyVGrid(columns: Self.columns, spacing: 6) {
+                    ForEach(items) { item in
+                        row(item, modelColors: modelColors, maxTotal: maxTotal, soleSource: soleSource)
+                    }
                 }
             }
         }
@@ -778,21 +774,15 @@ struct BreakdownCard: View {
         }
     }
 
-    private func rowList(
-        _ visible: [Breakdown],
+    @ViewBuilder
+    private func row(
+        _ item: Breakdown,
         modelColors: [String: Color],
+        maxTotal: Int64,
         soleSource: String?
     ) -> some View {
-        VStack(spacing: 0) {
-            ForEach(visible) { item in
-                row(item, modelColors: modelColors, soleSource: soleSource)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func row(_ item: Breakdown, modelColors: [String: Color], soleSource: String?) -> some View {
         let isModel = dimension == .models
+        let isDark = colorScheme == .dark
         let isHighlighted = highlight == item.id
         let isFocused = focusedItemID == item.id
         let color = itemColors[item.id] ?? (
@@ -803,112 +793,103 @@ struct BreakdownCard: View {
         let subtitle = itemSubtitles[item.id].flatMap { $0.isEmpty ? nil : $0 }
         let secondary = isModel ? soleSource : nil
         let detailText = rowDetailText(subtitle: subtitle, secondary: secondary)
-        let nameColor: Color = isHighlighted ? Palette.roleAccent : Palette.ink1
+        let fillRatio = max(0.04, min(1.0, Double(item.counts.total) / Double(maxTotal)))
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let showsRestingBorder = ThemeKind.current == .field
+            || reduceTransparency
+            || colorSchemeContrast == .increased
 
-        let content = Group {
-            if let detailText {
-                VStack(spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if isModel || ThemeKind.current == .field {
-                            Circle()
-                                .fill(color)
-                                .frame(width: 8, height: 8)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                .accessibilityHidden(true)
-                        } else {
-                            SourceIcon(sourceID: item.id, name: item.name, size: 16)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                .accessibilityHidden(true)
-                        }
-
-                        Text(verbatim: item.name)
-                            .font(isModel && ThemeKind.current != .field
-                                ? .system(size: 13, weight: .semibold, design: .monospaced)
-                                : ThemeFont.role(.bodyStrong))
-                            .foregroundStyle(nameColor)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-
-                        Spacer(minLength: 12)
-
-                        Text(TokenFormat.short(item.counts.total))
-                            .font(ThemeFont.make(13, weight: .semibold, numeric: true))
-                            .foregroundStyle(Palette.ink1)
-                            .fixedSize()
-                    }
-
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        detailText
-                            .font(ThemeFont.role(.caption))
-                            .foregroundStyle(Palette.ink2)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-
-                        Spacer(minLength: 8)
-
-                        Text(Share.percent(item.counts.total, of: summary.total.total))
-                            .font(ThemeFont.role(.numericCaption))
-                            .foregroundStyle(Palette.ink2)
-                            .fixedSize()
-                            .frame(minWidth: 46, alignment: .trailing)
-                    }
-                    .padding(.leading, isModel || ThemeKind.current == .field ? 16 : 24)
-                }
-                .padding(.vertical, 6)
-                .frame(minHeight: 44)
+        let content = HStack(alignment: .center, spacing: 8) {
+            if isModel || ThemeKind.current == .field {
+                Circle()
+                    .fill(color)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if isModel || ThemeKind.current == .field {
-                            Circle()
-                                .fill(color)
-                                .frame(width: 8, height: 8)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                .accessibilityHidden(true)
-                        } else {
-                            SourceIcon(sourceID: item.id, name: item.name, size: 16)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                                .accessibilityHidden(true)
-                        }
-
-                        Text(verbatim: item.name)
-                            .font(isModel && ThemeKind.current != .field
-                                ? .system(size: 13, weight: .semibold, design: .monospaced)
-                                : ThemeFont.role(.bodyStrong))
-                            .foregroundStyle(nameColor)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(TokenFormat.short(item.counts.total))
-                            .font(ThemeFont.make(13, weight: .semibold, numeric: true))
-                            .foregroundStyle(Palette.ink1)
-                            .fixedSize()
-
-                        Text(Share.percent(item.counts.total, of: summary.total.total))
-                            .font(ThemeFont.role(.numericCaption))
-                            .foregroundStyle(Palette.ink2)
-                            .fixedSize()
-                            .frame(minWidth: 46, alignment: .trailing)
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 44)
+                SourceIcon(sourceID: item.id, name: item.name, size: 16)
+                    .accessibilityHidden(true)
             }
+
+            if let detailText {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: item.name)
+                        .font(ThemeFont.role(.bodyStrong))
+                        .foregroundStyle(isHighlighted ? Palette.roleAccent : Palette.ink1)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    detailText
+                        .font(ThemeFont.role(.caption))
+                        .foregroundStyle(Palette.ink2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(minWidth: 0, alignment: .leading)
+            } else {
+                Text(verbatim: item.name)
+                    .font(ThemeFont.role(.bodyStrong))
+                    .foregroundStyle(isHighlighted ? Palette.roleAccent : Palette.ink1)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, alignment: .leading)
+            }
+
+            Spacer(minLength: 6)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(TokenFormat.short(item.counts.total))
+                    .font(ThemeFont.make(12.5, weight: .semibold, numeric: true))
+                    .foregroundStyle(Palette.ink1)
+                    .fixedSize()
+
+                Text(Share.percent(item.counts.total, of: summary.total.total))
+                    .font(ThemeFont.role(.numericCaption))
+                    .foregroundStyle(Palette.ink2)
+                    .fixedSize()
+                    .frame(minWidth: 40, alignment: .trailing)
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: detailText == nil ? 38 : 48, alignment: .leading)
         .background {
-            RadiusRole.badge.shape
-                .fill(isHighlighted ? Palette.barTrack : .clear)
+            ZStack(alignment: .leading) {
+                shape.fill(Palette.settingsTrayFill)
+
+                GeometryReader { proxy in
+                    let washWidth = proxy.size.width * CGFloat(fillRatio)
+                    if reduceTransparency {
+                        Rectangle()
+                            .fill(color.opacity(isDark ? 0.18 : 0.12))
+                            .frame(width: washWidth, height: proxy.size.height)
+                    } else {
+                        LinearGradient(
+                            stops: [
+                                .init(color: color.opacity(isDark ? 0.24 : 0.17), location: 0),
+                                .init(color: color.opacity(isDark ? 0.10 : 0.07), location: 0.78),
+                                .init(color: .clear, location: 1),
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: washWidth, height: proxy.size.height)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .clipShape(shape)
         }
         .overlay {
-            RadiusRole.badge.shape
-                .strokeBorder(isFocused ? Palette.roleAccent : .clear, lineWidth: 1)
+            if isFocused {
+                shape.strokeBorder(Palette.roleAccent, lineWidth: 1.5)
+            } else if isHighlighted {
+                shape.strokeBorder(color.opacity(isDark ? 0.55 : 0.45), lineWidth: 1)
+            } else if showsRestingBorder {
+                shape.strokeBorder(Palette.hairline, lineWidth: ThemeChrome.ruleWidth)
+            }
         }
-        .contentShape(Rectangle())
+        .contentShape(shape)
 
         Button {
             cacheDetailItemID = item.id
@@ -938,7 +919,8 @@ struct BreakdownCard: View {
     private func rowDetailText(subtitle: String?, secondary: String?) -> Text? {
         switch (subtitle, secondary) {
         case let (subtitle?, secondary?):
-            return Text(verbatim: "\(subtitle) · ") + Text("Mainly from \(secondary)")
+            let secondaryText = Text("Mainly from \(secondary)")
+            return Text("\(Text(verbatim: "\(subtitle) · "))\(secondaryText)")
         case let (subtitle?, nil):
             return Text(verbatim: subtitle)
         case let (nil, secondary?):
@@ -971,82 +953,10 @@ struct BreakdownCard: View {
     private func rowAccessibilityValue(_ item: Breakdown, secondary: String?) -> Text {
         let base = Text("\(item.counts.total.formatted(.number.locale(locale))) tokens, \(Share.percent(item.counts.total, of: summary.total.total)) of total")
         if let secondary {
-            return base + Text(verbatim: ", ") + Text("Mainly from \(secondary)")
+            let secondaryText = Text("Mainly from \(secondary)")
+            return Text("\(base)\(Text(verbatim: ", "))\(secondaryText)")
         }
         return base
-    }
-
-    private var footer: some View {
-        let remaining = Array(items.dropFirst(limit))
-        return VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if isExpanded {
-                    Text("Showing all \(items.count)")
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .monospacedDigit()
-                } else {
-                    Text(otherSummaryText(for: remaining))
-                        .font(ThemeFont.role(.caption))
-                        .foregroundStyle(Palette.ink3)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: 8)
-
-                Button {
-                    toggleExpanded()
-                } label: {
-                    Group {
-                        if isExpanded {
-                            Text("Show less")
-                        } else {
-                            Text("Show all")
-                        }
-                    }
-                    .font(ThemeFont.role(.control))
-                    .foregroundStyle(Palette.roleAccent)
-                    .monospacedDigit()
-                    .frame(minHeight: 24)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    private func toggleExpanded() {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-            isExpanded.toggle()
-        }
-    }
-
-    private func otherSummaryText(for remaining: [Breakdown]) -> LocalizedStringKey {
-        let isChinese = locale.language.languageCode == .chinese
-        let separator = isChinese ? "、" : ", "
-        let preview: String = switch remaining.count {
-        case 0:
-            ""
-        case 1:
-            remaining[0].name
-        case 2:
-            remaining.map(\.name).joined(separator: separator)
-        default:
-            remaining.prefix(2).map(\.name).joined(separator: separator) + (isChinese ? " 等" : ", …")
-        }
-        let remainingTokens = remaining.reduce(Int64(0)) { $0 + $1.counts.total }
-        let totalShort = TokenFormat.short(remainingTokens)
-        let shareText = Share.percent(remainingTokens, of: summary.total.total)
-        return switch dimension {
-        case .models:
-            "Other \(remaining.count) models (\(preview)) total \(totalShort) (\(shareText))"
-        case .sources:
-            "Other \(remaining.count) harnesses (\(preview)) total \(totalShort) (\(shareText))"
-        }
     }
 }
 
@@ -1089,9 +999,7 @@ struct ModelCacheDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: item.name)
-                .font(dimension == .models
-                    ? .system(size: 13, weight: .semibold, design: .monospaced)
-                    : ThemeFont.role(.bodyStrong))
+                .font(ThemeFont.role(.bodyStrong))
                 .foregroundStyle(Palette.ink1)
                 .fixedSize(horizontal: false, vertical: true)
 

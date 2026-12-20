@@ -10,10 +10,16 @@ enum BreakdownDimension: Hashable, CaseIterable { case sources, models }
 struct ConfluenceView: View {
     let summary: UsageSummary
     let dimension: BreakdownDimension
+    @Binding var highlight: String?
 
-    init(summary: UsageSummary, dimension: BreakdownDimension = .sources) {
+    init(
+        summary: UsageSummary,
+        dimension: BreakdownDimension = .sources,
+        highlight: Binding<String?> = .constant(nil)
+    ) {
         self.summary = summary
         self.dimension = dimension
+        self._highlight = highlight
     }
 
     @Environment(AppSettings.self) private var settings: AppSettings?
@@ -25,6 +31,7 @@ struct ConfluenceView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var hover: ConfluenceHover?
+    @State private var localHoveredID: String?
     /// Particles follow the final geometry, so they are hidden while the ribbons spring to new values.
     @State private var particlesSettled = true
     /// Values the scene last settled on; nil until the first mount has run.
@@ -48,7 +55,7 @@ struct ConfluenceView: View {
                 size: proxy.size,
                 isLiquidGlass: isLiquidGlass
             )
-            let rawTarget = hover?.target ?? focused
+            let rawTarget = hover?.target ?? focused ?? externalHighlightTarget(in: layout)
             let activeTarget = rawTarget.flatMap { layout.stream(for: $0) != nil ? $0 : nil }
             let values = layout.animationValues
             let particleTracks = layout.particleTracks(
@@ -120,9 +127,15 @@ struct ConfluenceView: View {
                 switch phase {
                 case .active(let point):
                     let next = layout.hitTest(point).map { ConfluenceHover(target: $0, location: point) }
-                    if hover != next { hover = next }
+                    if hover != next {
+                        hover = next
+                        syncLocalHoverHighlight(for: next?.target)
+                    }
                 case .ended:
-                    if hover != nil { hover = nil }
+                    if hover != nil {
+                        hover = nil
+                        syncLocalHoverHighlight(for: nil)
+                    }
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: activeTarget)
@@ -138,6 +151,33 @@ struct ConfluenceView: View {
                 ? Text("Confluence of harnesses into categories")
                 : Text("Confluence of models into categories")
         )
+    }
+
+    /// Maps an external breakdown highlight ID to its top ribbon or the collapsed "Other" stream.
+    private func externalHighlightTarget(in layout: ConfluenceLayout) -> ConfluenceTarget? {
+        guard let id = highlight else { return nil }
+        let direct: ConfluenceTarget = dimension == .models ? .model(id) : .source(id)
+        if layout.stream(for: direct) != nil { return direct }
+        let other: ConfluenceTarget = dimension == .models
+            ? .model(ConfluenceLayout.otherID)
+            : .source(ConfluenceLayout.otherID)
+        return layout.stream(for: other) != nil ? other : nil
+    }
+
+    private func syncLocalHoverHighlight(for target: ConfluenceTarget?) {
+        let nextID: String? = switch target {
+        case .source(let id) where id != ConfluenceLayout.otherID: id
+        case .model(let id) where id != ConfluenceLayout.otherID: id
+        default: nil
+        }
+        guard nextID != localHoveredID else { return }
+        let previousLocal = localHoveredID
+        localHoveredID = nextID
+        if let nextID {
+            if highlight != nextID { highlight = nextID }
+        } else if let previousLocal, highlight == previousLocal {
+            highlight = nil
+        }
     }
 
     /// Keyboard focus has no pointer location; anchor the tooltip beside the focused label, toward the chart.
@@ -577,7 +617,7 @@ private struct ConfluenceStreamLabel: View {
 
     private var nameFont: Font {
         stream.dimension == .models && !stream.isOther
-            ? .system(size: 12.5, weight: .medium, design: .monospaced)
+            ? .system(size: 13, weight: .medium)
             : .system(size: 13, weight: .semibold)
     }
 
@@ -595,7 +635,7 @@ private struct ConfluenceStreamLabel: View {
                     .frame(width: 22, height: 22)
                     .overlay {
                         Text(verbatim: stream.monogram)
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(stream.color)
                     }
                     .opacity(dimmed ? dimmedBadgeOpacity : 1)
@@ -788,7 +828,7 @@ private struct ConfluenceLayout {
     /// Reservoir hue for the settled values; reused by every interpolated frame.
     private let vesselColor: Color
 
-    private static let otherID = "__other__"
+    fileprivate static let otherID = "__other__"
     private static let pad: CGFloat = 20
     private static let vesselHeadroom: CGFloat = 18
 
@@ -869,7 +909,7 @@ private struct ConfluenceLayout {
             let remaining = positiveModels.dropFirst(limit)
             let otherCount = remaining.count
             let otherTokens = remaining.reduce(Int64(0)) { $0 + $1.counts.total }
-            let modelColors = Palette.modelColors(for: visible.map(\.id))
+            let modelColors = Palette.modelColors(for: summary.byModel.map(\.id))
 
             sourceDescriptors = visible.map { model in
                 Descriptor(

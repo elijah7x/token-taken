@@ -979,11 +979,9 @@ struct ShareTideVesselVisual: View {
     private func stratumNameText(_ label: ShareCardData.Stratum.Label, size: CGFloat) -> some View {
         let clampedSize = max(24, size)
         switch label {
-        case .verbatim(let text, let monospaced):
+        case .verbatim(let text, _):
             Text(verbatim: text)
-                .font(monospaced
-                    ? .system(size: clampedSize, weight: .semibold, design: .monospaced)
-                    : ThemeFont.make(clampedSize, weight: .semibold))
+                .font(ThemeFont.make(clampedSize, weight: .semibold))
         case .localized(let key):
             Text(key)
                 .font(ThemeFont.make(clampedSize, weight: .semibold))

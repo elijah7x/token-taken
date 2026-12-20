@@ -311,7 +311,7 @@ private struct AnchoredPopoverModifier<PopoverContent: View>: ViewModifier {
             .optionalEnvironment(router)
             .optionalEnvironment(refreshCoordinator)
             .environment(\.locale, resolvedLocale)
-            .fontDesign(isField ? .serif : nil)
+            .fontDesign(isField ? .serif : .default)
             .transaction { transaction in
                 if reduceMotion {
                     transaction.disablesAnimations = true

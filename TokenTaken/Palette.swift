@@ -504,7 +504,7 @@ struct SourceMonogramBadge: View {
 
     var body: some View {
         Text(verbatim: Self.monogram(for: sourceID, name: name))
-            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+            .font(.system(size: 10.5, weight: .bold))
             .minimumScaleFactor(0.75)
             .foregroundStyle(
                 scheme == .dark ? color.mix(with: .white, by: 0.20) : color.mix(with: .black, by: 0.28)
