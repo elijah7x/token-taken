@@ -4394,18 +4394,18 @@
         }
       }
     },
-    "MIT · Local read-only" : {
+    "MITNC-1.0 · Local read-only" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MIT · Local read-only"
+            "value" : "MITNC-1.0 · Local read-only"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MIT · 本机只读"
+            "value" : "MITNC-1.0 · 本机只读"
           }
         }
       }
