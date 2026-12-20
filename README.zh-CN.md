@@ -55,4 +55,4 @@ open TokenTaken.xcodeproj
 
 ## 许可协议
 
-采用 [MIT](LICENSE) 协议开源，第三方开源说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Copyright (c) 2026 elijah7x。
+采用 [MITNC-1.0](LICENSE) 协议（[https://github.com/the-shop/mitnc](https://github.com/the-shop/mitnc)），第三方开源说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Copyright (c) 2026 elijah7x。

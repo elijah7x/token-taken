@@ -4046,7 +4046,7 @@ private struct AboutSettingsTab: View {
     private var licensePrivacyTray: some View {
         ColophonMistDisclosureTray(
             title: String(localized: "License & Privacy", locale: activeLocale),
-            summary: String(localized: "MIT · Local read-only", locale: activeLocale),
+            summary: String(localized: "MITNC-1.0 · Local read-only", locale: activeLocale),
             isExpanded: isLicensePrivacyExpanded
         ) {
             if let toggleAnimation {
@@ -4059,7 +4059,7 @@ private struct AboutSettingsTab: View {
         } content: {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    licenseRow(label: "License", value: "MIT")
+                    licenseRow(label: "License", value: "MITNC-1.0")
                     licenseRow(label: "Acknowledgements", value: "tokscale, TokenTracker, Token Monitor")
 
                     HStack(alignment: .center, spacing: 16) {
