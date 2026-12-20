@@ -55,4 +55,4 @@ open TokenTaken.xcodeproj
 
 ## License
 
-[MIT](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Copyright (c) 2026 elijah7x.
+[MITNC-1.0](LICENSE) ([https://github.com/the-shop/mitnc](https://github.com/the-shop/mitnc)). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Copyright (c) 2026 elijah7x.
