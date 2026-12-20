@@ -70,7 +70,7 @@ enum Palette {
         dark: "#EEF2F8",
         contrastLight: "#090E14",
         contrastDark: "#FFFFFF",
-        fieldLight: "#2B2A24",
+        fieldLight: "#272622",
         fieldDark: "#ECE6D6",
         fieldContrastLight: "#161511",
         fieldContrastDark: "#FBF7EC"
@@ -80,7 +80,7 @@ enum Palette {
         dark: "#A9B5C7",
         contrastLight: "#283241",
         contrastDark: "#D4DCE8",
-        fieldLight: "#55524A",
+        fieldLight: "#53514B",
         fieldDark: "#C4BDAB",
         fieldContrastLight: "#33312B",
         fieldContrastDark: "#E4DEC9"
@@ -90,7 +90,7 @@ enum Palette {
         dark: "#7B889C",
         contrastLight: "#3B4657",
         contrastDark: "#B0BCCF",
-        fieldLight: "#6B675B",
+        fieldLight: "#6C6A62",
         fieldDark: "#A9A392",
         fieldContrastLight: "#454239",
         fieldContrastDark: "#CFC9B8"
@@ -118,7 +118,7 @@ enum Palette {
 
     static let cardSurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FBF8F0")) }
+        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FDFCF9")) }
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if reduceTransparency {
             return isDark
@@ -136,9 +136,9 @@ enum Palette {
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
-            case (false, false): "#EFEADE"
+            case (false, false): "#F2F0EA"
             case (true, false): "#272B24"
-            case (false, true): "#EAE3D2"
+            case (false, true): "#ECE9E0"
             case (true, true): "#2D3229"
             }
             return NSColor(Color(hex: hex))
@@ -170,8 +170,8 @@ enum Palette {
             let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             if ThemeRuntime.isField {
                 let hex = switch (isDark, highlighted) {
-                case (false, true): "#E5DFCE"
-                case (false, false): "#ECE6D6"
+                case (false, true): "#E9E6DE"
+                case (false, false): "#F0EEE8"
                 case (true, true): "#33382E"
                 case (true, false): "#2C3128"
                 }
@@ -200,7 +200,7 @@ enum Palette {
     static let settingsInputFill = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         if ThemeRuntime.isField {
-            return NSColor(Color(hex: isDark ? "#1E211C" : "#FBF8F0"))
+            return NSColor(Color(hex: isDark ? "#1E211C" : "#FDFCF9"))
         }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
             return NSColor(Color(hex: isDark ? "#1D2635" : "#FFFFFF"))
@@ -210,7 +210,7 @@ enum Palette {
 
     static let sidebarSurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#22261F" : "#EFE9DA")) }
+        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#22261F" : "#F3F1EC")) }
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if reduceTransparency {
             return isDark
@@ -225,7 +225,7 @@ enum Palette {
     /// The floating tray: a lighter, nearly opaque pane lifted off the frosted base.
     static let traySurface = Color(nsColor: NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FBF8F0")) }
+        if ThemeRuntime.isField { return NSColor(Color(hex: isDark ? "#262A23" : "#FDFCF9")) }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
             return isDark
                 ? NSColor(srgbRed: 34 / 255, green: 42 / 255, blue: 55 / 255, alpha: 1)
@@ -241,9 +241,9 @@ enum Palette {
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
-            case (false, false): "#D9D2C0"
+            case (false, false): "#E2DFD7"
             case (true, false): "#3E4337"
-            case (false, true): "#9F9680"
+            case (false, true): "#B3AEA2"
             case (true, true): "#6A725E"
             }
             return NSColor(Color(hex: hex))
@@ -258,9 +258,9 @@ enum Palette {
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
-            case (false, false): "#E6DFCD"
+            case (false, false): "#EAE7E0"
             case (true, false): "#353A30"
-            case (false, true): "#CFC6AE"
+            case (false, true): "#D6D1C6"
             case (true, true): "#4C5345"
             }
             return NSColor(Color(hex: hex))
@@ -276,9 +276,9 @@ enum Palette {
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if ThemeRuntime.isField {
             let hex = switch (isDark, increased) {
-            case (false, false): "#D9D2C0"
+            case (false, false): "#E2DFD7"
             case (true, false): "#3E4337"
-            case (false, true): "#9F9680"
+            case (false, true): "#B3AEA2"
             case (true, true): "#6A725E"
             }
             return NSColor(Color(hex: hex))
@@ -290,7 +290,7 @@ enum Palette {
     })
 
     /// Opaque base window surface (`--win-bg`), also used under Reduce Transparency.
-    static let solid = Color(light: "#F4F6FA", dark: "#0D121A", fieldLight: "#F5F1E6", fieldDark: "#1E211C")
+    static let solid = Color(light: "#F4F6FA", dark: "#0D121A", fieldLight: "#F8F7F3", fieldDark: "#1E211C")
 
     // MARK: Semantic roles & health
 

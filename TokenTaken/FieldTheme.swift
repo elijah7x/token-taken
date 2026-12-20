@@ -53,8 +53,8 @@ struct FieldColors {
             soilL = FieldRGB("#2A2A21"); soilR = FieldRGB("#22221B")
             crops = ["#D9B465", "#AA9BD1", "#DB8E62", "#7FB0B0", "#86AA6F", "#CFC261", "#9DBB78", "#DAA0A6", "#99B6D4", "#B8B66F"].map { FieldRGB($0) }
         } else {
-            desk = FieldRGB("#E7E1D2"); paper = FieldRGB("#F5F1E6"); panel = FieldRGB("#FBF8F0")
-            ink = FieldRGB("#2B2A24"); ink2 = FieldRGB("#4A473D"); muted = FieldRGB("#6B675B"); rule = FieldRGB("#D9D2C0")
+            desk = FieldRGB("#EFECE6"); paper = FieldRGB("#F8F7F3"); panel = FieldRGB("#FDFCF9")
+            ink = FieldRGB("#272622"); ink2 = FieldRGB("#494741"); muted = FieldRGB("#6C6A62"); rule = FieldRGB("#E2DFD7")
             accent = FieldRGB("#A94E2A"); soil = FieldRGB("#E4D8BC"); path = FieldRGB("#EFE7D3"); hedge = FieldRGB("#6A7A4F")
             sun = FieldRGB("#D9893A"); groundShadow = FieldRGB("#503E1E", alpha: 0.16); stem = FieldRGB("#6D7B4C")
             post = FieldRGB("#8A6A44"); sign = FieldRGB("#E8D2AC"); signEdge = FieldRGB("#87633E"); signInk = FieldRGB("#382B1D")
@@ -65,11 +65,11 @@ struct FieldColors {
 }
 
 enum FieldPalette {
-    static let paper = Color(light: "#F5F1E6", dark: "#22261F")
-    static let panel = Color(light: "#FBF8F0", dark: "#2B3027")
-    static let ink = Color(light: "#2B2A24", dark: "#ECE6D6", contrastLight: "#161511", contrastDark: "#FBF7EC")
-    static let muted = Color(light: "#6B675B", dark: "#A9A392", contrastLight: "#454239", contrastDark: "#CFC9B8")
-    static let rule = Color(light: "#D9D2C0", dark: "#3E4337", contrastLight: "#9F9680", contrastDark: "#6A725E")
+    static let paper = Color(light: "#F8F7F3", dark: "#22261F")
+    static let panel = Color(light: "#FDFCF9", dark: "#2B3027")
+    static let ink = Color(light: "#272622", dark: "#ECE6D6", contrastLight: "#161511", contrastDark: "#FBF7EC")
+    static let muted = Color(light: "#6C6A62", dark: "#A9A392", contrastLight: "#454239", contrastDark: "#CFC9B8")
+    static let rule = Color(light: "#E2DFD7", dark: "#3E4337", contrastLight: "#B3AEA2", contrastDark: "#6A725E")
     static let accent = Color(light: "#A94E2A", dark: "#E28A62", contrastLight: "#873818", contrastDark: "#F0A27D")
     static let hedge = Color(light: "#6A7A4F", dark: "#9BAE78", contrastLight: "#475531", contrastDark: "#BDD09B")
 }
