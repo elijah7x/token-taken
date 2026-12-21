@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     echo "usage:" >&2
-    echo "  TOKEN_TAKEN_TEAM_ID=<team> NOTARY_PROFILE=<profile> [TOKEN_TAKEN_RELEASE_VERSION=<ver>] $0 all [--no-wait]" >&2
+    echo "  TOKEN_TAKEN_TEAM_ID=<team> [NOTARY_PROFILE=Notarize] [TOKEN_TAKEN_RELEASE_VERSION=<ver>] $0 all [--no-wait]" >&2
     echo "  [TOKEN_TAKEN_RELEASE_VERSION=<ver>] $0 --check-only" >&2
     echo "  e.g. TOKEN_TAKEN_RELEASE_VERSION=0.6.0-preview.1 or 0.6.0-beta.1 (defaults to MARKETING_VERSION)" >&2
     exit 2
@@ -25,7 +25,7 @@ else
 fi
 
 team_id="${TOKEN_TAKEN_TEAM_ID:-}"
-profile="${NOTARY_PROFILE:-}"
+profile="${NOTARY_PROFILE:-Notarize}"
 if [[ "$mode" == "all" && ( -z "$team_id" || -z "$profile" ) ]]; then
     usage
 fi
