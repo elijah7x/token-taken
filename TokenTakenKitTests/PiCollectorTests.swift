@@ -528,11 +528,110 @@ final class PiCollectorTests: XCTestCase {
         XCTAssertEqual(batch.hourly.count, 3)
         XCTAssertTrue(batch.hourly.allSatisfy(\.reasoningKnown))
     }
+
+    func testPiFormatScanCacheWrite1hPreservedClampedAndExcludedFromTotalTokens() async throws {
+        let root = directory.appendingPathComponent("cw1h", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let lines = [
+            // Exclusive input with cacheRead == cacheWrite1h: totalTokens must not count the 1h subset again.
+            #"{"type":"message","id":"cw1h-valid","timestamp":"2026-11-10T08:00:00Z","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input":1000,"cacheRead":200,"cacheWrite":500,"cacheWrite1h":200,"output":100,"reasoning":30,"totalTokens":1800}}}"#,
+            // Exclusive input with no cache reads: totalTokens excludes cacheWrite1h from the cache fallback too.
+            #"{"type":"message","id":"cw1h-no-read","timestamp":"2026-11-10T09:00:00Z","message":{"role":"assistant","model":"gpt-5-mini","usage":{"input":1000,"cacheRead":0,"cacheWrite":100,"cacheWrite1h":100,"output":50,"totalTokens":1150}}}"#,
+            // cacheWrite1h larger than cacheWrite clamps down to cacheWrite.
+            #"{"type":"message","id":"cw1h-clamped","timestamp":"2026-11-10T10:00:00Z","message":{"role":"assistant","model":"claude-opus-4-1","usage":{"input":100,"cacheRead":10,"cacheWrite":40,"cacheWrite1h":90,"output":20}}}"#,
+            // Negative cacheWrite1h skips the record.
+            #"{"type":"message","id":"cw1h-negative","timestamp":"2026-11-10T11:00:00Z","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input":777,"cacheRead":0,"cacheWrite":40,"cacheWrite1h":-1,"output":777}}}"#,
+        ].joined(separator: "\n") + "\n"
+        try Data(lines.utf8).write(to: root.appendingPathComponent("session.jsonl"))
+
+        let batch = try await fullCollector(root: root, timeZone: utc).collect()
+
+        XCTAssertEqual(batch.skippedRecords, 1)
+        XCTAssertEqual(batch.daily.map(\.modelID), [
+            "claude-opus-4-1", "claude-sonnet-4-5", "gpt-5-mini",
+        ])
+        XCTAssertFalse(batch.daily.contains { $0.modelID == "claude-haiku-4-5" })
+        XCTAssertEqual(
+            try record(batch, day: "2026-11-10", modelID: "claude-sonnet-4-5").counts,
+            TokenCounts(
+                input: 1000, cacheRead: 200, cacheWrite: 500,
+                output: 70, reasoning: 30, cacheWrite1h: 200
+            )
+        )
+        XCTAssertEqual(
+            try record(batch, day: "2026-11-10", modelID: "gpt-5-mini").counts,
+            TokenCounts(input: 1000, cacheWrite: 100, output: 50, cacheWrite1h: 100)
+        )
+        XCTAssertEqual(
+            try record(batch, day: "2026-11-10", modelID: "claude-opus-4-1").counts,
+            TokenCounts(input: 100, cacheRead: 10, cacheWrite: 40, output: 20, cacheWrite1h: 40)
+        )
+
+        XCTAssertEqual(batch.hourly.count, 3)
+        let validHour = try XCTUnwrap(batch.hourly.first {
+            $0.hourStart == ISO8601DateFormatter().date(from: "2026-11-10T08:00:00Z")
+        })
+        XCTAssertEqual(validHour.counts.cacheWrite1h, 200)
+        XCTAssertTrue(validHour.reasoningKnown)
+        let noReadHour = try XCTUnwrap(batch.hourly.first {
+            $0.hourStart == ISO8601DateFormatter().date(from: "2026-11-10T09:00:00Z")
+        })
+        XCTAssertEqual(noReadHour.counts.cacheWrite1h, 100)
+        XCTAssertFalse(noReadHour.reasoningKnown)
+        let clampedHour = try XCTUnwrap(batch.hourly.first {
+            $0.hourStart == ISO8601DateFormatter().date(from: "2026-11-10T10:00:00Z")
+        })
+        XCTAssertEqual(clampedHour.counts.cacheWrite1h, 40)
+    }
+
+    func testLargeLineProjectionPreservesCacheWrite1h() async throws {
+        let root = directory.appendingPathComponent("cw1h-large", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let largeEntry: [String: Any] = [
+            "type": "message",
+            "id": "cw1h-large",
+            "timestamp": "2026-11-10T10:00:00Z",
+            "message": [
+                "role": "assistant",
+                "model": "claude-sonnet-4-5",
+                "content": String(repeating: "y", count: 80 * 1_024),
+                "usage": [
+                    "input": 500,
+                    "cacheRead": 200,
+                    "cacheWrite": 60,
+                    "cacheWrite1h": 40,
+                    "output": 50,
+                    "reasoning": 10,
+                    "totalTokens": 810,
+                ],
+            ],
+        ]
+        var line = try JSONSerialization.data(withJSONObject: largeEntry)
+        XCTAssertGreaterThan(line.count, 64 << 10)
+        line.append(0x0A)
+        try line.write(to: root.appendingPathComponent("session.jsonl"))
+
+        let batch = try await fullCollector(root: root, timeZone: utc).collect()
+
+        XCTAssertEqual(batch.skippedRecords, 0)
+        XCTAssertEqual(
+            try record(batch, day: "2026-11-10", modelID: "claude-sonnet-4-5").counts,
+            TokenCounts(
+                input: 500, cacheRead: 200, cacheWrite: 60,
+                output: 40, reasoning: 10, cacheWrite1h: 40
+            )
+        )
+        let hour = try XCTUnwrap(batch.hourly.first)
+        XCTAssertEqual(hour.counts.cacheWrite1h, 40)
+        XCTAssertTrue(hour.reasoningKnown)
+    }
 }
 
 // MARK: - Incremental collection
 
 private let incrementalAssistantClaude = #"{"type":"message","id":"inc-1","timestamp":"2026-11-10T08:00:00Z","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input":100,"output":40,"reasoning":10}}}"#
+private let cacheWrite1hAssistant = #"{"type":"message","id":"cw1h-1","timestamp":"2026-11-10T08:00:00Z","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input":100,"cacheRead":20,"cacheWrite":60,"cacheWrite1h":40,"output":30,"reasoning":10,"totalTokens":210}}}"#
+private let cacheWrite1hOtherAssistant = #"{"type":"message","id":"cw1h-2","timestamp":"2026-11-10T20:30:00Z","message":{"role":"assistant","model":"kimi-k2","usage":{"input":11,"output":4,"totalTokens":15}}}"#
 private let incrementalModelChange = #"{"type":"model_change","id":"inc-mc","timestamp":"2026-11-10T09:30:00Z","modelId":"test/seeded-model"}"#
 private let incrementalSeededUsage = #"{"type":"usage","id":"inc-u1","timestamp":"2026-11-10T10:00:00Z","usage":{"input":7,"output":3}}"#
 private let incrementalSeededUsageLater = #"{"type":"usage","id":"inc-u2","timestamp":"2026-11-10T11:00:00Z","usage":{"input":9,"output":4}}"#
@@ -819,5 +918,101 @@ extension PiCollectorTests {
         let second = try await collector.collect()
         XCTAssertEqual(second.daily, first.daily)
         XCTAssertFalse(FileManager.default.fileExists(atPath: stateDirectory.path))
+    }
+
+    func testIncrementalReplayPreservesCacheWrite1h() async throws {
+        XCTAssertEqual(PiFormatScan.stateFormatVersion, 7)
+        let root = try makeIncrementalRoot(files: [
+            ("cwd-a/a.jsonl", cacheWrite1hAssistant + "\n"),
+        ])
+        let incremental = incrementalCollector(root: root, timeZone: utc)
+        let full = fullCollector(root: root, timeZone: utc)
+
+        let first = try await assertMatchesFullScan(incremental, full)
+        XCTAssertEqual(
+            try record(first, day: "2026-11-10", modelID: "claude-sonnet-4-5").counts,
+            TokenCounts(
+                input: 100, cacheRead: 20, cacheWrite: 60,
+                output: 20, reasoning: 10, cacheWrite1h: 40
+            )
+        )
+        XCTAssertEqual(first.hourly.first?.counts.cacheWrite1h, 40)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: stateDirectory.appendingPathComponent("pi.json").path
+        ))
+
+        // Adding another file triggers a state commit that replays the unchanged file from cache.
+        let secondFile = root.appendingPathComponent("cwd-b/b.jsonl")
+        try FileManager.default.createDirectory(
+            at: secondFile.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data((cacheWrite1hOtherAssistant + "\n").utf8).write(to: secondFile)
+
+        let second = try await assertMatchesFullScan(incremental, full)
+        XCTAssertEqual(
+            try record(second, day: "2026-11-10", modelID: "claude-sonnet-4-5").counts,
+            TokenCounts(
+                input: 100, cacheRead: 20, cacheWrite: 60,
+                output: 20, reasoning: 10, cacheWrite1h: 40
+            )
+        )
+        XCTAssertEqual(
+            try record(second, day: "2026-11-10", modelID: "kimi-k2").counts,
+            TokenCounts(input: 11, output: 4)
+        )
+        let replayedHour = try XCTUnwrap(second.hourly.first {
+            $0.hourStart == ISO8601DateFormatter().date(from: "2026-11-10T08:00:00Z")
+        })
+        XCTAssertEqual(replayedHour.counts.cacheWrite1h, 40)
+        XCTAssertTrue(replayedHour.reasoningKnown)
+    }
+
+    func testPiFormatScanCustomStateNamePersistsUnderStateNameFile() throws {
+        let root = try makeIncrementalRoot(files: [
+            ("cwd-a/a.jsonl", incrementalAssistantClaude + "\n"),
+        ])
+        let customStateDirectory = directory.appendingPathComponent("custom-state", isDirectory: true)
+
+        let first = try PiFormatScan(
+            roots: [root],
+            sourceID: "tivano-code",
+            stateName: "tivano-code-pi",
+            deviceID: "device-a",
+            timeZone: utc,
+            stateDirectory: customStateDirectory,
+            now: PiCollectorTests.now
+        ).run()
+        XCTAssertEqual(first.daily.map(\.sourceID), ["tivano-code"])
+        for commit in first.stateCommits { try commit() }
+
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: customStateDirectory.appendingPathComponent("tivano-code-pi.json").path
+        ))
+        let persistedStateText = String(
+            decoding: try Data(contentsOf: customStateDirectory.appendingPathComponent("tivano-code-pi.json")),
+            as: UTF8.self
+        )
+        XCTAssertFalse(persistedStateText.contains("cwd-a"))
+        XCTAssertFalse(persistedStateText.contains("a.jsonl"))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: customStateDirectory.appendingPathComponent("tivano-code.json").path
+        ))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: customStateDirectory.appendingPathComponent("pi.json").path
+        ))
+
+        let second = try PiFormatScan(
+            roots: [root],
+            sourceID: "tivano-code",
+            stateName: "tivano-code-pi",
+            deviceID: "device-a",
+            timeZone: utc,
+            stateDirectory: customStateDirectory,
+            now: PiCollectorTests.now
+        ).run()
+        XCTAssertEqual(second.unchangedSourceIDs, ["tivano-code"])
+        XCTAssertTrue(second.daily.isEmpty)
+        XCTAssertTrue(second.hourly.isEmpty)
+        XCTAssertTrue(second.stateCommits.isEmpty)
     }
 }

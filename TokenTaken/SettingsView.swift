@@ -1314,6 +1314,9 @@ private struct SourcesSettingsTab: View {
             "Library/Application Support/Tivano/tivano-code/sessions",
             "Library/Application Support/Tivano Preview/tivano-code/sessions",
             "Library/Application Support/Tivano Dev/tivano-code/sessions",
+            "Library/Application Support/Tivano/tivano-code/pi-sessions",
+            "Library/Application Support/Tivano Preview/tivano-code/pi-sessions",
+            "Library/Application Support/Tivano Dev/tivano-code/pi-sessions",
         ],
     ]
 

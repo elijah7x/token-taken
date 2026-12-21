@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 
@@ -89,7 +90,7 @@ struct PiFormatScan: Sendable {
     /// Placeholder epoch timestamps used to land usage in 1970; treated as missing.
     static let minimumTimestamp = Date(timeIntervalSince1970: 1_577_836_800)
     /// Bumped whenever the persisted incremental state layout or scan semantics change.
-    static let stateFormatVersion = 6
+    static let stateFormatVersion = 7
 
     private static let logger = Logger(subsystem: "io.github.elijah7x.TokenTaken", category: "collection")
 
@@ -108,6 +109,7 @@ struct PiFormatScan: Sendable {
     /// and worker-MCP sessions to separate trees, and their entry ids share one dedupe set.
     let roots: [URL]
     let sourceID: String
+    private let stateName: String
     let deviceID: String
     let timeZone: TimeZone
     /// When nil, every collection is a full scan and no state is read or written.
@@ -119,6 +121,7 @@ struct PiFormatScan: Sendable {
     init(
         roots: [URL],
         sourceID: String,
+        stateName: String? = nil,
         deviceID: String,
         timeZone: TimeZone,
         stateDirectory: URL?,
@@ -128,6 +131,7 @@ struct PiFormatScan: Sendable {
     ) {
         self.roots = roots
         self.sourceID = sourceID
+        self.stateName = stateName ?? sourceID
         self.deviceID = deviceID
         self.timeZone = timeZone
         self.stateDirectory = stateDirectory
@@ -186,52 +190,62 @@ struct PiFormatScan: Sendable {
             return totals.batch()
         }
 
-        let stateFile = CollectorStateFile<PiFormatScanState>(directory: stateDirectory, name: sourceID)
+        let stateFile = CollectorStateFile<PiFormatScanState>(directory: stateDirectory, name: stateName)
         let stamp = CollectionStamp(formatVersion: Self.stateFormatVersion, timeZone: timeZone, sourceIDs: [sourceID])
         // A missing, unreadable or stamp-mismatched state means a full scan that replaces it.
         let previous: PiFormatScanState? =
             if let loaded = stateFile.load(), loaded.stamp == stamp { loaded } else { nil }
 
         var totals = Totals(sourceID: sourceID, deviceID: deviceID, timeZone: timeZone, now: now)
-        var nextState = PiFormatScanState(stamp: stamp, files: [:])
+        var nextState = PiFormatScanState(stamp: stamp, evaluatedAt: now, files: [:])
         var shouldSaveState = true
 
         if let previous {
             var plans: [FilePlan] = []
             var changed = false
+            let maximumDate = now.addingTimeInterval(86_400)
             let onDisk = Set(files.map { stateKey(for: $0) })
             for key in previous.files.keys where !onDisk.contains(key) { changed = true }
             for file in files {
                 let key = stateKey(for: file)
                 let fingerprint = FileFingerprint(url: file)
                 if let entry = previous.files[key], let fingerprint {
-                    if fingerprint == entry.fingerprint {
-                        plans.append(FilePlan(file: file, key: key, fingerprint: fingerprint, entry: entry, kind: .unchanged))
-                        continue
-                    }
-                    // A pure append keeps the inode, only grows, and its mtime did not move back.
-                    // The bytes before the saved offset must be untouched: a truncate-and-rewrite on the same
-                    // inode can grow past the old size. Mtime-dated records would be redated, so reparse those.
-                    if fingerprint.inode == entry.fingerprint.inode,
-                       fingerprint.size > entry.fingerprint.size,
-                       fingerprint.modified >= entry.fingerprint.modified,
-                       !entry.usedFallbackDate,
-                       Self.prefixHash(of: file, endingAt: entry.offset) == entry.prefixHash {
-                        plans.append(FilePlan(file: file, key: key, fingerprint: fingerprint, entry: entry, kind: .grow))
-                        changed = true
-                        continue
+                    let futureEligible = Self.earliestFutureSkipped(in: entry).map { maximumDate >= $0 } ?? false
+                    if !futureEligible {
+                        if fingerprint == entry.fingerprint {
+                            plans.append(FilePlan(file: file, key: key, fingerprint: fingerprint, entry: entry, kind: .unchanged))
+                            continue
+                        }
+                        // A pure append keeps the inode, only grows, and its mtime did not move back.
+                        // The bytes before the saved offset must be untouched: a truncate-and-rewrite on the same
+                        // inode can grow past the old size. Mtime-dated records would be redated, so reparse those.
+                        if fingerprint.inode == entry.fingerprint.inode,
+                           fingerprint.size > entry.fingerprint.size,
+                           fingerprint.modified >= entry.fingerprint.modified,
+                           !entry.usedFallbackDate,
+                           Self.prefixHash(of: file, endingAt: entry.offset) == entry.prefixHash {
+                            plans.append(FilePlan(file: file, key: key, fingerprint: fingerprint, entry: entry, kind: .grow))
+                            changed = true
+                            continue
+                        }
                     }
                 }
                 plans.append(FilePlan(file: file, key: key, fingerprint: fingerprint, entry: nil, kind: .reparse))
                 changed = true
             }
 
-            guard changed || forceEmit else {
+            let clockEligibilityChanged = Self.hasClockEligibilityChange(
+                previous: previous,
+                currentTime: now,
+                timeZone: timeZone
+            )
+
+            guard changed || clockEligibilityChanged || forceEmit else {
                 mode = "unchanged"
                 return CollectionBatch(unchangedSourceIDs: [sourceID])
             }
-            mode = changed ? "incremental" : "forced"
-            shouldSaveState = changed
+            mode = (changed || clockEligibilityChanged) ? "incremental" : "forced"
+            shouldSaveState = changed || clockEligibilityChanged
 
             for plan in plans {
                 try autoreleasepool {
@@ -266,6 +280,11 @@ struct PiFormatScan: Sendable {
                         entry.tailSkipped = scanned.tailSkipped
                         entry.usedFallbackDate = scanned.usedFallbackDate
                         entry.prefixHash = scanned.prefixHash
+                        entry.earliestFutureSkipped = Self.earlierDate(
+                            entry.earliestFutureSkipped,
+                            scanned.earliestFutureSkipped
+                        )
+                        entry.tailEarliestFutureSkipped = scanned.tailEarliestFutureSkipped
                         nextState.files[plan.key] = entry
                     case .reparse:
                         let handle: FileHandle
@@ -347,6 +366,8 @@ struct PiFormatScan: Sendable {
         var tailSkipped: Int
         var usedFallbackDate: Bool
         var prefixHash: UInt64
+        var earliestFutureSkipped: Date?
+        var tailEarliestFutureSkipped: Date?
 
         func state(fingerprint: FileFingerprint) -> PiFormatFileState {
             PiFormatFileState(
@@ -359,21 +380,82 @@ struct PiFormatScan: Sendable {
                 skipped: skipped,
                 tailSkipped: tailSkipped,
                 usedFallbackDate: usedFallbackDate,
-                prefixHash: prefixHash
+                prefixHash: prefixHash,
+                earliestFutureSkipped: earliestFutureSkipped,
+                tailEarliestFutureSkipped: tailEarliestFutureSkipped
             )
         }
     }
 
-    /// State key for one session file: the root's index plus the root-relative path. The index comes
-    /// first because two roots of one source can hold identically named files at the same relative
-    /// path, and a shared key would make them shadow each other's cached contribution.
+    /// Irreversible SHA-256 state key for one session file (root index plus root-relative path),
+    /// so session paths and filenames never enter local collector state. The index comes first
+    /// because two roots of one source can hold identically named files at the same relative path,
+    /// and a shared key would make them shadow each other's cached contribution.
     private func stateKey(for file: URL) -> String {
-        for (index, root) in roots.enumerated() {
+        let rawKey: String
+        if let matched = roots.enumerated().first(where: { _, root in
             let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-            guard file.path.hasPrefix(prefix) else { continue }
-            return "\(index):" + file.path.dropFirst(prefix.count)
+            return file.path.hasPrefix(prefix)
+        }) {
+            let prefix = matched.element.path.hasSuffix("/") ? matched.element.path : matched.element.path + "/"
+            rawKey = "\(matched.offset):" + file.path.dropFirst(prefix.count)
+        } else {
+            rawKey = file.path
         }
-        return file.path
+        let digest = SHA256.hash(data: Data("token-taken/pi-format-state/v7|\(rawKey)".utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func earlierDate(_ lhs: Date?, _ rhs: Date?) -> Date? {
+        switch (lhs, rhs) {
+        case (let a?, let b?): min(a, b)
+        case (let a?, nil): a
+        case (nil, let b?): b
+        case (nil, nil): nil
+        }
+    }
+
+    private static func earliestFutureSkipped(in entry: PiFormatFileState) -> Date? {
+        earlierDate(entry.earliestFutureSkipped, entry.tailEarliestFutureSkipped)
+    }
+
+    private static func hourStart(for date: Date, calendar: Calendar) -> Date {
+        calendar.dateInterval(of: .hour, for: date)?.start
+            ?? Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3_600).rounded(.down) * 3_600)
+    }
+
+    private static func hasClockEligibilityChange(
+        previous: PiFormatScanState,
+        currentTime: Date,
+        timeZone: TimeZone
+    ) -> Bool {
+        guard let evaluatedAt = previous.evaluatedAt else { return true }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let previousHour = hourStart(for: evaluatedAt, calendar: calendar)
+        let currentHour = hourStart(for: currentTime, calendar: calendar)
+        let previousMax = evaluatedAt.addingTimeInterval(86_400)
+        let currentMax = currentTime.addingTimeInterval(86_400)
+        let earliestThreshold = min(previousHour, currentHour)
+
+        func eventChanged(_ event: PiFormatScanEvent) -> Bool {
+            let date = Date(timeIntervalSince1970: Double(event.epochMs) / 1_000)
+            if date <= earliestThreshold { return false }
+            let wasDaily = date <= previousMax
+            let isDaily = date <= currentMax
+            if wasDaily != isDaily { return true }
+            let eventHour = hourStart(for: date, calendar: calendar)
+            let wasHourly = wasDaily && eventHour <= previousHour
+            let isHourly = isDaily && eventHour <= currentHour
+            return wasHourly != isHourly
+        }
+
+        for entry in previous.files.values {
+            if entry.events.contains(where: eventChanged) || entry.tailEvents.contains(where: eventChanged) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Scans one file, fully or from `startOffset` after an append, aggregating inline and capturing
@@ -426,7 +508,9 @@ struct PiFormatScan: Sendable {
             skipped: capture.skipped,
             tailSkipped: capture.tailSkipped,
             usedFallbackDate: capture.usedFallbackDate,
-            prefixHash: Self.prefixHash(of: file, endingAt: offset) ?? 0
+            prefixHash: Self.prefixHash(of: file, endingAt: offset) ?? 0,
+            earliestFutureSkipped: capture.earliestFutureSkipped,
+            tailEarliestFutureSkipped: capture.tailEarliestFutureSkipped
         )
     }
 
@@ -739,6 +823,7 @@ struct PiFormatScan: Sendable {
         let input: JSONInteger?
         let cacheRead: JSONInteger?
         let cacheWrite: JSONInteger?
+        let cacheWrite1h: JSONInteger?
         let output: JSONInteger?
         let reasoningTokens: JSONInteger?
         let reasoning: JSONInteger?
@@ -746,7 +831,7 @@ struct PiFormatScan: Sendable {
         let total_tokens: JSONInteger?
 
         enum CodingKeys: String, CodingKey {
-            case input, cacheRead, cacheWrite, output, reasoningTokens, reasoning, totalTokens, total_tokens
+            case input, cacheRead, cacheWrite, cacheWrite1h, output, reasoningTokens, reasoning, totalTokens, total_tokens
         }
 
         init(from decoder: Decoder) throws {
@@ -754,6 +839,7 @@ struct PiFormatScan: Sendable {
             input = try values.decodeIfPresent(JSONInteger.self, forKey: .input)
             cacheRead = try values.decodeIfPresent(JSONInteger.self, forKey: .cacheRead)
             cacheWrite = try values.decodeIfPresent(JSONInteger.self, forKey: .cacheWrite)
+            cacheWrite1h = try values.decodeIfPresent(JSONInteger.self, forKey: .cacheWrite1h)
             output = try values.decodeIfPresent(JSONInteger.self, forKey: .output)
             reasoningTokens = try values.decodeIfPresent(JSONInteger.self, forKey: .reasoningTokens)
             reasoning = try values.decodeIfPresent(JSONInteger.self, forKey: .reasoning)
@@ -939,7 +1025,8 @@ struct PiFormatScan: Sendable {
                 }
             case .usage:
                 if keyEquals("input", key) || keyEquals("cacheRead", key) || keyEquals("cacheWrite", key)
-                    || keyEquals("output", key) || keyEquals("reasoningTokens", key) || keyEquals("reasoning", key)
+                    || keyEquals("cacheWrite1h", key) || keyEquals("output", key)
+                    || keyEquals("reasoningTokens", key) || keyEquals("reasoning", key)
                     || keyEquals("totalTokens", key) || keyEquals("total_tokens", key) {
                     return .number
                 }
@@ -1147,6 +1234,9 @@ struct PiFormatScan: Sendable {
         private(set) var tailSkipped = 0
         /// A record was dated by the file's modification time, which moves on every append.
         var usedFallbackDate = false
+        /// Earliest timestamp skipped solely because it exceeded `now + 24h`, for clock-driven reparse.
+        private(set) var earliestFutureSkipped: Date?
+        private(set) var tailEarliestFutureSkipped: Date?
 
         init(models: [String] = []) {
             self.models = models
@@ -1167,6 +1257,14 @@ struct PiFormatScan: Sendable {
         mutating func skip(terminated: Bool) {
             if terminated { skipped += 1 } else { tailSkipped += 1 }
         }
+
+        mutating func recordFutureSkipped(_ date: Date, terminated: Bool) {
+            if terminated {
+                earliestFutureSkipped = PiFormatScan.earlierDate(earliestFutureSkipped, date)
+            } else {
+                tailEarliestFutureSkipped = PiFormatScan.earlierDate(tailEarliestFutureSkipped, date)
+            }
+        }
     }
 
     private struct Totals {
@@ -1176,6 +1274,7 @@ struct PiFormatScan: Sendable {
         let calendar: Calendar
         let now: Date
         let currentHour: Date
+        let maximumDate: Date
 
         var daily: [DailyKey: DailyTotals] = [:]
         var hourly: [Date: HourlyTotals] = [:]
@@ -1193,9 +1292,8 @@ struct PiFormatScan: Sendable {
             calendar.timeZone = timeZone
             self.calendar = calendar
             self.now = now
-            let currentHour = calendar.dateInterval(of: .hour, for: now)?.start
-                ?? Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3_600).rounded(.down) * 3_600)
-            self.currentHour = currentHour
+            self.currentHour = PiFormatScan.hourStart(for: now, calendar: calendar)
+            self.maximumDate = now.addingTimeInterval(86_400)
         }
 
         mutating func beginCapture(models: [String]) {
@@ -1223,18 +1321,24 @@ struct PiFormatScan: Sendable {
         }
 
         mutating func replay(_ event: PiFormatScanEvent, models: [String]) {
+            let date = Date(timeIntervalSince1970: Double(event.epochMs) / 1_000)
+            guard date <= maximumDate else {
+                skippedRecords += 1
+                return
+            }
             let rawModelID = models.indices.contains(Int(event.modelIndex))
                 ? models[Int(event.modelIndex)] : "unknown"
             count(
                 key: DedupKey(a: event.keyA, b: event.keyB),
-                date: Date(timeIntervalSince1970: Double(event.epochMs) / 1_000),
+                date: date,
                 rawModelID: rawModelID,
                 counts: TokenCounts(
                     input: event.input,
                     cacheRead: event.cacheRead,
                     cacheWrite: event.cacheWrite,
                     output: event.output,
-                    reasoning: event.reasoning
+                    reasoning: event.reasoning,
+                    cacheWrite1h: event.cacheWrite1h
                 ),
                 reasoningKnown: event.reasoningKnown
             )
@@ -1386,6 +1490,10 @@ struct PiFormatScan: Sendable {
                 epochMs = fallbackMs
                 timestampIdentity = "missing"
                 if capturing { capture.usedFallbackDate = true }
+            case .future(let futureDate):
+                countSkipped(terminated: terminated)
+                if capturing { capture.recordFutureSkipped(futureDate, terminated: terminated) }
+                return
             case .invalid:
                 countSkipped(terminated: terminated)
                 return
@@ -1405,6 +1513,7 @@ struct PiFormatScan: Sendable {
             key.combine(counts.input)
             key.combine(counts.cacheRead)
             key.combine(counts.cacheWrite)
+            key.combine(counts.cacheWrite1h)
             key.combine(counts.output)
             key.combine(counts.reasoning)
             if let responseID = Self.text(object.message?.responseId) ?? Self.text(object.responseId) {
@@ -1464,15 +1573,18 @@ struct PiFormatScan: Sendable {
             let input = usage.input?.value ?? 0
             let cacheRead = usage.cacheRead?.value ?? 0
             let cacheWrite = usage.cacheWrite?.value ?? 0
+            let rawCacheWrite1h = usage.cacheWrite1h?.value ?? 0
             let rawOutput = usage.output?.value ?? 0
             let reportedReasoning = usage.reasoningTokens?.value ?? usage.reasoning?.value
             let reportedTotal = (usage.totalTokens ?? usage.total_tokens)?.value
             if let total = reportedTotal, total < 0 {
                 return nil
             }
-            guard input >= 0, cacheRead >= 0, cacheWrite >= 0, rawOutput >= 0, (reportedReasoning ?? 0) >= 0 else {
+            guard input >= 0, cacheRead >= 0, cacheWrite >= 0, rawCacheWrite1h >= 0, rawOutput >= 0,
+                  (reportedReasoning ?? 0) >= 0 else {
                 return nil
             }
+            let cacheWrite1h = min(rawCacheWrite1h, cacheWrite)
 
             func checkedSum(_ terms: Int64...) -> Int64? {
                 var sum: Int64 = 0
@@ -1538,7 +1650,8 @@ struct PiFormatScan: Sendable {
                 cacheRead: cacheRead,
                 cacheWrite: cacheWrite,
                 output: output,
-                reasoning: reasoning
+                reasoning: reasoning,
+                cacheWrite1h: cacheWrite1h
             )
             return (counts, reasoningKnown)
         }
@@ -1546,6 +1659,7 @@ struct PiFormatScan: Sendable {
         enum SourceDateResult {
             case valid(Date, Int64)
             case missing
+            case future(Date)
             case invalid
         }
 
@@ -1571,7 +1685,9 @@ struct PiFormatScan: Sendable {
                 case .integer(let milliseconds):
                     if milliseconds > 0 {
                         let date = Date(timeIntervalSince1970: Double(milliseconds) / 1_000)
-                        if date > maximumDate { return .invalid }
+                        if date > maximumDate {
+                            return safeEpochMs(date) != nil ? .future(date) : .invalid
+                        }
                         if date >= PiFormatScan.minimumTimestamp {
                             guard let epochMs = safeEpochMs(date) else { return .invalid }
                             return .valid(date, epochMs)
@@ -1587,7 +1703,9 @@ struct PiFormatScan: Sendable {
                 switch recorded {
                 case .string(let recordedString):
                     if let date = fractional.date(from: recordedString) ?? plain.date(from: recordedString) {
-                        if date > maximumDate { return .invalid }
+                        if date > maximumDate {
+                            return safeEpochMs(date) != nil ? .future(date) : .invalid
+                        }
                         if date >= PiFormatScan.minimumTimestamp {
                             guard let epochMs = safeEpochMs(date) else { return .invalid }
                             return .valid(date, epochMs)
@@ -1677,11 +1795,14 @@ struct PiFormatScan: Sendable {
     }
 }
 
-/// Incremental scan state persisted between collections of one pi-format source (pi or omp).
-/// Local only like every collector state; an unreadable or stamp-mismatched value forces a full scan.
+/// Incremental scan state persisted between collections of one pi-format source (pi, omp, or
+/// Pi-backed Tivano Code). Local only like every collector state; an unreadable or stamp-mismatched
+/// value forces a full scan.
 struct PiFormatScanState: Codable, Sendable {
     var stamp: CollectionStamp
-    /// Root-relative file path to that file's scanned contribution.
+    /// Clock value at which `files` eligibility was evaluated; used to replay or reparse when time advances.
+    var evaluatedAt: Date?
+    /// Hashed file key to that file's scanned contribution.
     var files: [String: PiFormatFileState]
 }
 
@@ -1706,12 +1827,16 @@ struct PiFormatFileState: Codable, Sendable {
     var usedFallbackDate: Bool
     /// Hash of the bytes just before `offset`, so a rewrite of the same inode is not mistaken for an append.
     var prefixHash: UInt64
+    /// Earliest timestamp skipped purely because it exceeded `now + 24h`, for clock-driven reparse.
+    var earliestFutureSkipped: Date?
+    var tailEarliestFutureSkipped: Date?
 }
 
 /// One counted record, encoded as a fixed-field array `[keyA, keyB, epochMs, modelIndex, input,
-/// cacheRead, cacheWrite, output, reasoning, flags]`: the 128-bit dedupe key as hex strings, the
-/// bucketing date in epoch milliseconds, the model's index into the file's model table, the five
-/// token categories, and flag bit 0 for a known reasoning split.
+/// cacheRead, cacheWrite, output, reasoning, flags, cacheWrite1h]`: the 128-bit dedupe key as hex
+/// strings, the bucketing date in epoch milliseconds, the model's index into the file's model
+/// table, the five token categories, flag bit 0 for a known reasoning split, and the 1-hour cache
+/// write subset of `cacheWrite`.
 struct PiFormatScanEvent: Codable, Sendable {
     var keyA: UInt64
     var keyB: UInt64
@@ -1723,6 +1848,7 @@ struct PiFormatScanEvent: Codable, Sendable {
     var output: Int64
     var reasoning: Int64
     var reasoningKnown: Bool
+    var cacheWrite1h: Int64
 
     init(keyA: UInt64, keyB: UInt64, epochMs: Int64, modelIndex: Int32, counts: TokenCounts, reasoningKnown: Bool) {
         self.keyA = keyA
@@ -1735,6 +1861,7 @@ struct PiFormatScanEvent: Codable, Sendable {
         output = counts.output
         reasoning = counts.reasoning
         self.reasoningKnown = reasoningKnown
+        cacheWrite1h = counts.cacheWrite1h
     }
 
     init(from decoder: Decoder) throws {
@@ -1749,6 +1876,7 @@ struct PiFormatScanEvent: Codable, Sendable {
         output = try container.decode(Int64.self)
         reasoning = try container.decode(Int64.self)
         reasoningKnown = try container.decode(Int.self) & 0x1 != 0
+        cacheWrite1h = try container.decodeIfPresent(Int64.self) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1763,6 +1891,7 @@ struct PiFormatScanEvent: Codable, Sendable {
         try container.encode(output)
         try container.encode(reasoning)
         try container.encode(reasoningKnown ? 1 : 0)
+        try container.encode(cacheWrite1h)
     }
 
     private static func formatHex(_ value: UInt64) -> String {

@@ -2,17 +2,23 @@ import CryptoKit
 import Foundation
 import os
 
-/// Reads Tivano Code session transcripts (`*.jsonl`) across the app-support variants read-only.
+/// Reads Tivano Code session transcripts across the app-support variants read-only under the single
+/// `tivano-code` source, merging both legacy and Pi v3 storage lanes:
 ///
-/// Each JSONL line is a Swift `Codable` enum record where billable replies encode as
-/// `{"message":{"_0":{"id":"...","role":"assistant","timestamp":"...","origin":{...},"usage":{...}}}}`.
-/// Other enum cases (such as `compaction`), non-assistant roles (`user`, `toolResult`, `steering`),
-/// and assistant messages without `usage` are ignored without counting as skipped records.
+/// - Legacy sessions (`tivano-code/sessions/*.jsonl`): each JSONL line is a Swift `Codable` enum
+///   record where billable replies encode as
+///   `{"message":{"_0":{"id":"...","role":"assistant","timestamp":"...","origin":{...},"usage":{...}}}}`.
+///   Other enum cases (such as `compaction`), non-assistant roles (`user`, `toolResult`, `steering`),
+///   and assistant messages without `usage` are ignored without counting as skipped records.
+///   In legacy `WireUsage`, `inputTokens` is always cache-inclusive
+///   (`totalTokens == inputTokens + outputTokens`), so `cachedInputTokens` is clamped and subtracted
+///   to match Token Taken's disjoint ADR-0005 categories. `WireUsage` does not report reasoning
+///   tokens, so legacy hourly rows record `reasoningKnown: false`.
+/// - Pi v3 sessions (`tivano-code/pi-sessions/*.jsonl`): scanned via `PiFormatScan` with its own
+///   incremental state file (`tivano-code-pi.json`), including `cacheWrite1h` and reasoning splits.
 ///
-/// In Tivano Code's `WireUsage`, `inputTokens` is always cache-inclusive
-/// (`totalTokens == inputTokens + outputTokens`), so `cachedInputTokens` is clamped and subtracted
-/// to match Token Taken's disjoint ADR-0005 categories. `WireUsage` does not report reasoning
-/// tokens, so hourly rows record `reasoningKnown: false`.
+/// When both lanes are present, their daily and hourly totals are merged deterministically; hourly
+/// `reasoningKnown` is true only when every contributing lane in that hour reported known reasoning.
 public struct TivanoCodeCollector: UsageCollector {
     public let sourceIDs = ["tivano-code"]
 
@@ -27,6 +33,17 @@ public struct TivanoCodeCollector: UsageCollector {
         }
     }
 
+    public static var defaultPiSessionDirectories: [URL] {
+        let appSupport = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support", isDirectory: true)
+        return ["Tivano", "Tivano Preview", "Tivano Dev"].map { appName in
+            appSupport
+                .appendingPathComponent(appName, isDirectory: true)
+                .appendingPathComponent("tivano-code", isDirectory: true)
+                .appendingPathComponent("pi-sessions", isDirectory: true)
+        }
+    }
+
     /// Bumped whenever persisted incremental state layout or scan semantics change.
     static let stateFormatVersion = 2
     /// Reject pre-2020 placeholder timestamps (`2020-01-01T00:00:00Z`).
@@ -38,19 +55,27 @@ public struct TivanoCodeCollector: UsageCollector {
 
     private let deviceID: String
     private let sessionDirectories: [URL]
+    private let piSessionDirectories: [URL]
     private let stateDirectory: URL?
     private let now: @Sendable () -> Date
     private let timeZone: TimeZone
 
     public init(
         deviceID: String,
-        sessionDirectories: [URL] = TivanoCodeCollector.defaultSessionDirectories,
+        sessionDirectories: [URL]? = nil,
+        piSessionDirectories: [URL]? = nil,
         stateDirectory: URL? = nil,
         now: @escaping @Sendable () -> Date = { .now },
         timeZone: TimeZone = .current
     ) {
         self.deviceID = deviceID
-        self.sessionDirectories = sessionDirectories
+        if sessionDirectories == nil, piSessionDirectories == nil {
+            self.sessionDirectories = Self.defaultSessionDirectories
+            self.piSessionDirectories = Self.defaultPiSessionDirectories
+        } else {
+            self.sessionDirectories = sessionDirectories ?? []
+            self.piSessionDirectories = piSessionDirectories ?? []
+        }
         self.stateDirectory = stateDirectory
         self.now = now
         self.timeZone = timeZone
@@ -66,7 +91,153 @@ public struct TivanoCodeCollector: UsageCollector {
         }
     }
 
+    private enum LaneOutcome {
+        case present(CollectionBatch)
+        case absent
+    }
+
+    private func runLane(_ work: () throws -> CollectionBatch) throws -> LaneOutcome {
+        do {
+            return .present(try work())
+        } catch CollectorError.sourceUnavailable {
+            return .absent
+        }
+    }
+
     private func run(forceEmit: Bool) throws -> CollectionBatch {
+        let currentTime = now()
+        let legacyOutcome = try runLane { try runLegacy(currentTime: currentTime, forceEmit: forceEmit) }
+        let piOutcome = try runLane { try runPi(currentTime: currentTime, forceEmit: forceEmit) }
+
+        switch (legacyOutcome, piOutcome) {
+        case (.absent, .absent):
+            throw CollectorError.sourceUnavailable
+
+        case (.present(var legacyBatch), .absent):
+            let piStateFile = stateDirectory.map {
+                CollectorStateFile<PiFormatScanState>(directory: $0, name: "tivano-code-pi")
+            }
+            let piStateExisted = piStateFile.map {
+                FileManager.default.fileExists(atPath: $0.url.path)
+            } ?? false
+            if piStateExisted {
+                if legacyBatch.unchangedSourceIDs.contains("tivano-code") {
+                    legacyBatch = try runLegacy(currentTime: currentTime, forceEmit: true)
+                }
+                if let piStateFile {
+                    legacyBatch.stateCommits.append { piStateFile.remove() }
+                }
+            }
+            return legacyBatch
+
+        case (.absent, .present(var piBatch)):
+            let legacyStateFile = stateDirectory.map {
+                CollectorStateFile<SavedState>(directory: $0, name: "tivano-code")
+            }
+            let legacyStateExisted = legacyStateFile.map {
+                FileManager.default.fileExists(atPath: $0.url.path)
+            } ?? false
+            if legacyStateExisted {
+                if piBatch.unchangedSourceIDs.contains("tivano-code") {
+                    piBatch = try runPi(currentTime: currentTime, forceEmit: true)
+                }
+                if let legacyStateFile {
+                    piBatch.stateCommits.append { legacyStateFile.remove() }
+                }
+            }
+            return piBatch
+
+        case (.present(var legacyBatch), .present(var piBatch)):
+            let legacyUnchanged = legacyBatch.unchangedSourceIDs.contains("tivano-code")
+            let piUnchanged = piBatch.unchangedSourceIDs.contains("tivano-code")
+            if legacyUnchanged && piUnchanged {
+                return CollectionBatch(unchangedSourceIDs: Set(sourceIDs))
+            }
+            if legacyUnchanged {
+                legacyBatch = try runLegacy(currentTime: currentTime, forceEmit: true)
+            }
+            if piUnchanged {
+                piBatch = try runPi(currentTime: currentTime, forceEmit: true)
+            }
+            return Self.merge(legacy: legacyBatch, pi: piBatch)
+        }
+    }
+
+    private func runPi(currentTime: Date, forceEmit: Bool) throws -> CollectionBatch {
+        try PiFormatScan(
+            roots: piSessionDirectories,
+            sourceID: "tivano-code",
+            stateName: "tivano-code-pi",
+            deviceID: deviceID,
+            timeZone: timeZone,
+            stateDirectory: stateDirectory,
+            now: currentTime,
+            forceEmit: forceEmit
+        ).run()
+    }
+
+    private static func merge(legacy: CollectionBatch, pi: CollectionBatch) -> CollectionBatch {
+        var dailyByKey: [DailyKey: UsageRecord] = [:]
+        dailyByKey.reserveCapacity(legacy.daily.count + pi.daily.count)
+        for record in legacy.daily {
+            let key = DailyKey(day: record.day, modelID: record.modelID)
+            if var existing = dailyByKey[key] {
+                existing.counts += record.counts
+                existing.eventCount += record.eventCount
+                dailyByKey[key] = existing
+            } else {
+                dailyByKey[key] = record
+            }
+        }
+        for record in pi.daily {
+            let key = DailyKey(day: record.day, modelID: record.modelID)
+            if var existing = dailyByKey[key] {
+                existing.counts += record.counts
+                existing.eventCount += record.eventCount
+                dailyByKey[key] = existing
+            } else {
+                dailyByKey[key] = record
+            }
+        }
+        let mergedDaily = dailyByKey.values.sorted {
+            if $0.day != $1.day { return $0.day < $1.day }
+            return $0.modelID < $1.modelID
+        }
+
+        var hourlyByStart: [Date: HourlyUsage] = [:]
+        hourlyByStart.reserveCapacity(legacy.hourly.count + pi.hourly.count)
+        for record in legacy.hourly {
+            if var existing = hourlyByStart[record.hourStart] {
+                existing.counts += record.counts
+                existing.eventCount += record.eventCount
+                existing.reasoningKnown = existing.reasoningKnown && record.reasoningKnown
+                hourlyByStart[record.hourStart] = existing
+            } else {
+                hourlyByStart[record.hourStart] = record
+            }
+        }
+        for record in pi.hourly {
+            if var existing = hourlyByStart[record.hourStart] {
+                existing.counts += record.counts
+                existing.eventCount += record.eventCount
+                existing.reasoningKnown = existing.reasoningKnown && record.reasoningKnown
+                hourlyByStart[record.hourStart] = existing
+            } else {
+                hourlyByStart[record.hourStart] = record
+            }
+        }
+        let mergedHourly = hourlyByStart.values.sorted { $0.hourStart < $1.hourStart }
+
+        return CollectionBatch(
+            daily: mergedDaily,
+            hourly: mergedHourly,
+            skippedRecords: legacy.skippedRecords + pi.skippedRecords,
+            unchangedSourceIDs: [],
+            stateCommits: legacy.stateCommits + pi.stateCommits
+        )
+    }
+
+    private func runLegacy(currentTime: Date, forceEmit: Bool) throws -> CollectionBatch {
         let startedAt = DispatchTime.now().uptimeNanoseconds
         var mode = "full"
         var reparsedFiles = 0
@@ -78,7 +249,6 @@ public struct TivanoCodeCollector: UsageCollector {
         }
 
         let files = try sessionFiles()
-        let currentTime = now()
         let maximumTimestamp = currentTime.addingTimeInterval(3_600)
 
         let fractional = ISO8601DateFormatter()
