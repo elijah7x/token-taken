@@ -6,7 +6,7 @@
 
 **官网与下载：[elijah.ac.cn/tt](https://elijah.ac.cn/tt) · [GitHub Releases](https://github.com/elijah7x/token-taken/releases)**
 
-一款小而美的原生 macOS Token 用量统计应用——基于 SwiftUI 与 Liquid Glass，配有菜单栏速览、命令行工具与仅用于展示的 iPhone 伴侣应用。
+风格化的 Token 看板，回顾和分享你的投入——原生 macOS 应用，基于 SwiftUI 与 Liquid Glass，配有菜单栏速览、命令行工具与仅用于展示的 iPhone 伴侣应用。
 
 ![Token Taken - 原生 macOS Token 用量统计看板，支持液态玻璃与田野双主题及内置分享卡片](docs/assets/token-taken-hero.png)
 

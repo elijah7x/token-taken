@@ -6,7 +6,7 @@
 
 **Website and download: [elijah.ac.cn/tt](https://elijah.ac.cn/tt) · [GitHub Releases](https://github.com/elijah7x/token-taken/releases)**
 
-A small, calm macOS app for tracking AI coding-agent token usage—with native Liquid Glass, a menu bar extra, a CLI, and a display-only iPhone companion.
+A styled Token dashboard to review and share your spend—a native macOS app with Liquid Glass, a menu bar extra, a CLI, and a display-only iPhone companion.
 
 ![Token Taken - Native macOS token usage dashboard with Liquid Glass, Field theme, and built-in share cards](docs/assets/token-taken-hero.png)
 
