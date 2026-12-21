@@ -1015,4 +1015,52 @@ extension PiCollectorTests {
         XCTAssertTrue(second.hourly.isEmpty)
         XCTAssertTrue(second.stateCommits.isEmpty)
     }
+
+    func testFutureFallbackModificationDateIsSkippedUntilEligibleAndMatchesReplay() async throws {
+        let iso = ISO8601DateFormatter()
+        let t0 = try XCTUnwrap(iso.date(from: "2026-11-10T10:30:00Z"))
+        let futureMtime = try XCTUnwrap(iso.date(from: "2026-11-11T12:30:00Z"))
+        let entry = #"{"type":"message","id":"no-ts-future","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input":40,"output":15,"reasoning":5}}}"# + "\n"
+        let root = try makeIncrementalRoot(files: [("cwd-a/a.jsonl", entry)])
+        let fileA = root.appendingPathComponent("cwd-a/a.jsonl")
+        try FileManager.default.setAttributes([.modificationDate: futureMtime], ofItemAtPath: fileA.path)
+
+        func makeCollectors(at time: Date) -> (PiCollector, PiCollector) {
+            (
+                PiCollector(root: root, deviceID: "device-a", timeZone: utc, stateDirectory: stateDirectory, now: { time }),
+                PiCollector(root: root, deviceID: "device-a", timeZone: utc, now: { time })
+            )
+        }
+
+        // 1. T0: mtime is >24h ahead -> skipped on both full scan and incremental scan.
+        let (inc0, full0) = makeCollectors(at: t0)
+        let batch0 = try await assertMatchesFullScan(inc0, full0)
+        XCTAssertEqual(batch0.skippedRecords, 1)
+        XCTAssertTrue(batch0.daily.isEmpty)
+        XCTAssertTrue(batch0.hourly.isEmpty)
+
+        // 2. Unrelated file added at T0: replaying cached fileA still matches full scan (does not diverge).
+        let fileB = root.appendingPathComponent("cwd-b/b.jsonl")
+        try FileManager.default.createDirectory(at: fileB.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((incrementalAssistantClaude + "\n").utf8).write(to: fileB)
+        let batch0WithB = try await assertMatchesFullScan(inc0, full0)
+        XCTAssertEqual(batch0WithB.skippedRecords, 1)
+        XCTAssertEqual(batch0WithB.daily.map(\.eventCount), [1])
+
+        // 3. T1 = 2026-11-10T12:35:00Z: futureMtime enters +24h daily window -> fileA reparsed without touching disk.
+        let t1 = try XCTUnwrap(iso.date(from: "2026-11-10T12:35:00Z"))
+        let (inc1, full1) = makeCollectors(at: t1)
+        let batch1 = try await assertMatchesFullScan(inc1, full1)
+        XCTAssertEqual(batch1.skippedRecords, 0)
+        XCTAssertEqual(try record(batch1, day: "2026-11-11", modelID: "claude-sonnet-4-5").counts,
+                       TokenCounts(input: 40, output: 10, reasoning: 5))
+
+        // 4. T2 = 2026-11-11T12:05:00Z: futureMtime enters hourly bucket 12:00Z via cached replay.
+        let t2 = try XCTUnwrap(iso.date(from: "2026-11-11T12:05:00Z"))
+        let (inc2, full2) = makeCollectors(at: t2)
+        let batch2 = try await assertMatchesFullScan(inc2, full2)
+        XCTAssertTrue(batch2.hourly.contains {
+            $0.hourStart == iso.date(from: "2026-11-11T12:00:00Z") && $0.counts.total == 55
+        })
+    }
 }

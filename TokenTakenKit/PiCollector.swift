@@ -1482,14 +1482,20 @@ struct PiFormatScan: Sendable {
                 epochMs = resolvedMs
                 timestampIdentity = String(resolvedMs)
             case .missing:
+                if capturing { capture.usedFallbackDate = true }
                 guard let fallbackMs = Self.safeEpochMs(fallbackDate) else {
                     countSkipped(terminated: terminated)
                     return
                 }
-                date = fallbackDate
+                let resolvedFallback = Date(timeIntervalSince1970: Double(fallbackMs) / 1_000)
+                if resolvedFallback > maximumDate {
+                    countSkipped(terminated: terminated)
+                    if capturing { capture.recordFutureSkipped(resolvedFallback, terminated: terminated) }
+                    return
+                }
+                date = resolvedFallback
                 epochMs = fallbackMs
                 timestampIdentity = "missing"
-                if capturing { capture.usedFallbackDate = true }
             case .future(let futureDate):
                 countSkipped(terminated: terminated)
                 if capturing { capture.recordFutureSkipped(futureDate, terminated: terminated) }
