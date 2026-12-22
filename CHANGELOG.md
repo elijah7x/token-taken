@@ -6,41 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Starting with `0.6.0`, each release provides concise, restrained, user-facing notes in both `### English` and `### 简体中文` using the fixed categories `New features` / `Refinements` / `Bug fixes` (`新功能` / `优化改进` / `问题修复`). Empty categories and internal implementation details are omitted.
 
-## [1.1.0] - 2026-12-19
+## [1.1.0] - 2026-12-22
 
 ### English
 
 #### New features
 
-- Settings › General can now hide Token Taken from the menu bar; when hidden, the app stays in the Dock instead.
+- Tivano Code, Command Code, and Copilot now report usage in Settings › Data Sources alongside refreshed model pricing, and DeepSeek CLI is renamed to CodeWhale.
+- Settings › General now lets you hide Token Taken from the menu bar; when hidden, the app stays in the Dock instead.
 
 #### Refinements
 
-- Grok Build desktop usage (formerly Cursor) is now counted automatically when you are signed in, and Settings shows a single Grok Build row instead of a separate account source.
-- The Devices list on Mac and iPhone now shows only your Macs; Grok Build account usage stays in every total without appearing as an extra device.
+- The main window adopts a dual-column breakdown with unified Confluence colors and a lighter bottom dock for sync status, per-Mac details, refresh, and Settings; Field shifts to a brighter light-paper palette with a white tray, Liquid Glass uses the default sans-serif typeface, and a single default app icon is kept across themes.
+- Settings reorganizes into General, Data Sources, a collapsible Sync card, and a Hushwood-styled About page with inline release notes, update controls, and License & Privacy (now under MITNC-1.0), plus a family colophon link in the sidebar.
+- Grok Build desktop usage (formerly Cursor) is now counted automatically when you are signed in, merged into a single Grok Build row in Settings, and kept in every total without appearing as an extra device on Mac or iPhone.
 
 #### Bug fixes
 
 - Updates now install on any Mac without Apple's developer tools. If this update doesn't finish on its own, download it once and replace the app in Applications; your settings stay in place.
 - Grok Build desktop usage no longer stays unavailable after Cursor began encrypting its sign-in; macOS asks once for Keychain access to read it.
-- Synced Macs refresh reliably even when a check arrives while local collection is still running.
+- Synced Macs refresh reliably even when a check arrives during local collection, Sync waits for backend confirmation before showing as connected, and Restart now stays available while a newer update downloads.
 
 ### 简体中文
 
 #### 新功能
 
-- 设置 › 通用现可隐藏菜单栏图标；隐藏后应用会改为保留在程序坞中。
+- 设置 › 数据源现已支持 Tivano Code、Command Code 与 Copilot 的用量统计，DeepSeek CLI 更名为 CodeWhale，并同步刷新了模型价格表。
+- 设置 › 通用现可关闭「在菜单栏显示」；隐藏菜单栏图标后，应用会改为保留在程序坞中。
 
 #### 优化改进
 
-- 登录后会自动统计 Grok Build 桌面端（原 Cursor）的用量，设置中合并为一行 Grok Build，不再单独列出账号来源。
-- Mac 与 iPhone 的设备列表现只显示你的 Mac；Grok Build 账号用量照常计入各项总计，不再作为额外设备出现。
+- 主窗口明细改为双列配色分布并与汇流色彩统一，左下角换为更轻巧的同步与操作栏，点按即可查看各台 Mac 详情；田野主题换上更明亮的浅纸色与白色侧栏，液态玻璃改用系统默认无衬线字体，全主题统一使用默认应用图标。
+- 设置重组为通用、数据源、可折叠的同步卡片与 Hushwood 风格的「关于」页，收拢版本说明、更新控制与许可与隐私（现采用 MITNC-1.0 许可），侧栏左下角新增系列应用入口。
+- 登录后自动统计 Grok Build 桌面端（原 Cursor）用量并在设置中合并为一行，Mac 与 iPhone 的设备列表只保留你的 Mac，不再将其列为额外设备。
 
 #### 问题修复
 
-- 修复未安装 Apple 开发者工具的 Mac 无法完成自动更新的问题。如果这次更新没有自动完成，请手动下载一次并替换「应用程序」里的旧版，设置会保留。
-- 修复 Cursor 开始加密登录凭据后，Grok Build 桌面端用量一直显示暂不可用的问题；macOS 会请求一次钥匙串访问授权。
-- 本地采集进行中时触发的同步检查不再被丢弃，其他 Mac 的数据会按时刷新。
+- 应用内更新现可在未安装 Apple 开发者工具的 Mac 上完成。如果这次更新没有自动完成，请手动下载一次并替换「应用程序」里的旧版，原有设置会保留。
+- Cursor 加密登录凭据后，Grok Build 桌面端用量不再持续显示暂不可用；macOS 会请求一次钥匙串访问授权。
+- 本地采集进行中触发的同步检查不再被丢弃，同步卡片会在确认连通后再显示已连接状态，下载更新时已就绪版本的「立即重启」入口也会保持可用。
 
 ## [1.0.1] - 2026-12-18
 

@@ -13,7 +13,7 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.1.0"
     TOKEN_TAKEN_RELEASE_VERSION: "$(MARKETING_VERSION)"
-    CURRENT_PROJECT_VERSION: "51"
+    CURRENT_PROJECT_VERSION: "52"
     ENABLE_HARDENED_RUNTIME: "YES"
     # Apple silicon only: no Intel slice is built in any configuration.
     ARCHS: arm64
