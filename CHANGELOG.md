@@ -21,6 +21,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### Bug fixes
 
+- Updates now install on any Mac without Apple's developer tools. If this update doesn't finish on its own, download it once and replace the app in Applications; your settings stay in place.
 - Grok Build desktop usage no longer stays unavailable after Cursor began encrypting its sign-in; macOS asks once for Keychain access to read it.
 - Synced Macs refresh reliably even when a check arrives while local collection is still running.
 
@@ -37,6 +38,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### 问题修复
 
+- 修复未安装 Apple 开发者工具的 Mac 无法完成自动更新的问题。如果这次更新没有自动完成，请手动下载一次并替换「应用程序」里的旧版，设置会保留。
 - 修复 Cursor 开始加密登录凭据后，Grok Build 桌面端用量一直显示暂不可用的问题；macOS 会请求一次钥匙串访问授权。
 - 本地采集进行中时触发的同步检查不再被丢弃，其他 Mac 的数据会按时刷新。
 
