@@ -14,11 +14,19 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 - The installer window has a new look: Token Taken skips like a stone across still water toward Applications.
 
+#### Bug fixes
+
+- Relaunching from Settings after changing the language no longer leaves a second Token Taken icon in the Dock.
+
 ### 简体中文
 
 #### 优化改进
 
 - 安装窗口换了新设计：Token Taken 像一枚石子掠过静水，漂向「应用程序」。
+
+#### 问题修复
+
+- 切换语言后从设置里重新启动，程序坞里不再多出一个 Token Taken 图标。
 
 ## [1.2.0] - 2026-12-22
 

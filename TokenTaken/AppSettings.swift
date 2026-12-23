@@ -268,14 +268,18 @@ final class AppSettings {
 
     func relaunch() {
         CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
-            guard error == nil else { return }
-            Task { @MainActor in
-                NSApplication.shared.terminate(nil)
-            }
+        let updater = TokenTakenUpdates.shared.updater
+        if autoUpdateEnabled {
+            // Quitting would swap in a downloaded update; let its installer reopen the app after the swap.
+            updater.installNowAndRelaunch()
+            if case .installing = updater.phase { return }
         }
+        do {
+            try AppRelauncher.reopenAfterExit(bundleURL: Bundle.main.bundleURL)
+        } catch {
+            return
+        }
+        NSApplication.shared.terminate(nil)
     }
 
     /// Mirrors the system login item, which the user can change in System Settings at any time.
