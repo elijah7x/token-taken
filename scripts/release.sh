@@ -33,7 +33,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 required_tools=(git python3)
 if [[ "$mode" == "all" ]]; then
-    required_tools+=(xcodegen xcodebuild codesign security diskutil lipo xcrun shasum)
+    required_tools+=(xcodegen xcodebuild codesign security hdiutil lipo xcrun shasum)
 fi
 for tool in "${required_tools[@]}"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
@@ -318,7 +318,6 @@ esac
 
 release_dir="$artifacts/local-packages/token-taken/$release_version-$build_number"
 derived_data="$release_dir/DerivedData"
-stage="$release_dir/DMG"
 dmg="$artifacts/local-packages/TokenTaken-$release_version-$build_number.dmg"
 mkdir -p "$release_dir"
 
@@ -438,14 +437,8 @@ if [[ "$app_kb" -gt 102400 ]]; then
     exit 1
 fi
 
-rm -rf "$stage"
-mkdir -p "$stage"
-ditto "$app" "$stage/Token Taken.app"
-cp "$root/LICENSE" "$stage/LICENSE"
-cp "$root/THIRD_PARTY_NOTICES.md" "$stage/THIRD_PARTY_NOTICES.md"
-ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-diskutil image create from --format ULMO --volumeName "Token Taken" "$stage" "$dmg"
+"$root/scripts/package_dmg.sh" --app "$app" --output "$dmg"
 
 feed="$release_dir/updates.json"
 update_base_url="${TOKEN_TAKEN_UPDATE_BASE_URL:-https://elijah.ac.cn/token-taken/releases/v$version-$build_number}"

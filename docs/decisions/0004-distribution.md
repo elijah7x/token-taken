@@ -22,7 +22,7 @@ Status note: [ADR-0013](0013-automatic-updates.md) supersedes the manual-only v0
 
 ### Artifact and updates
 
-- Distribute a notarized, stapled DMG containing `Token Taken.app` and an `/Applications` symlink. `scripts/release.sh` builds arm64 binaries, verifies the locked engine archive, signs inside out, creates the DMG (ULMO, LZMA-compressed), and submits it with `notarytool`.
+- Distribute a notarized, stapled DMG containing `Token Taken.app` and an Applications alias in a styled installer window (`scripts/package_dmg.sh`, assets in `scripts/dmg/`). `scripts/release.sh` builds arm64 binaries, verifies the locked engine archive, signs inside out, creates the DMG (ULMO, LZMA-compressed), and submits it with `notarytool`.
 - Ship arm64 only. Token Taken runs on Apple silicon Macs only ([ADR-0012](0012-apple-silicon-only.md)), and the release script fails when any bundled executable reports an architecture other than `arm64`.
 - Strip release binaries to keep the download small: the app and `token-taken` use `STRIP_STYLE: all`, `TokenTakenKit.framework` uses `non-global` so its exported symbols survive, and every Release configuration keeps `DEBUG_INFORMATION_FORMAT: dwarf-with-dsym`. `scripts/release.sh` fails when the main executable still carries a local symbol table, and copies the build's dSYMs to `dSYMs/` beside the DMG under `local-packages/` so crashes stay symbolicated even though the shipped binaries have no symbols.
 - Use manual downloads and updates for v0.1. Do not add Sparkle or another automatic updater in v0.1; revisit update delivery after the first release.
