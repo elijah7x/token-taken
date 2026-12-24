@@ -8,6 +8,8 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-25
+
 ### English
 
 #### Refinements
@@ -16,6 +18,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### Bug fixes
 
+- In-app updates now prefer GitHub when it responds in time and switch mirrors automatically if a download slows to a crawl.
 - Relaunching from Settings after changing the language no longer leaves a second Token Taken icon in the Dock.
 
 ### 简体中文
@@ -26,6 +29,7 @@ Starting with `0.6.0`, each release provides concise, restrained, user-facing no
 
 #### 问题修复
 
+- 应用内更新在 GitHub 可访问时不再被慢速镜像拖慢，下载持续过慢时也会自动切换备用源。
 - 切换语言后从设置里重新启动，程序坞里不再多出一个 Token Taken 图标。
 
 ## [1.2.0] - 2026-12-22
